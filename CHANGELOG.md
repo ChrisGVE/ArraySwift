@@ -18,6 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `swapaxes` and `moveaxis` validate their axes, and `swapaxes` accepts negative ones
 - `cumsum(axis:)` and `cumprod(axis:)` no longer crash along an axis of length 0
 - FFT falls back to the direct transform for lengths that vDSP refuses
+- Broadcasting two int64 arrays of different shapes no longer crashes
+
+### Added
+- `power` supports complex bases and exponents, on the principal branch
+
+### Changed
+- Broadcasting reads operands with strides instead of expanding them first, for real
+  arithmetic, `power`, `mod`, `floorMod` and comparisons. Adding a `[1000]` row to a
+  `[1000, 1000]` array is about 25 times faster
+- `power` uses vForce for fractional exponents, about 8 times faster; whole-number
+  exponents keep their exact results
+- `cumsum(axis:)` and `cumprod(axis:)` make a single pass over the array
+- Writing one element of a float64 array no longer copies the whole array
 
 ## [0.2.0] - 2026-05-29
 

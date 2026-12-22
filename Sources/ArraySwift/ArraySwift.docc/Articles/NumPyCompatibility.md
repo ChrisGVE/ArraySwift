@@ -12,7 +12,10 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 |---|---|---|
 | `float64` | `ArrayDType.float64` | Default type |
 | `complex128` | `ArrayDType.complex128` | Split storage (real/imag arrays) |
-| `float32`, `int*`, `bool` | Not supported | Only float64 and complex128 |
+| `int64` | `ArrayDType.int64` | Exact integer storage |
+| `bool` | `ArrayDType.bool` | Used for masks |
+| `datetime64` | `ArrayDType.date` | Seconds since the reference date |
+| `float32`, other `int*` | Not supported | |
 
 ## Implemented Features
 
@@ -50,23 +53,36 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 ### Linear Algebra
 - `dot`, `matmul`, `inner`, `outer`, `cross` (with complex support)
 
+### Power
+- `power` with a scalar or array exponent, including complex bases and exponents (principal branch)
+
+### Indexing
+- Negative indices, boolean masks (`a[mask: m]`) and integer index lists (`a[indices: [0, 2]]`)
+- Writing a scalar keeps the array's dtype
+
+### Set Operations
+- `intersect1d`, `union1d`, `setdiff1d`, `setxor1d`, `in1d`
+
+### Fourier Transforms
+- `fft`, `ifft`, `rfft`, `fft2`, `ifft2`, `fftn`, `ifftn`, `fftfreq`
+
 ### Broadcasting
-- Full broadcasting support for both real and complex arrays
+- Full broadcasting support for every dtype
 
 ## Known Differences from NumPy
 
 1. **No view semantics**: All operations create copies. Reshape, transpose, and slicing allocate new arrays.
-2. **No boolean dtype**: Comparison operations return float arrays with 0.0/1.0.
-3. **Limited dtypes**: Only float64 and complex128 are supported.
+2. **Comparisons return floats**: Comparison operations return `.float64` arrays with 0.0/1.0, not `.bool`.
+3. **Limited dtypes**: Only the dtypes listed above are supported.
 4. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
-5. **No fancy indexing**: No boolean mask indexing or integer array indexing.
+5. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
 6. **No negative step slicing**: Only forward ranges are supported.
 
 ## Not Implemented
 
 - `inv`, `solve`, `svd`, `eig`, `qr`, `cholesky`, `det` (linear algebra decompositions)
-- FFT and signal processing
-- `sort`, `argsort`, `searchsorted`, `unique`
+- Signal processing beyond the Fourier transforms
+- `sort`, `searchsorted`, `unique`
 - `nan*` reduction variants (`nanmean`, `nansum`, etc.)
 - `.npy`/`.npz` file I/O
 - Structured/record dtypes

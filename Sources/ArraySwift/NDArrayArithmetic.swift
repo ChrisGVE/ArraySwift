@@ -51,10 +51,8 @@ extension NDArray {
       let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
       return NDArray.int64Add(a, b)
     default:
-      let (a, b, resultShape) = broadcast(self.promoted(to: .float64), other.promoted(to: .float64))
-      var result = [Double](repeating: 0, count: a.size)
-      vDSP_vaddD(a.real, 1, b.real, 1, &result, 1, vDSP_Length(a.size))
-      return NDArray(shape: resultShape, data: result)
+      return broadcastArithmetic(
+        .add, promoted(to: .float64), other.promoted(to: .float64))
     }
   }
 
@@ -72,11 +70,8 @@ extension NDArray {
       let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
       return NDArray.int64Sub(a, b)
     default:
-      let (a, b, resultShape) = broadcast(self.promoted(to: .float64), other.promoted(to: .float64))
-      var result = [Double](repeating: 0, count: a.size)
-      // vDSP_vsubD computes B - A
-      vDSP_vsubD(b.real, 1, a.real, 1, &result, 1, vDSP_Length(a.size))
-      return NDArray(shape: resultShape, data: result)
+      return broadcastArithmetic(
+        .subtract, promoted(to: .float64), other.promoted(to: .float64))
     }
   }
 
@@ -94,10 +89,8 @@ extension NDArray {
       let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
       return NDArray.int64Mul(a, b)
     default:
-      let (a, b, resultShape) = broadcast(self.promoted(to: .float64), other.promoted(to: .float64))
-      var result = [Double](repeating: 0, count: a.size)
-      vDSP_vmulD(a.real, 1, b.real, 1, &result, 1, vDSP_Length(a.size))
-      return NDArray(shape: resultShape, data: result)
+      return broadcastArithmetic(
+        .multiply, promoted(to: .float64), other.promoted(to: .float64))
     }
   }
 
@@ -115,41 +108,45 @@ extension NDArray {
       let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
       return NDArray.int64Div(a, b)
     default:
-      let (a, b, resultShape) = broadcast(self.promoted(to: .float64), other.promoted(to: .float64))
-      var result = [Double](repeating: 0, count: a.size)
-      // vDSP_vdivD computes B / A
-      vDSP_vdivD(b.real, 1, a.real, 1, &result, 1, vDSP_Length(a.size))
-      return NDArray(shape: resultShape, data: result)
+      return broadcastArithmetic(
+        .divide, promoted(to: .float64), other.promoted(to: .float64))
     }
   }
 
   /// Raise every element to a scalar power. Equivalent to NumPy's `numpy.power`.
   ///
-  /// Only supported for real arrays.
+  /// Complex arrays use the principal branch and return a complex result. For real
+  /// arrays a negative base with a fractional exponent gives `NaN`, as in NumPy;
+  /// convert with ``promoteToComplex()`` first to get the complex root.
   ///
   /// - Parameter exponent: Scalar exponent applied to each element.
-  /// - Returns: A real `NDArray` of powered values.
+  /// - Returns: An `NDArray` of powered values, complex if `self` is complex.
   public func power(_ exponent: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = pow(real[i], exponent)
-    }
-    return NDArray(shape: shape, data: result)
+    let result = power(NDArray(shape: [1], data: [exponent]))
+    return NDArray(shape: shape, storage: result.storage)
   }
 
   /// Element-wise power with broadcasting. Equivalent to NumPy's `numpy.power`.
   ///
-  /// Only supported for real arrays.
+  /// If either operand is complex the result is complex, on the principal branch.
   ///
   /// - Parameter other: Exponent array (broadcast-compatible).
-  /// - Returns: A real `NDArray` where each element is `self[i] ** other[i]`.
+  /// - Returns: An `NDArray` where each element is `self[i] ** other[i]`.
   public func power(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
+    guard isComplex || other.isComplex else { return broadcastPower(self, other) }
+
+    let (a, b, resultShape) = broadcast(promoteToComplex(), other.promoteToComplex())
+    guard case .complex128(let baseRe, let baseIm) = a.storage,
+      case .complex128(let expRe, let expIm) = b.storage
+    else { preconditionFailure("power: expected complex128 storage") }
+
+    var resultReal = [Double](repeating: 0, count: a.size)
+    var resultImag = [Double](repeating: 0, count: a.size)
     for i in 0..<a.size {
-      result[i] = pow(a.real[i], b.real[i])
+      (resultReal[i], resultImag[i]) = complexPow(
+        (baseRe[i], baseIm[i]), (expRe[i], expIm[i]))
     }
-    return NDArray(shape: resultShape, data: result)
+    return NDArray.complexArray(shape: resultShape, real: resultReal, imag: resultImag)
   }
 
   // MARK: - Scalar Operations
@@ -211,12 +208,7 @@ extension NDArray {
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: A real `NDArray` of remainders.
   public func mod(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = a.real[i].truncatingRemainder(dividingBy: b.real[i])
-    }
-    return NDArray(shape: resultShape, data: result)
+    broadcastMap(self, other) { $0.truncatingRemainder(dividingBy: $1) }
   }
 
   /// Element-wise floor modulo (Python-style `%`). Equivalent to NumPy's `numpy.mod`.
@@ -226,18 +218,11 @@ extension NDArray {
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: A real `NDArray` of floor remainders.
   public func floorMod(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      let remainder = a.real[i].truncatingRemainder(dividingBy: b.real[i])
+    broadcastMap(self, other) { dividend, divisor in
+      let remainder = dividend.truncatingRemainder(dividingBy: divisor)
       // Adjust for Python-style modulo
-      if remainder != 0 && (remainder < 0) != (b.real[i] < 0) {
-        result[i] = remainder + b.real[i]
-      } else {
-        result[i] = remainder
-      }
+      return remainder != 0 && (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder
     }
-    return NDArray(shape: resultShape, data: result)
   }
 
   // MARK: - Dot Product
@@ -722,88 +707,50 @@ private func complexDiv(_ a: NDArray, _ b: NDArray) -> NDArray {
   return NDArray.complexArray(shape: a.shape, real: resultReal, imag: resultImag)
 }
 
-// MARK: - Broadcasting Helper
+// MARK: - Complex Power
 
-/// Broadcast two arrays to compatible shapes.
-internal func broadcast(_ a: NDArray, _ b: NDArray) -> (NDArray, NDArray, [Int]) {
-  if a.shape == b.shape {
-    return (a, b, a.shape)
+/// `base ** exponent` for one complex number, on the principal branch.
+private func complexPow(
+  _ base: (re: Double, im: Double), _ exponent: (re: Double, im: Double)
+) -> (Double, Double) {
+  if exponent.re == 0 && exponent.im == 0 { return (1, 0) }
+  if base.re == 0 && base.im == 0 {
+    // 0 ** w tends to 0 when Re(w) > 0 and is undefined otherwise.
+    return exponent.re > 0 ? (0, 0) : (.nan, .nan)
   }
 
-  // Calculate broadcast shape
-  let maxDim = max(a.ndim, b.ndim)
-  let shapeA = [Int](repeating: 1, count: maxDim - a.ndim) + a.shape
-  let shapeB = [Int](repeating: 1, count: maxDim - b.ndim) + b.shape
-  var resultShape = [Int](repeating: 0, count: maxDim)
-
-  for i in 0..<maxDim {
-    if shapeA[i] == shapeB[i] {
-      resultShape[i] = shapeA[i]
-    } else if shapeA[i] == 1 {
-      resultShape[i] = shapeB[i]
-    } else if shapeB[i] == 1 {
-      resultShape[i] = shapeA[i]
-    } else {
-      precondition(false, "Cannot broadcast shapes \(a.shape) and \(b.shape)")
+  // Repeated multiplication is exact for small integer results such as (1+2i)²,
+  // which the exponential form below would only approximate.
+  let largestMultipliedExponent = 100.0
+  if exponent.im == 0, exponent.re == exponent.re.rounded(),
+    abs(exponent.re) <= largestMultipliedExponent
+  {
+    var result = (re: 1.0, im: 0.0)
+    var square = base
+    var remaining = Int(abs(exponent.re))
+    while remaining > 0 {
+      if remaining & 1 == 1 { result = complexProduct(result, square) }
+      remaining >>= 1
+      if remaining > 0 { square = complexProduct(square, square) }
     }
+    if exponent.re > 0 { return result }
+    let modulus = hypot(result.re, result.im)
+    return (result.re / modulus / modulus, -result.im / modulus / modulus)
   }
 
-  let broadcastA = broadcastTo(a, shape: resultShape)
-  let broadcastB = broadcastTo(b, shape: resultShape)
-
-  return (broadcastA, broadcastB, resultShape)
+  // z ** w = exp(w · log z), with log z = log|z| + i·arg z
+  let logModulus = Foundation.log(hypot(base.re, base.im))
+  let argument = atan2(base.im, base.re)
+  let modulus = Foundation.exp(exponent.re * logModulus - exponent.im * argument)
+  let angle = exponent.im * logModulus + exponent.re * argument
+  return (modulus * Foundation.cos(angle), modulus * Foundation.sin(angle))
 }
 
-/// Broadcast an array to a new shape.
-internal func broadcastTo(_ array: NDArray, shape: [Int]) -> NDArray {
-  if array.shape == shape { return array }
-
-  let resultSize = shape.reduce(1, *)
-  var result = [Double](repeating: 0, count: resultSize)
-
-  // Pad array shape with leading 1s
-  let paddedShape = [Int](repeating: 1, count: shape.count - array.ndim) + array.shape
-
-  // Calculate strides for the result
-  var resultStrides = [Int](repeating: 1, count: shape.count)
-  for i in stride(from: shape.count - 2, through: 0, by: -1) {
-    resultStrides[i] = resultStrides[i + 1] * shape[i + 1]
-  }
-
-  // Calculate strides for the source (0 for broadcast dimensions)
-  var sourceStrides = [Int](repeating: 0, count: shape.count)
-  var strideValue = 1
-  for i in Swift.stride(from: array.ndim - 1, through: 0, by: -1) {
-    let paddedIdx = i + (shape.count - array.ndim)
-    if array.shape[i] == shape[paddedIdx] {
-      sourceStrides[paddedIdx] = strideValue
-      strideValue *= array.shape[i]
-    }
-  }
-
-  // Fill result array
-  var resultImag: [Double]? =
-    array.isComplex
-    ? [Double](repeating: 0, count: resultSize) : nil
-
-  for i in 0..<resultSize {
-    var sourceIdx = 0
-    var remaining = i
-    for d in 0..<shape.count {
-      let coord = remaining / resultStrides[d]
-      remaining = remaining % resultStrides[d]
-      sourceIdx += (coord % paddedShape[d]) * sourceStrides[d]
-    }
-    result[i] = array.real[sourceIdx]
-    if array.isComplex, let imagPart = array.imag {
-      resultImag![i] = imagPart[sourceIdx]
-    }
-  }
-
-  if array.isComplex {
-    return NDArray(shape: shape, dtype: .complex128, real: result, imag: resultImag)
-  }
-  return NDArray(shape: shape, data: result)
+/// Product of two complex numbers.
+private func complexProduct(
+  _ a: (re: Double, im: Double), _ b: (re: Double, im: Double)
+) -> (re: Double, im: Double) {
+  (a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re)
 }
 
 // MARK: - Comparison Operations
@@ -813,18 +760,14 @@ extension NDArray {
   /// Element-wise equality comparison.
   /// Returns NDArray with 1.0 where equal, 0.0 where not equal.
   public func equal(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
+    guard isComplex || other.isComplex else {
+      return broadcastMap(self, other) { $0 == $1 ? 1.0 : 0.0 }
+    }
+    let (a, b, resultShape) = broadcast(promoteToComplex(), other.promoteToComplex())
+    let (aReal, aImag, bReal, bImag) = (a.real, a.imag!, b.real, b.imag!)
     var result = [Double](repeating: 0, count: a.size)
-    if a.isComplex || b.isComplex {
-      let aImag = a.imag ?? [Double](repeating: 0, count: a.size)
-      let bImag = b.imag ?? [Double](repeating: 0, count: b.size)
-      for i in 0..<a.size {
-        result[i] = (a.real[i] == b.real[i] && aImag[i] == bImag[i]) ? 1.0 : 0.0
-      }
-    } else {
-      for i in 0..<a.size {
-        result[i] = a.real[i] == b.real[i] ? 1.0 : 0.0
-      }
+    for i in 0..<a.size {
+      result[i] = (aReal[i] == bReal[i] && aImag[i] == bImag[i]) ? 1.0 : 0.0
     }
     return NDArray(shape: resultShape, data: result)
   }
@@ -833,18 +776,14 @@ extension NDArray {
   /// Returns NDArray with 1.0 where not equal, 0.0 where equal.
   /// For complex arrays, checks both real and imaginary parts.
   public func notEqual(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
+    guard isComplex || other.isComplex else {
+      return broadcastMap(self, other) { $0 != $1 ? 1.0 : 0.0 }
+    }
+    let (a, b, resultShape) = broadcast(promoteToComplex(), other.promoteToComplex())
+    let (aReal, aImag, bReal, bImag) = (a.real, a.imag!, b.real, b.imag!)
     var result = [Double](repeating: 0, count: a.size)
-    if a.isComplex || b.isComplex {
-      let aImag = a.imag ?? [Double](repeating: 0, count: a.size)
-      let bImag = b.imag ?? [Double](repeating: 0, count: b.size)
-      for i in 0..<a.size {
-        result[i] = (a.real[i] != b.real[i] || aImag[i] != bImag[i]) ? 1.0 : 0.0
-      }
-    } else {
-      for i in 0..<a.size {
-        result[i] = a.real[i] != b.real[i] ? 1.0 : 0.0
-      }
+    for i in 0..<a.size {
+      result[i] = (aReal[i] != bReal[i] || aImag[i] != bImag[i]) ? 1.0 : 0.0
     }
     return NDArray(shape: resultShape, data: result)
   }
@@ -852,45 +791,25 @@ extension NDArray {
   /// Element-wise less than comparison.
   /// Returns NDArray with 1.0 where a < b, 0.0 otherwise.
   public func less(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = a.real[i] < b.real[i] ? 1.0 : 0.0
-    }
-    return NDArray(shape: resultShape, data: result)
+    broadcastMap(self, other) { $0 < $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise less than or equal comparison.
   /// Returns NDArray with 1.0 where a <= b, 0.0 otherwise.
   public func lessEqual(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = a.real[i] <= b.real[i] ? 1.0 : 0.0
-    }
-    return NDArray(shape: resultShape, data: result)
+    broadcastMap(self, other) { $0 <= $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise greater than comparison.
   /// Returns NDArray with 1.0 where a > b, 0.0 otherwise.
   public func greater(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = a.real[i] > b.real[i] ? 1.0 : 0.0
-    }
-    return NDArray(shape: resultShape, data: result)
+    broadcastMap(self, other) { $0 > $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise greater than or equal comparison.
   /// Returns NDArray with 1.0 where a >= b, 0.0 otherwise.
   public func greaterEqual(_ other: NDArray) -> NDArray {
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = a.real[i] >= b.real[i] ? 1.0 : 0.0
-    }
-    return NDArray(shape: resultShape, data: result)
+    broadcastMap(self, other) { $0 >= $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise equality with scalar.
@@ -959,12 +878,13 @@ extension NDArray {
     let (xFinal, _, _) = broadcast(xArr, yArr)
 
     let outputComplex = xFinal.isComplex || yArr.isComplex
+    let (xReal, yReal) = (xFinal.real, yArr.real)
     var resultReal = [Double](repeating: 0, count: condFinal.size)
     var resultImag: [Double]? = outputComplex ? [Double](repeating: 0, count: condFinal.size) : nil
 
     for i in 0..<condFinal.size {
       let truthy = condFinal.isNonZero(at: i)
-      resultReal[i] = truthy ? xFinal.real[i] : yArr.real[i]
+      resultReal[i] = truthy ? xReal[i] : yReal[i]
       if outputComplex {
         let xImag = xFinal.imag?[i] ?? 0
         let yImag = yArr.imag?[i] ?? 0
