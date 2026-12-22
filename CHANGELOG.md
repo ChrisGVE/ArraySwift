@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Writing a scalar through a subscript, `booleanSet`, `maskSet` or `setReal` no longer
+  turns the array into `.float64`: complex arrays keep their imaginary data, and int64
+  and bool arrays keep their dtype. An int64 array truncates the value toward zero
+- `mean()`, `variance()` and `std()` of an empty array return `NaN`; `min()`, `max()`,
+  `argmin()` and `argmax()` stop with a clear message instead of reading undefined data
+- `arctanh()` of a complex array returns a complex result
+- `arctan2(_:)` broadcasts its operands; it could read past the end of the smaller one
+- `swapaxes` and `moveaxis` validate their axes, and `swapaxes` accepts negative ones
+- `cumsum(axis:)` and `cumprod(axis:)` no longer crash along an axis of length 0
+- FFT falls back to the direct transform for lengths that vDSP refuses
+
 ## [0.2.0] - 2026-05-29
 
 ### Added

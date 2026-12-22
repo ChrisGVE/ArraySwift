@@ -182,8 +182,7 @@ extension NDArray {
   /// - Returns: A new `NDArray` with the two axes swapped.
   public func swapaxes(_ axis1: Int, _ axis2: Int) -> NDArray {
     var axes = Array(0..<ndim)
-    axes[axis1] = axis2
-    axes[axis2] = axis1
+    axes.swapAt(normalizeAxis(axis1), normalizeAxis(axis2))
     return transpose(axes: axes)
   }
 
@@ -197,8 +196,8 @@ extension NDArray {
   /// - Returns: A new `NDArray` with the axis moved.
   public func moveaxis(source: Int, destination: Int) -> NDArray {
     var axes = Array(0..<ndim)
-    let src = source < 0 ? ndim + source : source
-    let dst = destination < 0 ? ndim + destination : destination
+    let src = normalizeAxis(source)
+    let dst = normalizeAxis(destination)
 
     let axis = axes.remove(at: src)
     axes.insert(axis, at: dst)

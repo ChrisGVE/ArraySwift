@@ -36,8 +36,8 @@ extension NDArray {
   /// 1-D discrete Fourier transform (forward, unnormalised).
   ///
   /// Equivalent to NumPy's `numpy.fft.fft`. Input must be a 1-D `.complex128`
-  /// array. Non-power-of-2 lengths are handled by zero-padding to the next
-  /// power of 2 and truncating the output back to `n` bins.
+  /// array. Power-of-2 lengths use vDSP in O(n log n); every other length is
+  /// computed exactly by a direct O(n²) transform, without padding.
   ///
   /// - Parameter x: 1-D `.complex128` input array of length `n`.
   /// - Returns: 1-D `.complex128` output of length `n`.
@@ -309,8 +309,9 @@ extension NDArray {
     n: Int,
     direction: vDSP_DFT_Direction
   ) -> ([Double], [Double]) {
+    // vDSP documents a minimum length and may refuse shorter ones.
     guard let setup = vDSP_DFT_zop_CreateSetupD(nil, vDSP_Length(n), direction) else {
-      preconditionFailure("vDSP_DFT_zop_CreateSetupD failed for n=\(n)")
+      return directDFT(real: real, imag: imag, direction: direction)
     }
     defer { vDSP_DFT_DestroySetupD(setup) }
 

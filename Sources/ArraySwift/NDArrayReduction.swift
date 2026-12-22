@@ -146,8 +146,9 @@ extension NDArray {
   /// For complex arrays only the real part is averaged. Use ``complexMean()`` to include
   /// the imaginary part.
   ///
-  /// - Returns: The scalar mean of all real elements.
+  /// - Returns: The scalar mean of all real elements, or `NaN` if the array is empty.
   public func mean() -> Double {
+    guard size > 0 else { return .nan }
     var result: Double = 0
     vDSP_meanvD(real, 1, &result, vDSP_Length(size))
     return result
@@ -196,8 +197,10 @@ extension NDArray {
   ///
   /// - Parameter ddof: Delta degrees of freedom (default 0 for population variance).
   ///   Must be non-negative and strictly less than the number of elements.
+  /// - Returns: The variance, or `NaN` if the array is empty.
   public func variance(ddof: Int = 0) -> Double {
     precondition(ddof >= 0, "ddof must be non-negative")
+    guard size > 0 else { return .nan }
     precondition(ddof < size, "ddof (\(ddof)) must be less than array size (\(size))")
 
     if isComplex, let imagPart = imag {
@@ -305,8 +308,12 @@ extension NDArray {
   // MARK: - Min and Max
 
   /// Minimum value across all elements. Equivalent to NumPy's `numpy.min`.
+  ///
+  /// The array must not be empty.
+  ///
   /// - Returns: The smallest real element value.
   public func min() -> Double {
+    precondition(size > 0, "min() requires a non-empty array")
     var result: Double = 0
     vDSP_minvD(real, 1, &result, vDSP_Length(size))
     return result
@@ -327,8 +334,12 @@ extension NDArray {
   }
 
   /// Maximum value across all elements. Equivalent to NumPy's `numpy.max`.
+  ///
+  /// The array must not be empty.
+  ///
   /// - Returns: The largest real element value.
   public func max() -> Double {
+    precondition(size > 0, "max() requires a non-empty array")
     var result: Double = 0
     vDSP_maxvD(real, 1, &result, vDSP_Length(size))
     return result
@@ -349,8 +360,12 @@ extension NDArray {
   }
 
   /// Flat index of the minimum value. Equivalent to NumPy's `numpy.argmin`.
+  ///
+  /// The array must not be empty.
+  ///
   /// - Returns: The zero-based flat index of the smallest element.
   public func argmin() -> Int {
+    precondition(size > 0, "argmin() requires a non-empty array")
     var result: Double = 0
     var idx: vDSP_Length = 0
     vDSP_minviD(real, 1, &result, &idx, vDSP_Length(size))
@@ -358,8 +373,12 @@ extension NDArray {
   }
 
   /// Flat index of the maximum value. Equivalent to NumPy's `numpy.argmax`.
+  ///
+  /// The array must not be empty.
+  ///
   /// - Returns: The zero-based flat index of the largest element.
   public func argmax() -> Int {
+    precondition(size > 0, "argmax() requires a non-empty array")
     var result: Double = 0
     var idx: vDSP_Length = 0
     vDSP_maxviD(real, 1, &result, &idx, vDSP_Length(size))
@@ -496,21 +515,11 @@ extension NDArray {
   /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
   /// - Returns: Array with the same shape as `self`.
   public func cumsum(axis: Int) -> NDArray {
-    let ax = normalizeAxis(axis)
-    let axisStride = strides[ax]
-    let axisLen = shape[ax]
-
     var resultReal = real
     var resultImag = imag
-
-    // Prefix-scan: for step k, add element at (k-1) into element at k.
-    for k in 1..<axisLen {
-      for i in 0..<size {
-        guard (i / axisStride) % axisLen == k else { continue }
-        let prev = i - axisStride
-        resultReal[i] += resultReal[prev]
-        if resultImag != nil { resultImag![i] += resultImag![prev] }
-      }
+    forEachAccumulationStep(axis: normalizeAxis(axis)) { i, previous in
+      resultReal[i] += resultReal[previous]
+      if resultImag != nil { resultImag![i] += resultImag![previous] }
     }
 
     if isComplex, let ri = resultImag {
@@ -527,28 +536,19 @@ extension NDArray {
   /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
   /// - Returns: Array with the same shape as `self`.
   public func cumprod(axis: Int) -> NDArray {
-    let ax = normalizeAxis(axis)
-    let axisStride = strides[ax]
-    let axisLen = shape[ax]
-
     var resultReal = real
     var resultImag = imag
-
-    for k in 1..<axisLen {
-      for i in 0..<size {
-        guard (i / axisStride) % axisLen == k else { continue }
-        let prev = i - axisStride
-        if isComplex, resultImag != nil {
-          // (a + bi)(c + di) = (ac - bd) + (ad + bc)i
-          let a = resultReal[prev]
-          let b = resultImag![prev]
-          let c = resultReal[i]
-          let d = resultImag![i]
-          resultReal[i] = a * c - b * d
-          resultImag![i] = a * d + b * c
-        } else {
-          resultReal[i] *= resultReal[prev]
-        }
+    forEachAccumulationStep(axis: normalizeAxis(axis)) { i, previous in
+      if resultImag != nil {
+        // (a + bi)(c + di) = (ac - bd) + (ad + bc)i
+        let a = resultReal[previous]
+        let b = resultImag![previous]
+        let c = resultReal[i]
+        let d = resultImag![i]
+        resultReal[i] = a * c - b * d
+        resultImag![i] = a * d + b * c
+      } else {
+        resultReal[i] *= resultReal[previous]
       }
     }
 
@@ -556,6 +556,24 @@ extension NDArray {
       return NDArray(shape: shape, dtype: .complex128, real: resultReal, imag: ri)
     }
     return NDArray(shape: shape, data: resultReal)
+  }
+
+  /// Visit every element that has a predecessor along `axis`, in memory order.
+  ///
+  /// The predecessor is always visited first, so a body that folds it into the
+  /// element computes a running total in a single pass over the array.
+  ///
+  /// - Parameters:
+  ///   - axis: Axis to walk along (already normalised).
+  ///   - body: Receives the flat index of the element and of its predecessor.
+  @inline(__always)
+  private func forEachAccumulationStep(axis: Int, _ body: (Int, Int) -> Void) {
+    guard size > 0 else { return }
+    let step = strides[axis]
+    let block = step * shape[axis]
+    for start in stride(from: 0, to: size, by: block) {
+      for i in (start + step)..<(start + block) { body(i, i - step) }
+    }
   }
 
   /// Differences along an axis.

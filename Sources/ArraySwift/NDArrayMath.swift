@@ -402,13 +402,14 @@ extension NDArray {
   ///
   /// Equivalent to NumPy's `numpy.arctan2`. Only supported for real arrays.
   ///
-  /// - Parameter other: The x (denominator) array.
-  /// - Returns: Angles in radians in the range `(-π, π]`.
+  /// - Parameter other: The x (denominator) array (broadcast-compatible).
+  /// - Returns: Angles in radians in the range `[-π, π]`.
   public func arctan2(_ other: NDArray) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    var count = Int32(size)
-    vvatan2(&result, real, other.real, &count)
-    return NDArray(shape: shape, data: result)
+    let (y, x, resultShape) = broadcast(self, other)
+    var result = [Double](repeating: 0, count: y.size)
+    var count = Int32(y.size)
+    vvatan2(&result, y.real, x.real, &count)
+    return NDArray(shape: resultShape, data: result)
   }
 
   // MARK: - Hyperbolic Functions
@@ -527,7 +528,7 @@ extension NDArray {
       let oneMinusZ = one.subtract(self)
       let ratio = onePlusZ.divide(oneMinusZ)
       let logRatio = ratio.clog()
-      return logRatio.multiply(0.5)
+      return logRatio.multiply(NDArray.full(shape, real: 0.5, imag: 0))
     }
 
     var result = real

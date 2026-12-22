@@ -554,11 +554,19 @@ public struct NDArray: Sendable {
   }
 
   /// Set the real part of the element at the given flat index.
+  ///
+  /// For `.complex128` arrays the imaginary component is left unchanged.
+  ///
   /// - Parameters:
   ///   - index: Flat (linear) index into the storage buffer.
   ///   - value: New real value.
   public mutating func setReal(at index: Int, value: Double) {
-    self[index] = value
+    if case .complex128(_, let im) = storage {
+      let i = normalizeIndex(index, size: size)
+      setComplex(at: i, re: value, im: im[i])
+    } else {
+      self[index] = value
+    }
   }
 
   /// Set a complex element at the given flat index.
