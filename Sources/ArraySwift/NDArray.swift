@@ -5,7 +5,7 @@
 //  Created by Christian C. Berclaz on 2026-01-05.
 //  Copyright © 2026 Christian C. Berclaz. All rights reserved.
 //
-//  Licensed under the MIT License.
+//  Licensed under the Apache License, Version 2.0.
 //
 
 import Accelerate

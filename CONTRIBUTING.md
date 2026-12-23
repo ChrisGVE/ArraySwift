@@ -219,4 +219,4 @@ When filing a bug, include: the ArraySwift version, Swift version, platform, a m
 
 ## License
 
-By contributing you agree that your work will be released under the [MIT License](LICENSE) that covers this project.
+By contributing you agree that your work will be released under the [Apache License 2.0](LICENSE) that covers this project.
