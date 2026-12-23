@@ -322,7 +322,7 @@ extension NDArray {
   public func min() -> Double {
     precondition(size > 0, "min() requires a non-empty array")
     let values = real
-    if values.contains(where: { $0.isNaN }) { return .nan }  // vDSP skips NaN.
+    if containsNaN(values) { return .nan }  // vDSP skips NaN.
     var result: Double = 0
     vDSP_minvD(values, 1, &result, vDSP_Length(size))
     return result
@@ -354,7 +354,7 @@ extension NDArray {
   public func max() -> Double {
     precondition(size > 0, "max() requires a non-empty array")
     let values = real
-    if values.contains(where: { $0.isNaN }) { return .nan }  // vDSP skips NaN.
+    if containsNaN(values) { return .nan }  // vDSP skips NaN.
     var result: Double = 0
     vDSP_maxvD(values, 1, &result, vDSP_Length(size))
     return result
@@ -386,7 +386,8 @@ extension NDArray {
   public func argmin() -> Int {
     precondition(size > 0, "argmin() requires a non-empty array")
     let values = real
-    if let nan = values.firstIndex(where: { $0.isNaN }) { return nan }  // vDSP skips NaN.
+    // vDSP skips NaN.
+    if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
     var result: Double = 0
     var idx: vDSP_Length = 0
     vDSP_minviD(values, 1, &result, &idx, vDSP_Length(size))
@@ -401,7 +402,8 @@ extension NDArray {
   public func argmax() -> Int {
     precondition(size > 0, "argmax() requires a non-empty array")
     let values = real
-    if let nan = values.firstIndex(where: { $0.isNaN }) { return nan }  // vDSP skips NaN.
+    // vDSP skips NaN.
+    if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
     var result: Double = 0
     var idx: vDSP_Length = 0
     vDSP_maxviD(values, 1, &result, &idx, vDSP_Length(size))
@@ -823,7 +825,7 @@ extension NDArray {
   public func median() -> Double {
     let values = real
     // NaN has no place in an order, so sorting data that contains it means nothing.
-    if values.contains(where: { $0.isNaN }) { return .nan }
+    if containsNaN(values) { return .nan }
     let sorted = values.sorted()
     let n = sorted.count
     if n == 0 { return .nan }
@@ -851,7 +853,7 @@ extension NDArray {
     let frac = idx - Double(lower)
     let result = sorted[lower] * (1 - frac) + sorted[upper] * frac
     // NaN has no place in an order, so sorting data that contains it means nothing.
-    return values.contains(where: { $0.isNaN }) ? .nan : result
+    return containsNaN(values) ? .nan : result
   }
 
   /// Value at the given quantile using linear interpolation.
@@ -864,6 +866,15 @@ extension NDArray {
   ///   empty or contains `NaN`.
   public func quantile(_ q: Double) -> Double {
     percentile(q * 100)
+  }
+
+  /// Whether any value is `NaN`.
+  private func containsNaN(_ values: [Double]) -> Bool {
+    // A NaN makes the sum NaN, so an ordinary sum, which vDSP computes quickly, rules
+    // it out. Opposite infinities do the same, so a NaN sum needs a closer look.
+    var sum = 0.0
+    vDSP_sveD(values, 1, &sum, vDSP_Length(values.count))
+    return sum.isNaN && values.contains { $0.isNaN }
   }
 
   // MARK: - Axis Reduction Helpers

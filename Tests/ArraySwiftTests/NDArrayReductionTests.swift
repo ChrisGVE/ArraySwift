@@ -159,6 +159,17 @@ final class NDArrayReductionTests: XCTestCase {
         }
     }
 
+    /// Opposite infinities add up to NaN, but are ordinary values for an order.
+    func testExtremaWithOppositeInfinities() {
+        let a = NDArray([2, .infinity, 1, -.infinity, 3])
+        // a = numpy.array([2, inf, 1, -inf, 3]); a.min(), a.max(), a.argmin(), a.argmax(), median
+        XCTAssertEqual(a.min(), -.infinity)
+        XCTAssertEqual(a.max(), .infinity)
+        XCTAssertEqual(a.argmin(), 3)
+        XCTAssertEqual(a.argmax(), 1)
+        XCTAssertEqual(a.median(), 2)
+    }
+
     // MARK: - int64 and bool input
 
     /// An int64 or bool array gives, bit for bit, what its values give as float64.
