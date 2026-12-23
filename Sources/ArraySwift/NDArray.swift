@@ -3,7 +3,7 @@
 //  ArraySwift
 //
 //  Created by Christian C. Berclaz on 2026-01-05.
-//  Copyright © 2026 Christian C. Berclaz. All rights reserved.
+//  Copyright © 2026 Christian C. Berclaz
 //
 //  Licensed under the Apache License, Version 2.0.
 //
