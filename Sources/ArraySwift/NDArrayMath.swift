@@ -67,6 +67,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of squared values (preserves complex dtype).
   public func square() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // (a + bi)² = a² - b² + 2abi
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -138,6 +139,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of exponential values (preserves complex dtype).
   public func exp() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // exp(a + bi) = exp(a) * (cos(b) + i*sin(b))
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -164,6 +166,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of logarithm values (preserves complex dtype).
   public func log() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // log(a + bi) = log(|z|) + i*arg(z)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -188,12 +191,13 @@ extension NDArray {
   public func log2() -> NDArray {
     if isComplex {
       let logZ = self.clog()
+      let (logReal, logImag) = (logZ.real, logZ.imag!)
       let ln2 = Darwin.log(2.0)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
       for i in 0..<size {
-        resultReal[i] = logZ.real[i] / ln2
-        resultImag[i] = logZ.imag![i] / ln2
+        resultReal[i] = logReal[i] / ln2
+        resultImag[i] = logImag[i] / ln2
       }
       return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
     }
@@ -209,12 +213,13 @@ extension NDArray {
   public func log10() -> NDArray {
     if isComplex {
       let logZ = self.clog()
+      let (logReal, logImag) = (logZ.real, logZ.imag!)
       let ln10 = Darwin.log(10.0)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
       for i in 0..<size {
-        resultReal[i] = logZ.real[i] / ln10
-        resultImag[i] = logZ.imag![i] / ln10
+        resultReal[i] = logReal[i] / ln10
+        resultImag[i] = logImag[i] / ln10
       }
       return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
     }
@@ -263,6 +268,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of sine values (preserves complex dtype).
   public func sin() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // sin(a + bi) = sin(a)cosh(b) + i*cos(a)sinh(b)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -288,6 +294,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of cosine values (preserves complex dtype).
   public func cos() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // cos(a + bi) = cos(a)cosh(b) - i*sin(a)sinh(b)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -392,6 +399,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of hyperbolic sine values (preserves complex dtype).
   public func sinh() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // sinh(a + bi) = sinh(a)cos(b) + i*cosh(a)sin(b)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -417,6 +425,7 @@ extension NDArray {
   /// - Returns: An `NDArray` of hyperbolic cosine values (preserves complex dtype).
   public func cosh() -> NDArray {
     if isComplex, let imagPart = imag {
+      let real = self.real
       // cosh(a + bi) = cosh(a)cos(b) + i*sinh(a)sin(b)
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -530,11 +539,7 @@ extension NDArray {
   /// Element-wise truncation toward zero. Equivalent to NumPy's `numpy.trunc`.
   /// - Returns: A real `NDArray` of truncated values.
   public func trunc() -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = Darwin.trunc(real[i])
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { Darwin.trunc($0) })
   }
 
   // MARK: - Clipping

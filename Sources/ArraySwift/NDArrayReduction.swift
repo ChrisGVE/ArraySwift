@@ -50,11 +50,12 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce. The result has one fewer dimension.
   /// - Returns: An `NDArray` with the specified axis reduced.
   public func sum(axis: Int) -> NDArray {
+    let real = self.real
     if isComplex {
+      let imagPart = imag!
       return reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
         var realSum = 0.0
         var imagSum = 0.0
-        let imagPart = imag!
         for i in 0..<count {
           realSum += real[base + i * axisStride]
           imagSum += imagPart[base + i * axisStride]
@@ -77,6 +78,7 @@ extension NDArray {
   /// - Returns: The scalar product of all real elements.
   public func prod() -> Double {
     guard size > 0 else { return 1 }
+    let real = self.real
     var result = real[0]
     for i in 1..<size {
       result *= real[i]
@@ -93,6 +95,7 @@ extension NDArray {
     guard size > 0 else { return (1, 0) }
 
     if isComplex, let imagPart = imag {
+      let real = self.real
       var resultReal = real[0]
       var resultImag = imagPart[0]
       for i in 1..<size {
@@ -114,10 +117,11 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
   public func prod(axis: Int) -> NDArray {
+    let real = self.real
     if isComplex {
+      let imagPart = imag!
       return reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
         guard count > 0 else { return (1, 0) }
-        let imagPart = imag!
         var resultReal = real[base]
         var resultImag = imagPart[base]
         for i in 1..<count {
@@ -169,11 +173,12 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
   public func mean(axis: Int) -> NDArray {
+    let real = self.real
     if isComplex {
+      let imagPart = imag!
       return reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
         var realSum = 0.0
         var imagSum = 0.0
-        let imagPart = imag!
         for i in 0..<count {
           realSum += real[base + i * axisStride]
           imagSum += imagPart[base + i * axisStride]
@@ -203,6 +208,7 @@ extension NDArray {
     guard size > 0 else { return .nan }
     precondition(ddof < size, "ddof (\(ddof)) must be less than array size (\(size))")
 
+    let real = self.real
     if isComplex, let imagPart = imag {
       // Pass 1: compute complex mean via vDSP
       let meanVal = complexMean()
@@ -248,9 +254,10 @@ extension NDArray {
       ddof < axisLen,
       "ddof (\(ddof)) must be less than axis length (\(axisLen))")
 
+    let real = self.real
     if isComplex {
+      let imagPart = imag!
       return reduceAlongAxisComplexToReal(axis: axis) { base, axisStride, count in
-        let imagPart = imag!
         // Pass 1: compute complex mean
         var realSum = 0.0
         var imagSum = 0.0
@@ -328,7 +335,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
   public func min(axis: Int) -> NDArray {
-    reduceAlongAxis(axis: axis) { base, axisStride, count in
+    let real = self.real
+    return reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
@@ -359,7 +367,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
   public func max(axis: Int) -> NDArray {
-    reduceAlongAxis(axis: axis) { base, axisStride, count in
+    let real = self.real
+    return reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
@@ -416,9 +425,10 @@ extension NDArray {
   /// - Returns: Array with `axis` dimension removed, containing the peak-to-peak values.
   public func ptp(axis: Int) -> NDArray {
     let ax = normalizeAxis(axis)
+    let real = self.real
     if isComplex {
+      let imagPart = imag!
       return reduceAlongAxisComplex(axis: ax) { base, axisStride, count in
-        let imagPart = imag!
         var maxMag = -Double.infinity
         var minMag = Double.infinity
         var maxReal = 0.0
@@ -464,6 +474,7 @@ extension NDArray {
   ///
   /// - Returns: A 1-D `NDArray` of running sums.
   public func cumsum() -> NDArray {
+    let real = self.real
     if isComplex, let imagPart = imag {
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -493,6 +504,7 @@ extension NDArray {
   ///
   /// - Returns: A 1-D `NDArray` of running products.
   public func cumprod() -> NDArray {
+    let real = self.real
     if isComplex, let imagPart = imag {
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
@@ -712,6 +724,7 @@ extension NDArray {
   /// Test whether all elements are non-zero. Equivalent to NumPy's `numpy.all`.
   /// - Returns: `true` if every element's real (and imaginary, for complex) part is non-zero.
   public func all() -> Bool {
+    let real = self.real
     for i in 0..<size {
       if real[i] == 0 { return false }
     }
@@ -725,7 +738,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce.
   /// - Returns: A real `NDArray` with the specified axis removed.
   public func all(axis: Int) -> NDArray {
-    reduceAlongAxis(axis: axis) { base, axisStride, count in
+    let real = self.real
+    return reduceAlongAxis(axis: axis) { base, axisStride, count in
       for i in 0..<count {
         if real[base + i * axisStride] == 0 { return 0 }
       }
@@ -736,6 +750,7 @@ extension NDArray {
   /// Test whether any element is non-zero. Equivalent to NumPy's `numpy.any`.
   /// - Returns: `true` if at least one element's real part is non-zero.
   public func any() -> Bool {
+    let real = self.real
     for i in 0..<size {
       if real[i] != 0 { return true }
     }
@@ -749,7 +764,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce.
   /// - Returns: A real `NDArray` with the specified axis removed.
   public func any(axis: Int) -> NDArray {
-    reduceAlongAxis(axis: axis) { base, axisStride, count in
+    let real = self.real
+    return reduceAlongAxis(axis: axis) { base, axisStride, count in
       for i in 0..<count {
         if real[base + i * axisStride] != 0 { return 1 }
       }
@@ -888,8 +904,10 @@ extension NDArray {
 
   /// Apply a reduction function along an axis for complex arrays.
   ///
-  /// The closure receives `(base, axisStride, count)` and must read directly from
-  /// `self.real` and `self.imag` — no intermediate slice is allocated.
+  /// The closure receives `(base, axisStride, count)` and reads the elements of each
+  /// slice itself — no intermediate slice is allocated. It must not use `self.real` or
+  /// `self.imag`: read those once beforehand, because `real` converts the whole buffer
+  /// of an int64 or bool array on every access.
   private func reduceAlongAxisComplex(
     axis: Int,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> (Double, Double)
@@ -931,8 +949,10 @@ extension NDArray {
 
   /// Apply a reduction function along an axis for complex arrays, returning a real result.
   ///
-  /// The closure receives `(base, axisStride, count)` and must read directly from
-  /// `self.real` and `self.imag` — no intermediate slice is allocated.
+  /// The closure receives `(base, axisStride, count)` and reads the elements of each
+  /// slice itself — no intermediate slice is allocated. It must not use `self.real` or
+  /// `self.imag`: read those once beforehand, because `real` converts the whole buffer
+  /// of an int64 or bool array on every access.
   private func reduceAlongAxisComplexToReal(
     axis: Int,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
@@ -971,8 +991,10 @@ extension NDArray {
 
   /// Apply a reduction function along an axis.
   ///
-  /// The closure receives `(base, axisStride, count)` and must read directly from
-  /// `self.real` — no intermediate slice is allocated.
+  /// The closure receives `(base, axisStride, count)` and reads the elements of each
+  /// slice itself — no intermediate slice is allocated. It must not use `self.real`:
+  /// read that once beforehand, because it converts the whole buffer of an int64 or
+  /// bool array on every access.
   private func reduceAlongAxis(
     axis: Int,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double

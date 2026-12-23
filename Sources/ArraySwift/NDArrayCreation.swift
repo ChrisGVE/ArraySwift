@@ -423,9 +423,10 @@ extension NDArray {
     var realData = [Double](repeating: 0, count: magnitude.size)
     var imagData = [Double](repeating: 0, count: magnitude.size)
 
+    let (radii, angles) = (magnitude.real, phase.real)
     for i in 0..<magnitude.size {
-      let r = magnitude.real[i]
-      let theta = phase.real[i]
+      let r = radii[i]
+      let theta = angles[i]
       realData[i] = r * Darwin.cos(theta)
       imagData[i] = r * Darwin.sin(theta)
     }
@@ -456,6 +457,7 @@ extension NDArray {
   ) -> (NDArray, NDArray) {
     let nx = x.size
     let ny = y.size
+    let (xValues, yValues) = (x.real, y.real)
 
     if indexing == "ij" {
       // Matrix indexing: first input (x) along rows, second (y) along columns.
@@ -465,8 +467,8 @@ extension NDArray {
 
       for i in 0..<nx {
         for j in 0..<ny {
-          xData[i * ny + j] = x.real[i]
-          yData[i * ny + j] = y.real[j]
+          xData[i * ny + j] = xValues[i]
+          yData[i * ny + j] = yValues[j]
         }
       }
 
@@ -480,8 +482,8 @@ extension NDArray {
 
     for j in 0..<ny {
       for i in 0..<nx {
-        xData[j * nx + i] = x.real[i]
-        yData[j * nx + i] = y.real[j]
+        xData[j * nx + i] = xValues[i]
+        yData[j * nx + i] = yValues[j]
       }
     }
 
