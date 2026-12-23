@@ -99,12 +99,48 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         XCTAssertEqual(NDArray.geomspace(start: 1, stop: 10, num: 0).shape, [0])
     }
 
+    /// 10 to the power log10(5) is not exactly 5, and the same holds for 8.
+    func testGeomspaceEndsExactlyWhereTheLogarithmRounds() {
+        let r = NDArray.geomspace(start: 5, stop: 8, num: 3).real
+        XCTAssertEqual(r.first, 5)
+        XCTAssertEqual(r.last, 8)
+    }
+
     /// Unchanged until the library has a rule for reporting misuse; NumPy raises an error
     /// for a zero bound and gives NaN between bounds of opposite sign.
     func testGeomspaceWithoutARealAnswerIsEmpty() {
         for (start, stop) in [(0.0, 1.0), (1.0, 0.0), (-1.0, 1.0), (1.0, -1.0)] {
             XCTAssertEqual(NDArray.geomspace(start: start, stop: stop, num: 4).shape, [0])
         }
+    }
+
+    // MARK: - arange
+
+    /// The computed count can be one too many because the division rounds up. The slot
+    /// that was not needed must not show as a trailing 0.
+    func testArangeHasNoFalseLastElement() {
+        // (1.3 - 1) / 0.1 is 3.0000000000000004, which rounds up to 4 values.
+        XCTAssertEqual(NDArray.arange(start: 1, stop: 1.3, step: 0.1).real, [1, 1.1, 1.2])
+        XCTAssertEqual(NDArray.arange(start: -1, stop: -1.3, step: -0.1).real, [-1, -1.1, -1.2])
+
+        var overcounted = 0
+        for first in 0..<20 {
+            for last in 0..<40 {
+                for tenths in [1, 2, 3, 6, 7, -1, -3, -7] {
+                    let start = Double(first) / 10
+                    let stop = Double(last) / 10 - 1
+                    let step = Double(tenths) / 10
+                    let count = Int(((stop - start) / step).rounded(.up))
+                    let want = (0..<max(0, count)).map { start + Double($0) * step }
+                        .filter { step > 0 ? $0 < stop : $0 > stop }
+                    if want.count < count { overcounted += 1 }
+                    XCTAssertEqual(
+                        NDArray.arange(start: start, stop: stop, step: step).real, want,
+                        "\(start) to \(stop) by \(step)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(overcounted, 0, "The search must reach the case it is about")
     }
 
     // MARK: - Helpers

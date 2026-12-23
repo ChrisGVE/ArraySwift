@@ -119,6 +119,9 @@ extension NDArray {
   /// `[start, stop)` (or `(stop, start]` when `step < 0`). Index-based generation
   /// avoids floating-point accumulation errors.
   ///
+  /// With a fractional step NumPy can include `stop` because of rounding:
+  /// `numpy.arange(1, 1.3, 0.1)` ends with `1.3`. This function never does.
+  ///
   /// - Parameters:
   ///   - start: Start of the interval, inclusive (default `0`).
   ///   - stop: End of the interval, exclusive.
@@ -138,21 +141,13 @@ extension NDArray {
     guard count > 0 else { return NDArray(shape: [0], data: []) }
 
     // Use index-based calculation to avoid accumulation errors
-    var values = [Double](repeating: 0, count: count)
+    var values: [Double] = []
+    values.reserveCapacity(count)
     for i in 0..<count {
       let value = start + Double(i) * step
-      // Only include values that are strictly within range
-      if step > 0 && value >= stop { break }
-      if step < 0 && value <= stop { break }
-      values[i] = value
-    }
-
-    // Trim to actual count if we broke early
-    let actualCount = values.prefix { val in
-      step > 0 ? (val < stop) : (val > stop)
-    }.count
-    if actualCount < count {
-      values = Array(values.prefix(actualCount))
+      // The division above can round up to one value too many.
+      if step > 0 ? value >= stop : value <= stop { break }
+      values.append(value)
     }
 
     return NDArray(shape: [values.count], data: values)
