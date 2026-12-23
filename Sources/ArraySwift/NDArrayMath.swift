@@ -325,27 +325,14 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  /// Arcsine of each element.
-  /// For complex arrays, computes arcsin(z) = -i * log(iz + sqrt(1 - z²)).
+  /// Element-wise inverse sine. Equivalent to NumPy's `numpy.arcsin`.
+  ///
+  /// For real arrays values outside `[-1, 1]` give `NaN`. Complex arrays give the
+  /// principal value.
+  ///
+  /// - Returns: Angles in radians (preserves complex dtype).
   public func arcsin() -> NDArray {
-    if isComplex {
-      // arcsin(z) = -i * log(iz + sqrt(1 - z²))
-      let one = NDArray.full(shape, real: 1, imag: 0)
-      let zSq = self.square()
-      let inner = one.subtract(zSq).csqrt()
-      // iz: multiply by i means (a+bi) -> (-b + ai)
-      let iz = NDArray(
-        shape: shape, dtype: .complex128,
-        real: imag!.map { -$0 }, imag: real
-      )
-      let logArg = iz.add(inner)
-      let logVal = logArg.clog()
-      // -i * (a+bi) = (b - ai)
-      return NDArray(
-        shape: shape, dtype: .complex128,
-        real: logVal.imag!, imag: logVal.real.map { -$0 }
-      )
-    }
+    if isComplex { return mapComplex(complexArcsin) }
 
     var result = real
     var count = Int32(size)
@@ -353,27 +340,14 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  /// Arccosine of each element.
-  /// For complex arrays, computes arccos(z) = -i * log(z + sqrt(z² - 1)).
+  /// Element-wise inverse cosine. Equivalent to NumPy's `numpy.arccos`.
+  ///
+  /// For real arrays values outside `[-1, 1]` give `NaN`. Complex arrays give the
+  /// principal value.
+  ///
+  /// - Returns: Angles in radians (preserves complex dtype).
   public func arccos() -> NDArray {
-    if isComplex {
-      // arccos(z) = -i * log(z + i*sqrt(1 - z²))
-      let one = NDArray.full(shape, real: 1, imag: 0)
-      let zSq = self.square()
-      let sqrtInner = one.subtract(zSq).csqrt()
-      // i * sqrt(...): multiply by i
-      let iSqrt = NDArray(
-        shape: shape, dtype: .complex128,
-        real: sqrtInner.imag!.map { -$0 }, imag: sqrtInner.real
-      )
-      let logArg = self.add(iSqrt)
-      let logVal = logArg.clog()
-      // -i * (a+bi) = (b - ai)
-      return NDArray(
-        shape: shape, dtype: .complex128,
-        real: logVal.imag!, imag: logVal.real.map { -$0 }
-      )
-    }
+    if isComplex { return mapComplex(complexArccos) }
 
     var result = real
     var count = Int32(size)
@@ -381,28 +355,13 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  /// Arctangent of each element.
-  /// For complex arrays, computes arctan(z) = i/2 * log((1 - iz) / (1 + iz)).
+  /// Element-wise inverse tangent. Equivalent to NumPy's `numpy.arctan`.
+  ///
+  /// Complex arrays give the principal value.
+  ///
+  /// - Returns: Angles in radians (preserves complex dtype).
   public func arctan() -> NDArray {
-    if isComplex {
-      // arctan(z) = i/2 * log((1 - iz) / (1 + iz))
-      let one = NDArray.full(shape, real: 1, imag: 0)
-      // iz
-      let iz = NDArray(
-        shape: shape, dtype: .complex128,
-        real: imag!.map { -$0 }, imag: real
-      )
-      let num = one.subtract(iz)
-      let den = one.add(iz)
-      let ratio = num.divide(den)
-      let logVal = ratio.clog()
-      // i/2 * (a+bi) = (-b/2 + a/2 * i)
-      return NDArray(
-        shape: shape, dtype: .complex128,
-        real: logVal.imag!.map { -$0 / 2.0 },
-        imag: logVal.real.map { $0 / 2.0 }
-      )
-    }
+    if isComplex { return mapComplex(complexArctan) }
 
     var result = real
     var count = Int32(size)
@@ -495,17 +454,13 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  /// Inverse hyperbolic sine of each element.
+  /// Element-wise inverse hyperbolic sine. Equivalent to NumPy's `numpy.arcsinh`.
+  ///
+  /// Complex arrays give the principal value.
+  ///
+  /// - Returns: An `NDArray` of the inverse values (preserves complex dtype).
   public func arcsinh() -> NDArray {
-    if isComplex {
-      // arcsinh(z) = log(z + sqrt(z² + 1))
-      let zSquared = self.square()
-      let one = NDArray.full(shape, real: 1, imag: 0)
-      let inner = zSquared.add(one)
-      let sqrtInner = inner.csqrt()
-      let sum = self.add(sqrtInner)
-      return sum.clog()
-    }
+    if isComplex { return mapComplex(complexArcsinh) }
 
     var result = real
     var count = Int32(size)
@@ -513,17 +468,14 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  /// Inverse hyperbolic cosine of each element.
+  /// Element-wise inverse hyperbolic cosine. Equivalent to NumPy's `numpy.arccosh`.
+  ///
+  /// For real arrays values below `1` give `NaN`. Complex arrays give the principal
+  /// value, whose real part is never negative.
+  ///
+  /// - Returns: An `NDArray` of the inverse values (preserves complex dtype).
   public func arccosh() -> NDArray {
-    if isComplex {
-      // arccosh(z) = log(z + sqrt(z² - 1))
-      let zSquared = self.square()
-      let one = NDArray.full(shape, real: 1, imag: 0)
-      let inner = zSquared.subtract(one)
-      let sqrtInner = inner.csqrt()
-      let sum = self.add(sqrtInner)
-      return sum.clog()
-    }
+    if isComplex { return mapComplex(complexArccosh) }
 
     var result = real
     var count = Int32(size)
@@ -531,17 +483,14 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  /// Inverse hyperbolic tangent of each element.
+  /// Element-wise inverse hyperbolic tangent. Equivalent to NumPy's `numpy.arctanh`.
+  ///
+  /// For real arrays `-1` and `1` give `-infinity` and `infinity`, and values beyond
+  /// them give `NaN`. Complex arrays give the principal value.
+  ///
+  /// - Returns: An `NDArray` of the inverse values (preserves complex dtype).
   public func arctanh() -> NDArray {
-    if isComplex {
-      // arctanh(z) = 0.5 * log((1 + z) / (1 - z))
-      let one = NDArray.full(shape, real: 1, imag: 0)
-      let onePlusZ = one.add(self)
-      let oneMinusZ = one.subtract(self)
-      let ratio = onePlusZ.divide(oneMinusZ)
-      let logRatio = ratio.clog()
-      return logRatio.multiply(NDArray.full(shape, real: 0.5, imag: 0))
-    }
+    if isComplex { return mapComplex(complexArctanh) }
 
     var result = real
     var count = Int32(size)
@@ -683,22 +632,7 @@ extension NDArray {
   ///
   /// - Returns: A `.complex128` `NDArray` of complex square roots.
   public func csqrt() -> NDArray {
-    var resultReal = [Double](repeating: 0, count: size)
-    var resultImag = [Double](repeating: 0, count: size)
-
-    let realPart = self.real
-    let imagPart = self.imag ?? [Double](repeating: 0, count: size)
-
-    for i in 0..<size {
-      let r = hypot(realPart[i], imagPart[i])
-      let theta = atan2(imagPart[i], realPart[i])
-      let sqrtR = Darwin.sqrt(r)
-      let halfTheta = theta / 2
-      resultReal[i] = sqrtR * Darwin.cos(halfTheta)
-      resultImag[i] = sqrtR * Darwin.sin(halfTheta)
-    }
-
-    return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+    mapComplex(complexSquareRoot)
   }
 
   /// Element-wise complex natural logarithm.
@@ -722,6 +656,80 @@ extension NDArray {
 
     return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
   }
+}
+
+// MARK: - Complex Elements
+
+extension NDArray {
+
+  /// Apply a function of one complex number to every element. Real arrays count as
+  /// complex ones with a zero imaginary part.
+  private func mapComplex(
+    _ function: (_ re: Double, _ im: Double) -> (re: Double, im: Double)
+  ) -> NDArray {
+    let real = self.real
+    let imag = self.imag ?? [Double](repeating: 0, count: size)
+    var resultReal = [Double](repeating: 0, count: size)
+    var resultImag = [Double](repeating: 0, count: size)
+    for i in 0..<size { (resultReal[i], resultImag[i]) = function(real[i], imag[i]) }
+    return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+  }
+}
+
+// The inverse functions below have branch cuts: lines across which the principal value
+// jumps. The textbook form with one logarithm, such as log(z + sqrt(z² - 1)), leaves
+// the principal branch in part of the plane, and squaring z loses the sign of a zero
+// imaginary part, which tells the two sides of a cut apart. These are the formulas of
+// W. Kahan, "Branch Cuts for Complex Elementary Functions" (1987), which avoid both by
+// using the roots of 1 - z and 1 + z.
+
+/// The principal square root of `re + im·i`.
+private func complexSquareRoot(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let root = sqrt(hypot(re, im))
+  let halfAngle = atan2(im, re) / 2
+  return (root * cos(halfAngle), root * sin(halfAngle))
+}
+
+private func complexArcsin(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let minus = complexSquareRoot(1 - re, -im)  // sqrt(1 - z)
+  let plus = complexSquareRoot(1 + re, im)  // sqrt(1 + z)
+  return (
+    atan2(re, minus.re * plus.re - minus.im * plus.im),
+    asinh(minus.re * plus.im - minus.im * plus.re)
+  )
+}
+
+private func complexArccos(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let minus = complexSquareRoot(1 - re, -im)  // sqrt(1 - z)
+  let plus = complexSquareRoot(1 + re, im)  // sqrt(1 + z)
+  return (2 * atan2(minus.re, plus.re), asinh(plus.re * minus.im - plus.im * minus.re))
+}
+
+private func complexArccosh(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let minus = complexSquareRoot(re - 1, im)  // sqrt(z - 1)
+  let plus = complexSquareRoot(re + 1, im)  // sqrt(z + 1)
+  return (asinh(minus.re * plus.re + minus.im * plus.im), 2 * atan2(minus.im, plus.re))
+}
+
+/// arcsinh(z) = -i · arcsin(iz)
+private func complexArcsinh(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let rotated = complexArcsin(-im, re)
+  return (rotated.im, -rotated.re)
+}
+
+/// Half the logarithm of (1 + z) / (1 - z), whose modulus and angle are written out.
+private func complexArctanh(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let squaredDistanceToOne = (1 - re) * (1 - re) + im * im
+  return (
+    log1p(4 * re / squaredDistanceToOne) / 4,
+    atan2(2 * im, (1 - re) * (1 + re) - im * im) / 2
+  )
+}
+
+/// arctan(z) = -i · arctanh(iz)
+private func complexArctan(_ re: Double, _ im: Double) -> (re: Double, im: Double) {
+  let rotated = complexArctanh(-im, re)
+  return (rotated.im, -rotated.re)
 }
 
 // MARK: - Free Functions (NumPy-style API)
