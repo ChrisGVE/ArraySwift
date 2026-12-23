@@ -14,31 +14,36 @@ extension NDArray {
 
   // MARK: - Reshape
 
-  /// Reshape the array to a new shape.
-  /// One dimension may be -1, in which case it is inferred from the total size.
-  /// - Parameter newShape: New shape (total size must match, at most one -1 allowed)
-  public func reshape(_ newShape: [Int]) -> NDArray {
-    var resolvedShape = newShape
-    let inferIdx = newShape.firstIndex(of: -1)
-
-    if let idx = inferIdx {
-      precondition(
-        newShape.filter({ $0 == -1 }).count == 1,
-        "Only one dimension can be -1 in reshape"
-      )
-      let knownProduct = newShape.enumerated()
-        .filter({ $0.offset != idx })
-        .map({ $0.element })
-        .reduce(1, *)
-      precondition(
-        knownProduct > 0 && size % knownProduct == 0,
-        "Cannot infer dimension: size \(size) is not divisible by \(knownProduct)")
-      resolvedShape[idx] = size / knownProduct
+  /// Reshape the array to a new shape. Equivalent to NumPy's `numpy.reshape`.
+  ///
+  /// One dimension may be -1, or any other negative number, in which case it is inferred
+  /// from the total size.
+  ///
+  /// - Parameter newShape: New shape (total size must match, at most one dimension inferred)
+  /// - Returns: An `NDArray` with the same elements in the new shape.
+  /// - Throws: `NDArrayError.invalidShape` if `newShape` has another number of elements;
+  ///   `NDArrayError.invalidArgument` if more than one dimension is to be inferred, or the
+  ///   one cannot be, because the elements do not fill whole slices of the others.
+  public func reshape(_ newShape: [Int]) throws -> NDArray {
+    let inferred = newShape.indices.filter { newShape[$0] < 0 }
+    guard let axis = inferred.first else {
+      try NDArray.requireShape(newShape, holds: size)
+      return NDArray(shape: newShape, storage: storage)
+    }
+    guard inferred.count == 1 else {
+      throw NDArrayError.invalidArgument(
+        operation: "reshape", reason: "only one dimension of \(newShape) can be inferred")
     }
 
-    let newSize = resolvedShape.reduce(1, *)
-    precondition(newSize == size, "Cannot reshape array of size \(size) to shape \(resolvedShape)")
-
+    var resolvedShape = newShape
+    resolvedShape[axis] = 1
+    guard let sliceSize = NDArray.elementCount(of: resolvedShape), sliceSize > 0,
+      size % sliceSize == 0
+    else {
+      throw NDArrayError.invalidArgument(
+        operation: "reshape", reason: "\(size) elements do not fill shape \(newShape)")
+    }
+    resolvedShape[axis] = size / sliceSize
     return NDArray(shape: resolvedShape, storage: storage)
   }
 
@@ -63,29 +68,26 @@ extension NDArray {
   /// - Returns: An `NDArray` with the same data but no size-1 axes.
   public func squeeze() -> NDArray {
     let newShape = shape.filter { $0 != 1 }
-    if newShape.isEmpty {
-      return NDArray(shape: [1], storage: storage)
-    }
-    return reshape(newShape)
+    return NDArray(shape: newShape.isEmpty ? [1] : newShape, storage: storage)
   }
 
-  /// Remove a specific axis if its length is 1.
+  /// Remove a specific axis of length 1.
   ///
-  /// If the axis length is not 1, the array is returned unchanged.
-  /// Supports negative axis indexing.
-  ///
-  /// - Parameter axis: Axis to remove. Must refer to a dimension of size 1.
-  /// - Returns: An `NDArray` with the specified axis removed (or `self` if the axis
-  ///   length is not 1).
-  public func squeeze(axis: Int) -> NDArray {
-    let normalizedAxis = axis < 0 ? ndim + axis : axis
-    guard normalizedAxis >= 0 && normalizedAxis < ndim else { return self }
-    guard shape[normalizedAxis] == 1 else { return self }
+  /// - Parameter axis: Axis to remove. Must refer to a dimension of size 1. Supports
+  ///   negative indexing.
+  /// - Returns: An `NDArray` with the specified axis removed.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if its length is not 1.
+  public func squeeze(axis: Int) throws -> NDArray {
+    let normalizedAxis = try normalizeAxis(axis)
+    guard shape[normalizedAxis] == 1 else {
+      throw NDArrayError.invalidArgument(
+        operation: "squeeze", reason: "axis \(axis) of shape \(shape) does not have length 1")
+    }
 
     var newShape = shape
     newShape.remove(at: normalizedAxis)
-    if newShape.isEmpty { newShape = [1] }
-    return reshape(newShape)
+    return NDArray(shape: newShape.isEmpty ? [1] : newShape, storage: storage)
   }
 
   /// Insert a new length-1 axis at the specified position.
@@ -95,13 +97,13 @@ extension NDArray {
   ///
   /// - Parameter axis: Position at which to insert the new axis.
   /// - Returns: An `NDArray` with one additional dimension of size 1.
-  public func expandDims(axis: Int) -> NDArray {
-    var normalizedAxis = axis < 0 ? ndim + axis + 1 : axis
-    normalizedAxis = Swift.max(0, Swift.min(normalizedAxis, ndim))
+  /// - Throws: `NDArrayError.invalidAxis` if `axis` is not a position in the result.
+  public func expandDims(axis: Int) throws -> NDArray {
+    let normalizedAxis = try normalizeAxis(axis, ndim: ndim + 1)
 
     var newShape = shape
     newShape.insert(1, at: normalizedAxis)
-    return reshape(newShape)
+    return NDArray(shape: newShape, storage: storage)
   }
 
   // MARK: - Transpose
@@ -112,20 +114,29 @@ extension NDArray {
   ///
   /// - Returns: A new `NDArray` with reversed axis order.
   public func transpose() -> NDArray {
-    let axes = Array((0..<ndim).reversed())
-    return transpose(axes: axes)
+    permuted(Array((0..<ndim).reversed()))
   }
 
   /// Return the array transposed according to an explicit axis permutation.
   ///
   /// Equivalent to NumPy's `numpy.transpose(a, axes)`. Preserves the dtype.
   ///
-  /// - Parameter axes: A permutation of `0..<ndim` specifying the new axis order.
+  /// - Parameter axes: A permutation of `0..<ndim` specifying the new axis order. Supports
+  ///   negative indexing.
   /// - Returns: A new `NDArray` with axes permuted as specified.
-  public func transpose(axes: [Int]) -> NDArray {
-    precondition(axes.count == ndim, "Axes must have same length as dimensions")
-    precondition(Set(axes) == Set(0..<ndim), "Axes must be a permutation of 0..<ndim")
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if an axis is missing or repeated.
+  public func transpose(axes: [Int]) throws -> NDArray {
+    let normalized = try axes.map { try normalizeAxis($0) }
+    guard normalized.count == ndim && Set(normalized).count == ndim else {
+      throw NDArrayError.invalidArgument(
+        operation: "transpose", reason: "\(axes) does not name each axis of \(shape) once")
+    }
+    return permuted(normalized)
+  }
 
+  /// Reorder the axes by a permutation of `0..<ndim`.
+  private func permuted(_ axes: [Int]) -> NDArray {
     let strides = self.strides
     return gathered(shape: axes.map { shape[$0] }, strides: axes.map { strides[$0] })
   }
@@ -142,7 +153,7 @@ extension NDArray {
   public func swapaxes(_ axis1: Int, _ axis2: Int) throws -> NDArray {
     var axes = Array(0..<ndim)
     axes.swapAt(try normalizeAxis(axis1), try normalizeAxis(axis2))
-    return transpose(axes: axes)
+    return permuted(axes)
   }
 
   /// Move an axis from `source` to `destination`, shifting other axes accordingly.
@@ -161,7 +172,7 @@ extension NDArray {
 
     let axis = axes.remove(at: src)
     axes.insert(axis, at: dst)
-    return transpose(axes: axes)
+    return permuted(axes)
   }
 
   // MARK: - Concatenation and Stacking
@@ -172,33 +183,55 @@ extension NDArray {
   /// of dimensions and identical shapes except along `axis`.
   ///
   /// Arrays of one dtype keep it. If any input is complex, the output is `.complex128`;
-  /// bool joined with int64 gives `.int64`; any other mix gives `.float64`.
+  /// bool joined with int64 gives `.int64`; any other mix of numbers gives `.float64`.
   ///
   /// - Parameters:
   ///   - arrays: Arrays to concatenate. Must be non-empty.
   ///   - axis: Axis along which to concatenate (default `0`). Supports negative indexing.
   /// - Returns: A new `NDArray` whose `axis` dimension is the sum of the input dimensions.
-  public static func concatenate(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
-    guard !arrays.isEmpty else { return NDArray(shape: [0], storage: .float64([])) }
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if `arrays` is empty or its arrays have no dimensions;
+  ///   `NDArrayError.shapeMismatch` if the shapes do not match; `NDArrayError.dtypeMismatch` if
+  ///   only some of the arrays hold dates.
+  public static func concatenate(_ arrays: [NDArray], axis: Int = 0) throws -> NDArray {
+    guard let first = arrays.first else {
+      throw NDArrayError.invalidArgument(
+        operation: "concatenate", reason: "needs at least one array")
+    }
+    guard first.ndim > 0 else {
+      throw NDArrayError.invalidArgument(
+        operation: "concatenate", reason: "arrays without dimensions have no axis to join")
+    }
+    let normalizedAxis = try normalizeAxis(axis, ndim: first.ndim)
+    // Every array must have the shape of the first one except along the axis.
+    let matches = arrays.allSatisfy { array in
+      array.ndim == first.ndim
+        && first.shape.indices.allSatisfy {
+          $0 == normalizedAxis || array.shape[$0] == first.shape[$0]
+        }
+    }
+    guard matches else {
+      throw NDArrayError.shapeMismatch(
+        operation: "concatenate", shapes: arrays.map { $0.shape })
+    }
+    return try joined(arrays, axis: normalizedAxis, operation: "concatenate")
+  }
+
+  /// Join arrays whose shapes are known to match, except along the valid `axis`.
+  private static func joined(
+    _ arrays: [NDArray], axis: Int, operation: String
+  ) throws -> NDArray {
+    let dtype = try joinedDtype(of: arrays, operation: operation)
     guard arrays.count > 1 else { return arrays[0] }
 
-    let first = arrays[0]
-    let normalizedAxis = axis < 0 ? first.ndim + axis : axis
-
-    // Verify shapes match except along concatenation axis
-    for arr in arrays.dropFirst() {
-      precondition(arr.ndim == first.ndim, "All arrays must have same number of dimensions")
-      for d in 0..<first.ndim {
-        if d != normalizedAxis {
-          precondition(
-            arr.shape[d] == first.shape[d],
-            "Array shapes must match except along concatenation axis")
-        }
-      }
+    var axisLength = 0
+    for array in arrays {
+      let (sum, overflow) = axisLength.addingReportingOverflow(array.shape[axis])
+      axisLength = overflow ? .max : sum
     }
-
-    var resultShape = first.shape
-    resultShape[normalizedAxis] = arrays.reduce(0) { $0 + $1.shape[normalizedAxis] }
+    var resultShape = arrays[0].shape
+    resultShape[axis] = axisLength
+    try checkedElementCount(of: resultShape, operation: operation)
     let resultStrides = rowMajorStrides(resultShape)
 
     // Each array fills one block of the result, after the blocks before it.
@@ -211,22 +244,20 @@ extension NDArray {
           copy: StridedCopy(
             shape: arr.shape,
             sourceStrides: arr.strides,
-            targetStart: axisOffset * resultStrides[normalizedAxis],
+            targetStart: axisOffset * resultStrides[axis],
             targetStrides: resultStrides)
         ))
-      axisOffset += arr.shape[normalizedAxis]
+      axisOffset += arr.shape[axis]
     }
-    return assembled(shape: resultShape, dtype: joinedDtype(of: arrays), blocks: blocks)
+    return assembled(shape: resultShape, dtype: dtype, blocks: blocks)
   }
 
-  /// The dtype that holds the elements of every array in `arrays`.
-  ///
-  /// Dates mixed with another dtype become `.float64`, their number of seconds.
-  private static func joinedDtype(of arrays: [NDArray]) -> ArrayDType {
-    let dtypes = Set(arrays.map { $0.dtype })
-    if dtypes.count == 1 { return arrays[0].dtype }
-    if dtypes.contains(.complex128) { return .complex128 }
-    return dtypes == [.bool, .int64] ? .int64 : .float64
+  /// The dtype that holds the elements of every array in `arrays`, which is not empty.
+  private static func joinedDtype(
+    of arrays: [NDArray], operation: String
+  ) throws -> ArrayDType {
+    for array in arrays { try arrays[0].requireDatesOnlyWithDates(array, operation: operation) }
+    return arrays.reduce(arrays[0].dtype) { ArrayDType.higher($0, $1.dtype) }
   }
 
   /// Join a sequence of arrays along a **new** axis.
@@ -236,20 +267,24 @@ extension NDArray {
   ///
   /// - Parameters:
   ///   - arrays: Arrays to stack. Must be non-empty and all share the same shape.
-  ///   - axis: Position of the new axis in the result (default `0`).
+  ///   - axis: Position of the new axis in the result (default `0`). Supports negative
+  ///     indexing.
   /// - Returns: A new `NDArray` with one additional dimension of size `arrays.count`.
-  public static func stack(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
-    guard !arrays.isEmpty else { return NDArray(shape: [0], storage: .float64([])) }
-
-    // Verify all arrays have same shape
-    let first = arrays[0]
-    for arr in arrays.dropFirst() {
-      precondition(arr.shape == first.shape, "All arrays must have same shape for stack")
+  /// - Throws: `NDArrayError.invalidAxis` if `axis` is not a position in the result;
+  ///   `NDArrayError.invalidArgument` if `arrays` is empty; `NDArrayError.shapeMismatch` if the
+  ///   shapes do not match; `NDArrayError.dtypeMismatch` if only some of the arrays hold dates.
+  public static func stack(_ arrays: [NDArray], axis: Int = 0) throws -> NDArray {
+    guard let first = arrays.first else {
+      throw NDArrayError.invalidArgument(operation: "stack", reason: "needs at least one array")
+    }
+    guard arrays.allSatisfy({ $0.shape == first.shape }) else {
+      throw NDArrayError.shapeMismatch(operation: "stack", shapes: arrays.map { $0.shape })
     }
 
-    // Expand each array and concatenate
-    let expanded = arrays.map { $0.expandDims(axis: axis) }
-    return concatenate(expanded, axis: axis)
+    // Expand each array and join them along the new axis
+    let normalizedAxis = try normalizeAxis(axis, ndim: first.ndim + 1)
+    let expanded = try arrays.map { try $0.expandDims(axis: normalizedAxis) }
+    return try joined(expanded, axis: normalizedAxis, operation: "stack")
   }
 
   /// Split the array into multiple sub-arrays at the given indices along an axis.
@@ -266,8 +301,9 @@ extension NDArray {
   ///   - indices: Boundaries along `axis`, normally in increasing order.
   ///   - axis: Axis along which to split (default `0`). Supports negative indexing.
   /// - Returns: `indices.count + 1` sub-arrays of the same dtype.
-  public func split(indices: [Int], axis: Int = 0) -> [NDArray] {
-    let normalizedAxis = axis < 0 ? ndim + axis : axis
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func split(indices: [Int], axis: Int = 0) throws -> [NDArray] {
+    let normalizedAxis = try normalizeAxis(axis)
     let axisSize = shape[normalizedAxis]
     let strides = self.strides
 
@@ -286,29 +322,40 @@ extension NDArray {
   ///
   /// Equivalent to NumPy's `numpy.tile`. When `reps` is shorter than `ndim`, it is
   /// left-padded with ones. When it is longer, the array is expanded with leading
-  /// size-1 dimensions first. A count of 0 gives an empty axis; a negative count is
-  /// ignored, where NumPy raises an error.
+  /// size-1 dimensions first. A count of 0 gives an empty axis.
   ///
   /// - Parameter reps: Number of times to repeat along each axis.
   /// - Returns: A new tiled `NDArray`.
-  public func tile(_ reps: [Int]) -> NDArray {
+  /// - Throws: `NDArrayError.invalidArgument` if a count is negative, or if the result would be
+  ///   too large.
+  public func tile(_ reps: [Int]) throws -> NDArray {
+    try requireCounts(reps, operation: "tile")
     let rank = Swift.max(ndim, reps.count)
     let paddedReps = [Int](repeating: 1, count: rank - reps.count) + reps
-    let padded = reshape([Int](repeating: 1, count: rank - ndim) + shape)
+    let padded = NDArray(
+      shape: [Int](repeating: 1, count: rank - ndim) + shape, storage: storage)
     let strides = padded.strides
 
     // Give every axis a second one in front of it that reads the same elements
     // again, once per repetition. Merging the two then gives the tiled shape.
     var walkShape: [Int] = []
     var walkStrides: [Int] = []
-    var resultShape: [Int] = []
     for axis in 0..<rank {
-      let repetitions = paddedReps[axis] < 0 ? 1 : paddedReps[axis]
-      walkShape += [repetitions, padded.shape[axis]]
+      walkShape += [paddedReps[axis], padded.shape[axis]]
       walkStrides += [0, strides[axis]]
-      resultShape.append(repetitions * padded.shape[axis])
     }
-    return padded.gathered(shape: walkShape, strides: walkStrides).reshape(resultShape)
+    try NDArray.checkedElementCount(of: walkShape, operation: "tile")
+    let resultShape = (0..<rank).map { paddedReps[$0] * padded.shape[$0] }
+    let result = padded.gathered(shape: walkShape, strides: walkStrides)
+    return NDArray(shape: resultShape, storage: result.storage)
+  }
+
+  /// Check how often elements are to be repeated.
+  private func requireCounts(_ counts: [Int], operation: String) throws {
+    if let negative = counts.first(where: { $0 < 0 }) {
+      throw NDArrayError.invalidArgument(
+        operation: operation, reason: "cannot repeat an array \(negative) times")
+    }
   }
 
   /// Repeat each element a fixed number of times.
@@ -323,19 +370,25 @@ extension NDArray {
   ///   - axis: Axis along which to repeat. Pass `nil` (default) to repeat on a
   ///     flattened view.
   /// - Returns: A new `NDArray` with repeated elements.
-  public func `repeat`(_ repeats: Int, axis: Int? = nil) -> NDArray {
-    guard let ax = axis else { return flatten().repeat(repeats, axis: 0) }
-    let normalizedAxis = ax < 0 ? ndim + ax : ax
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if `repeats` is negative, or if the result would be too
+  ///   large.
+  public func `repeat`(_ repeats: Int, axis: Int? = nil) throws -> NDArray {
+    try requireCounts([repeats], operation: "repeat")
+    guard let axis else { return try flatten().repeat(repeats, axis: 0) }
+    let normalizedAxis = try normalizeAxis(axis)
 
     // A second axis after the repeated one reads each element `repeats` times.
     var walkShape = shape
     var walkStrides = strides
     walkShape.insert(repeats, at: normalizedAxis + 1)
     walkStrides.insert(0, at: normalizedAxis + 1)
+    try NDArray.checkedElementCount(of: walkShape, operation: "repeat")
 
     var newShape = shape
     newShape[normalizedAxis] *= repeats
-    return gathered(shape: walkShape, strides: walkStrides).reshape(newShape)
+    let result = gathered(shape: walkShape, strides: walkStrides)
+    return NDArray(shape: newShape, storage: result.storage)
   }
 
   // MARK: - Flip and Roll
@@ -346,9 +399,12 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reverse. Pass `nil` (default) to reverse all elements.
   /// - Returns: A new `NDArray` with elements in reversed order.
-  public func flip(axis: Int? = nil) -> NDArray {
-    guard let ax = axis else { return flatten().flip(axis: 0).reshape(shape) }
-    let normalizedAxis = ax < 0 ? ndim + ax : ax
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func flip(axis: Int? = nil) throws -> NDArray {
+    guard let axis else {
+      return NDArray(shape: shape, storage: try flatten().flip(axis: 0).storage)
+    }
+    let normalizedAxis = try normalizeAxis(axis)
 
     // Start at the last position of the axis and read it backwards.
     var strides = self.strides
@@ -365,9 +421,12 @@ extension NDArray {
   ///   - shift: Number of positions to shift. Positive values shift toward higher indices.
   ///   - axis: Axis along which to shift. Pass `nil` (default) to roll the flattened array.
   /// - Returns: A new `NDArray` with elements cyclically shifted.
-  public func roll(_ shift: Int, axis: Int? = nil) -> NDArray {
-    guard let ax = axis else { return flatten().roll(shift, axis: 0).reshape(shape) }
-    let normalizedAxis = ax < 0 ? ndim + ax : ax
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func roll(_ shift: Int, axis: Int? = nil) throws -> NDArray {
+    guard let axis else {
+      return NDArray(shape: shape, storage: try flatten().roll(shift, axis: 0).storage)
+    }
+    let normalizedAxis = try normalizeAxis(axis)
     let axisSize = shape[normalizedAxis]
     guard axisSize > 0 else { return self }
     let normalizedShift = ((shift % axisSize) + axisSize) % axisSize
@@ -556,7 +615,8 @@ extension NDArray {
 ///   - array: Source array.
 ///   - shape: Target shape. One dimension may be `-1` for automatic inference.
 /// - Returns: A new `NDArray` with the given shape.
-public func reshape(_ array: NDArray, _ shape: [Int]) -> NDArray { array.reshape(shape) }
+/// - Throws: The errors of ``NDArray/reshape(_:)``.
+public func reshape(_ array: NDArray, _ shape: [Int]) throws -> NDArray { try array.reshape(shape) }
 
 /// Return a 1-D copy of `array`. Equivalent to NumPy's `numpy.ndarray.flatten`.
 /// - Parameter array: Source array.
@@ -578,7 +638,10 @@ public func squeeze(_ array: NDArray) -> NDArray { array.squeeze() }
 ///   - array: Source array.
 ///   - axis: Position for the new axis.
 /// - Returns: An `NDArray` with one additional size-1 dimension.
-public func expandDims(_ array: NDArray, axis: Int) -> NDArray { array.expandDims(axis: axis) }
+/// - Throws: The errors of ``NDArray/expandDims(axis:)``.
+public func expandDims(_ array: NDArray, axis: Int) throws -> NDArray {
+  try array.expandDims(axis: axis)
+}
 
 /// Return `array` with all axes reversed. Equivalent to NumPy's `numpy.transpose`.
 /// - Parameter array: Source array.
@@ -590,8 +653,9 @@ public func transpose(_ array: NDArray) -> NDArray { array.transpose() }
 ///   - arrays: Arrays to join.
 ///   - axis: Axis along which to concatenate (default `0`).
 /// - Returns: A concatenated `NDArray`.
-public func concatenate(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
-  NDArray.concatenate(arrays, axis: axis)
+/// - Throws: The errors of ``NDArray/concatenate(_:axis:)``.
+public func concatenate(_ arrays: [NDArray], axis: Int = 0) throws -> NDArray {
+  try NDArray.concatenate(arrays, axis: axis)
 }
 
 /// Join arrays along a new axis. Equivalent to NumPy's `numpy.stack`.
@@ -599,8 +663,9 @@ public func concatenate(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
 ///   - arrays: Arrays to stack (must share the same shape).
 ///   - axis: Position of the new axis (default `0`).
 /// - Returns: A stacked `NDArray`.
-public func stack(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
-  NDArray.stack(arrays, axis: axis)
+/// - Throws: The errors of ``NDArray/stack(_:axis:)``.
+public func stack(_ arrays: [NDArray], axis: Int = 0) throws -> NDArray {
+  try NDArray.stack(arrays, axis: axis)
 }
 
 /// Construct an array by tiling `array`. Equivalent to NumPy's `numpy.tile`.
@@ -608,14 +673,16 @@ public func stack(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
 ///   - array: Source array.
 ///   - reps: Repetitions along each axis.
 /// - Returns: A tiled `NDArray`.
-public func tile(_ array: NDArray, _ reps: [Int]) -> NDArray { array.tile(reps) }
+/// - Throws: The errors of ``NDArray/tile(_:)``.
+public func tile(_ array: NDArray, _ reps: [Int]) throws -> NDArray { try array.tile(reps) }
 
 /// Reverse elements along an axis. Equivalent to NumPy's `numpy.flip`.
 /// - Parameters:
 ///   - array: Source array.
 ///   - axis: Axis to flip, or `nil` to flip all elements.
 /// - Returns: A flipped `NDArray`.
-public func flip(_ array: NDArray, axis: Int? = nil) -> NDArray { array.flip(axis: axis) }
+/// - Throws: The errors of ``NDArray/flip(axis:)``.
+public func flip(_ array: NDArray, axis: Int? = nil) throws -> NDArray { try array.flip(axis: axis) }
 
 /// Cyclically shift elements. Equivalent to NumPy's `numpy.roll`.
 /// - Parameters:
@@ -623,6 +690,7 @@ public func flip(_ array: NDArray, axis: Int? = nil) -> NDArray { array.flip(axi
 ///   - shift: Number of positions to shift.
 ///   - axis: Axis to roll along, or `nil` to roll the flattened array.
 /// - Returns: A rolled `NDArray`.
-public func roll(_ array: NDArray, _ shift: Int, axis: Int? = nil) -> NDArray {
-  array.roll(shift, axis: axis)
+/// - Throws: The errors of ``NDArray/roll(_:axis:)``.
+public func roll(_ array: NDArray, _ shift: Int, axis: Int? = nil) throws -> NDArray {
+  try array.roll(shift, axis: axis)
 }

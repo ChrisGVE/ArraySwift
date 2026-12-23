@@ -26,9 +26,9 @@ final class NDArrayShapeTests: XCTestCase {
                     for (d, axis) in axes.enumerated() { source[axis] = c[d] }
                     return source
                 }
-                XCTAssertEqual(a.transpose(axes: axes), want, "\(a.dtype) \(a.shape) axes \(axes)")
+                try XCTAssertEqual(a.transpose(axes: axes), want, "\(a.dtype) \(a.shape) axes \(axes)")
             }
-            XCTAssertEqual(
+            try XCTAssertEqual(
                 a.transpose(), a.transpose(axes: (0..<a.ndim).reversed()), "\(a.dtype) \(a.shape)")
         }
     }
@@ -57,11 +57,11 @@ final class NDArrayShapeTests: XCTestCase {
                     source[axis] = a.shape[axis] - 1 - c[axis]
                     return source
                 }
-                XCTAssertEqual(a.flip(axis: axis), want, "\(a.dtype) \(a.shape) axis \(axis)")
-                XCTAssertEqual(a.flip(axis: axis - a.ndim), want, "negative axis")
+                try XCTAssertEqual(a.flip(axis: axis), want, "\(a.dtype) \(a.shape) axis \(axis)")
+                try XCTAssertEqual(a.flip(axis: axis - a.ndim), want, "negative axis")
             }
             let reversed = rebuild(a, shape: a.shape) { c in zip(a.shape, c).map { $0 - 1 - $1 } }
-            XCTAssertEqual(a.flip(), reversed, "\(a.dtype) \(a.shape)")
+            try XCTAssertEqual(a.flip(), reversed, "\(a.dtype) \(a.shape)")
         }
     }
 
@@ -76,13 +76,13 @@ final class NDArrayShapeTests: XCTestCase {
                         source[axis] = ((c[axis] - shift) % n + n) % n
                         return source
                     }
-                    XCTAssertEqual(
+                    try XCTAssertEqual(
                         a.roll(shift, axis: axis), want, "\(a.dtype) \(a.shape) by \(shift) on \(axis)")
                 }
                 let flat = rebuild(a.flatten(), shape: [a.size]) { c in
                     [((c[0] - shift) % a.size + a.size) % a.size]
                 }
-                XCTAssertEqual(a.roll(shift), flat.reshape(a.shape), "\(a.dtype) \(a.shape) by \(shift)")
+                try XCTAssertEqual(a.roll(shift), flat.reshape(a.shape), "\(a.dtype) \(a.shape) by \(shift)")
             }
         }
     }
@@ -98,10 +98,10 @@ final class NDArrayShapeTests: XCTestCase {
                         source[axis] = c[axis] / repeats
                         return source
                     }
-                    XCTAssertEqual(
+                    try XCTAssertEqual(
                         a.repeat(repeats, axis: axis), want, "\(a.dtype) \(a.shape) x\(repeats) on \(axis)")
                 }
-                XCTAssertEqual(
+                try XCTAssertEqual(
                     a.repeat(repeats),
                     rebuild(a.flatten(), shape: [a.size * repeats]) { [$0[0] / repeats] },
                     "\(a.dtype) \(a.shape) x\(repeats)")
@@ -115,11 +115,11 @@ final class NDArrayShapeTests: XCTestCase {
                 let rank = max(reps.count, a.ndim)
                 let paddedReps = Array(repeating: 1, count: rank - reps.count) + reps
                 let paddedShape = Array(repeating: 1, count: rank - a.ndim) + a.shape
-                let source = a.reshape(paddedShape)
+                let source = try a.reshape(paddedShape)
                 let want = rebuild(source, shape: zip(paddedShape, paddedReps).map(*)) { c in
                     zip(c, paddedShape).map { $0 % $1 }
                 }
-                XCTAssertEqual(a.tile(reps), want, "\(a.dtype) \(a.shape) reps \(reps)")
+                try XCTAssertEqual(a.tile(reps), want, "\(a.dtype) \(a.shape) reps \(reps)")
             }
         }
     }
@@ -138,9 +138,9 @@ final class NDArrayShapeTests: XCTestCase {
                 var shape = a.shape
                 shape[axis] = a.shape[axis] + longer[axis]
                 let joined = joinReference(a, b, axis: axis, shape: shape)
-                XCTAssertEqual(
+                try XCTAssertEqual(
                     NDArray.concatenate(parts, axis: axis), joined, "\(a.dtype) \(a.shape) on \(axis)")
-                XCTAssertEqual(
+                try XCTAssertEqual(
                     NDArray.concatenate(parts, axis: axis - a.ndim), joined, "negative axis")
             }
         }
@@ -154,10 +154,10 @@ final class NDArrayShapeTests: XCTestCase {
                 shape.insert(2, at: axis)
                 var unit = a.shape
                 unit.insert(1, at: axis)
-                let want = joinReference(a.reshape(unit), b.reshape(unit), axis: axis, shape: shape)
-                XCTAssertEqual(NDArray.stack([a, b], axis: axis), want, "\(a.dtype) \(a.shape) on \(axis)")
+                let want = try joinReference(a.reshape(unit), b.reshape(unit), axis: axis, shape: shape)
+                try XCTAssertEqual(NDArray.stack([a, b], axis: axis), want, "\(a.dtype) \(a.shape) on \(axis)")
             }
-            XCTAssertEqual(
+            try XCTAssertEqual(
                 NDArray.stack([a, b], axis: -1), NDArray.stack([a, b], axis: a.ndim), "negative axis")
         }
     }
@@ -166,7 +166,7 @@ final class NDArrayShapeTests: XCTestCase {
         try forEachSource { a in
             for axis in 0..<a.ndim where a.shape[axis] >= 2 {
                 let n = a.shape[axis]
-                let parts = a.split(indices: [1], axis: axis)
+                let parts = try a.split(indices: [1], axis: axis)
                 XCTAssertEqual(parts.count, 2)
                 for (part, range) in zip(parts, [0..<1, 1..<n]) {
                     var shape = a.shape
@@ -178,7 +178,7 @@ final class NDArrayShapeTests: XCTestCase {
                     }
                     XCTAssertEqual(part, want, "\(a.dtype) \(a.shape) on \(axis)")
                 }
-                XCTAssertEqual(NDArray.concatenate(parts, axis: axis), a, "split then concatenate")
+                try XCTAssertEqual(NDArray.concatenate(parts, axis: axis), a, "split then concatenate")
             }
         }
     }
@@ -187,7 +187,7 @@ final class NDArrayShapeTests: XCTestCase {
         try forEachSource { a in
             let flat = [a.size]
             XCTAssertEqual(a.copy(), a)
-            for (name, result, shape) in [
+            for (name, result, shape) in try [
                 ("reshape", a.reshape(flat), flat),
                 ("flatten", a.flatten(), flat),
                 ("ravel", a.ravel(), flat),
@@ -238,13 +238,12 @@ final class NDArrayShapeTests: XCTestCase {
             NDArray.concatenate([bool, int]),
             NDArray(shape: [4], int64Data: [1, 0, Int64.max, 7]))
         // numpy.concatenate([[True, False], [0.5, 1.5]]) is float64.
-        XCTAssertEqual(NDArray.concatenate([bool, float]), NDArray([1, 0, 0.5, 1.5]))
-        XCTAssertEqual(
+        try XCTAssertEqual(NDArray.concatenate([bool, float]), NDArray([1, 0, 0.5, 1.5]))
+        try XCTAssertEqual(
             NDArray.concatenate([int, float]), NDArray([Double(Int64.max), 7, 0.5, 1.5]))
-        // NumPy refuses to join dates with numbers; ArraySwift gives float64.
-        XCTAssertEqual(NDArray.concatenate([date, float]), NDArray([10, 20, 0.5, 1.5]))
-        XCTAssertEqual(
-            NDArray.concatenate([date, int]), NDArray([10, 20, Double(Int64.max), 7]))
+        // NumPy refuses to join dates with numbers.
+        XCTAssertThrowsError(try NDArray.concatenate([date, float]))
+        XCTAssertThrowsError(try NDArray.concatenate([date, int]))
         // numpy.concatenate([[True, False], [1+3j, 2+4j], [0.5, 1.5]]) is complex128.
         try XCTAssertEqual(
             NDArray.concatenate([bool, complex, float]),

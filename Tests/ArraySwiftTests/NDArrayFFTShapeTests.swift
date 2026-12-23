@@ -13,16 +13,16 @@ final class NDArrayFFTShapeTests: XCTestCase {
 
     // MARK: - Against NumPy
 
-    func testRFFTOddLengths() {
+    func testRFFTOddLengths() throws {
         // np.fft.rfft([1, 2, 4, -1, 3])
-        assertClose(
+        try assertClose(
             NDArray.rfft(NDArray([1.0, 2, 4, -1, 3])), [3],
             [9, 0.1180339887498949, -2.118033988749895],
             [0, -1.9878697451672123, 5.343067833768241])
         // np.fft.rfft([1, 2, 4])
-        assertClose(NDArray.rfft(NDArray([1.0, 2, 4])), [2], [7, -2], [0, 1.7320508075688772])
+        try assertClose(NDArray.rfft(NDArray([1.0, 2, 4])), [2], [7, -2], [0, 1.7320508075688772])
         // np.fft.rfft([7.])
-        assertClose(NDArray.rfft(NDArray([7.0])), [1], [7], [0])
+        try assertClose(NDArray.rfft(NDArray([7.0])), [1], [7], [0])
     }
 
     // i = np.arange(12); values = i**2 % 7 + 1j * (i**3 % 5)
@@ -104,14 +104,14 @@ final class NDArrayFFTShapeTests: XCTestCase {
     func testMultiDimensionalMatchesOneDimensionalTransforms() throws {
         for shape in shapes {
             let x = try signal(shape)
-            for (name, whole, line) in [
+            for (name, whole, line) in try [
                 ("fftn", NDArray.fftn(x), NDArray.fft), ("ifftn", NDArray.ifftn(x), NDArray.ifft),
             ] {
                 try assertSameBits(whole, transformLines(x, line), "\(name) \(shape)")
             }
             if shape.count == 2 {
-                assertSameBits(NDArray.fft2(x), NDArray.fftn(x), "fft2 \(shape)")
-                assertSameBits(NDArray.ifft2(x), NDArray.ifftn(x), "ifft2 \(shape)")
+                try assertSameBits(NDArray.fft2(x), NDArray.fftn(x), "fft2 \(shape)")
+                try assertSameBits(NDArray.ifft2(x), NDArray.ifftn(x), "ifft2 \(shape)")
             }
         }
     }
@@ -119,8 +119,8 @@ final class NDArrayFFTShapeTests: XCTestCase {
     func testInverseUndoesForwardForEachShape() throws {
         for shape in shapes {
             let x = try signal(shape)
-            assertClose(NDArray.ifftn(NDArray.fftn(x)), shape, x.real, x.imag!)
-            assertClose(NDArray.fftn(NDArray.ifftn(x)), shape, x.real, x.imag!)
+            try assertClose(NDArray.ifftn(NDArray.fftn(x)), shape, x.real, x.imag!)
+            try assertClose(NDArray.fftn(NDArray.ifftn(x)), shape, x.real, x.imag!)
         }
     }
 
