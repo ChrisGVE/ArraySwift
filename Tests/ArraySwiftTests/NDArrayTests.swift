@@ -709,47 +709,47 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Subscript Tests
 
-    func testSubscript1D() {
+    func testSubscript1D() throws {
         var a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
 
         // Get
-        XCTAssertEqual(a[0], 1.0)
-        XCTAssertEqual(a[2], 3.0)
-        XCTAssertEqual(a[4], 5.0)
+        try XCTAssertEqual(a[0], 1.0)
+        try XCTAssertEqual(a[2], 3.0)
+        try XCTAssertEqual(a[4], 5.0)
 
         // Set
-        a[1] = 10.0
-        XCTAssertEqual(a[1], 10.0)
+        try a.set(10.0, at: 1)
+        try XCTAssertEqual(a[1], 10.0)
     }
 
     func testSubscript2D() throws {
         var a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])  // 2x3
 
         // Get
-        XCTAssertEqual(a[0, 0], 1.0)
-        XCTAssertEqual(a[0, 2], 3.0)
-        XCTAssertEqual(a[1, 1], 5.0)
+        try XCTAssertEqual(a[0, 0], 1.0)
+        try XCTAssertEqual(a[0, 2], 3.0)
+        try XCTAssertEqual(a[1, 1], 5.0)
 
         // Set
-        a[1, 0] = 100.0
-        XCTAssertEqual(a[1, 0], 100.0)
+        try a.set(100.0, at: 1, 0)
+        try XCTAssertEqual(a[1, 0], 100.0)
     }
 
     func testSubscript3D() throws {
         let a = try NDArray([[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]]])  // 2x2x2
 
         // Get
-        XCTAssertEqual(a[0, 0, 0], 1.0)
-        XCTAssertEqual(a[0, 1, 1], 4.0)
-        XCTAssertEqual(a[1, 1, 0], 7.0)
+        try XCTAssertEqual(a[0, 0, 0], 1.0)
+        try XCTAssertEqual(a[0, 1, 1], 4.0)
+        try XCTAssertEqual(a[1, 1, 0], 7.0)
     }
 
     func testSubscriptArrayIndices() throws {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])  // 2x3
 
-        XCTAssertEqual(a[[0, 0]], 1.0)
-        XCTAssertEqual(a[[0, 2]], 3.0)
-        XCTAssertEqual(a[[1, 1]], 5.0)
+        try XCTAssertEqual(a[[0, 0]], 1.0)
+        try XCTAssertEqual(a[[0, 2]], 3.0)
+        try XCTAssertEqual(a[[1, 1]], 5.0)
     }
 
     func testSubscriptRowColumn() throws {
@@ -792,13 +792,13 @@ final class NDArrayTests: XCTestCase {
         var a = try NDArray.complexArray(shape: [3], real: [1.0, 2.0, 3.0], imag: [4.0, 5.0, 6.0])
 
         // Get complex element
-        let elem = a[complex: 1]
+        let elem = try a[complex: 1]
         XCTAssertEqual(elem.real, 2.0)
         XCTAssertEqual(elem.imag, 5.0)
 
         // Set complex element
-        a[complex: 0] = (real: 10.0, imag: 20.0)
-        let updated = a[complex: 0]
+        try a.setComplex(at: 0, re: 10.0, im: 20.0)
+        let updated = try a[complex: 0]
         XCTAssertEqual(updated.real, 10.0)
         XCTAssertEqual(updated.imag, 20.0)
     }

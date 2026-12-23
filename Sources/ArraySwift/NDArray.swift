@@ -653,6 +653,47 @@ public struct NDArray: Sendable {
     }
   }
 
+  /// Set a complex element, given by one index per dimension.
+  ///
+  /// - Parameters:
+  ///   - indices: Zero-based or negative indices. A single one is a flat index.
+  ///   - re: Real component.
+  ///   - im: Imaginary component.
+  /// - Throws: `NDArrayError.invalidArgument` if the number of indices is not `ndim`;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such element;
+  ///   `NDArrayError.unsupportedDtype` if the array is not complex.
+  @inlinable
+  public mutating func setComplex(at indices: Int..., re: Double, im: Double) throws {
+    // Inlined, so that the compiler can drop the array of indices for a row and column.
+    switch indices.count {
+    case 1: try setComplex(at: indices[0], re: re, im: im)
+    case 2: try setComplex(atRow: indices[0], col: indices[1], re: re, im: im)
+    default: try setComplex(at: indices, re: re, im: im)
+    }
+  }
+
+  @usableFromInline
+  internal mutating func setComplex(
+    atRow row: Int, col: Int, re: Double, im: Double
+  ) throws {
+    let position = try position(row, col, operation: "setComplex")
+    try setComplex(at: position, re: re, im: im)
+  }
+
+  /// Set a complex element, given by an array with one index per dimension.
+  ///
+  /// - Parameters:
+  ///   - indices: Zero-based or negative indices; count must equal `ndim`.
+  ///   - re: Real component.
+  ///   - im: Imaginary component.
+  /// - Throws: `NDArrayError.invalidArgument` if the number of indices is not `ndim`;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such element;
+  ///   `NDArrayError.unsupportedDtype` if the array is not complex.
+  public mutating func setComplex(at indices: [Int], re: Double, im: Double) throws {
+    let position = try position(indices, operation: "setComplex")
+    try setComplex(at: position, re: re, im: im)
+  }
+
   /// Move the storage out of the array, leaving an empty placeholder to be replaced.
   ///
   /// Swift copies a buffer on the first write whenever something else still refers to
@@ -722,7 +763,7 @@ public struct NDArray: Sendable {
 
   // MARK: - Subscript Operators
   // Note: integer element subscripts (single Int, [row,col], [d0,d1,d2], [Int])
-  // are defined in NDArrayIndexing.swift with full negative-index support.
+  // are defined in NDArrayIndexing.swift, and so are the methods that write elements.
 
   /// Extract a single row from a 2-D array as a 1-D array.
   ///
@@ -853,33 +894,29 @@ public struct NDArray: Sendable {
     }
   }
 
-  /// Access a complex element by flat index, returning a `(real:, imag:)` tuple.
+  /// The complex element at a flat index, as a `(real:, imag:)` tuple.
   ///
-  /// For real arrays the imaginary component is always `0`.
+  /// For real arrays the imaginary component is always `0`. To write an element use
+  /// ``setComplex(at:re:im:)-(Int,_,_)``.
   ///
-  /// - Parameter index: Flat (linear) index.
+  /// - Parameter index: Zero-based or negative flat (linear) index.
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`.
   public subscript(complex index: Int) -> (real: Double, imag: Double) {
-    get {
-      let element = trapping { try getComplex(at: index) }
+    get throws {
+      let element = try getComplex(at: index)
       return (element.re, element.im)
-    }
-    set {
-      trapping { try setComplex(at: index, re: newValue.real, im: newValue.imag) }
     }
   }
 
-  /// Access a complex element in a 2-D array by row/column, returning a `(real:, imag:)` tuple.
+  /// The complex element of a 2-D array at a row and column, as a `(real:, imag:)` tuple.
   ///
   /// - Parameters:
-  ///   - row: Zero-based row index.
-  ///   - col: Zero-based column index.
+  ///   - row: Zero-based or negative row index.
+  ///   - col: Zero-based or negative column index.
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such row or column.
   public subscript(complex row: Int, _ col: Int) -> (real: Double, imag: Double) {
-    get {
-      self[complex: trapping { try position(row, col) }]
-    }
-    set {
-      self[complex: trapping { try position(row, col) }] = newValue
-    }
+    get throws { try self[complex: position(row, col, operation: "[complex: row, col]")] }
   }
 }
 

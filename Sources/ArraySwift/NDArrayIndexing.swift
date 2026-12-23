@@ -31,71 +31,122 @@ extension NDArray {
   }
 }
 
-// MARK: - Negative-index element subscripts
+// MARK: - Reading elements
 
 extension NDArray {
 
-  /// Access a real element by flat (linear) index, supporting negative indices.
+  /// The real element at a flat (linear) index, supporting negative indices.
   ///
-  /// Negative indices wrap from the end: `-1` is the last element.
-  ///
-  /// Writing keeps the array's dtype, as in NumPy: an `.int64` array truncates the
-  /// value toward zero (and traps if it does not fit), a `.bool` array stores whether
-  /// it is non-zero, and a `.complex128` element becomes `newValue + 0i`. Use
-  /// ``setReal(at:value:)`` to replace only the real component.
+  /// Negative indices wrap from the end: `-1` is the last element. To write an element use
+  /// ``set(_:at:)-(Double,Int...)``, because a subscript that can be assigned to cannot
+  /// throw.
   ///
   /// - Parameter index: Zero-based or negative flat index.
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`.
   public subscript(index: Int) -> Double {
-    get {
-      real(uncheckedAt: trapping { try normalizeIndex(index, size: size) })
-    }
-    set {
-      trapping {
-        let i = try normalizeIndex(index, size: size)
-        try store(newValue, at: CollectionOfOne(i), operation: "[index]")
-      }
-    }
+    get throws { real(uncheckedAt: try normalizeIndex(index, size: size)) }
   }
 
-  /// Access a real element in a 2-D array by row and column, supporting negative indices.
+  /// The real element of a 2-D array at a row and column, supporting negative indices.
   ///
   /// - Parameters:
   ///   - row: Zero-based or negative row index.
   ///   - col: Zero-based or negative column index.
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such row or column.
   public subscript(row: Int, col: Int) -> Double {
-    get {
-      real(uncheckedAt: trapping { try position(row, col) })
-    }
-    set {
-      self[trapping { try position(row, col) }] = newValue
-    }
+    get throws { real(uncheckedAt: try position(row, col, operation: "[row, col]")) }
   }
 
-  /// Access a real element in a 3-D array, supporting negative indices.
+  /// The real element of a 3-D array, supporting negative indices.
   ///
   /// - Parameters:
   ///   - d0: Index along the first dimension (may be negative).
   ///   - d1: Index along the second dimension (may be negative).
   ///   - d2: Index along the third dimension (may be negative).
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 3-D;
+  ///   `NDArrayError.indexOutOfBounds` if an index is outside its dimension.
   public subscript(d0: Int, d1: Int, d2: Int) -> Double {
-    get {
-      real(uncheckedAt: trapping { try position(d0, d1, d2) })
-    }
-    set {
-      self[trapping { try position(d0, d1, d2) }] = newValue
+    get throws { real(uncheckedAt: try position(d0, d1, d2, operation: "[d0, d1, d2]")) }
+  }
+
+  /// The real element at an array of N-dimensional indices, supporting negatives.
+  ///
+  /// - Parameter indices: One index per dimension; count must equal `ndim`.
+  /// - Throws: `NDArrayError.invalidArgument` if there are more or fewer indices than
+  ///   dimensions; `NDArrayError.indexOutOfBounds` if one is outside its dimension.
+  public subscript(indices: [Int]) -> Double {
+    get throws { real(uncheckedAt: try position(indices, operation: "[indices]")) }
+  }
+}
+
+// MARK: - Writing elements
+
+extension NDArray {
+
+  /// Write one element, given by one index per dimension or by a single flat index.
+  ///
+  /// ```swift
+  /// try a.set(5, at: 0, 1)  // row 0, column 1
+  /// try a.set(5, at: -1)    // the last element of an array of any shape
+  /// ```
+  ///
+  /// The array keeps its dtype, as in NumPy: an `.int64` array truncates the value toward
+  /// zero, a `.bool` array stores whether it is non-zero, and a `.complex128` element
+  /// becomes `value + 0i`. Use ``setReal(at:value:)`` to replace only the real component.
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - indices: Zero-based or negative indices.
+  /// - Throws: `NDArrayError.invalidArgument` if the number of indices fits neither form, or
+  ///   if an `.int64` array cannot store `value`; `NDArrayError.indexOutOfBounds` if there is
+  ///   no such element. The array is then unchanged.
+  @inlinable
+  public mutating func set(_ value: Double, at indices: Int...) throws {
+    // Inlined, so that the compiler can drop the array of indices for up to three of them:
+    // allocating it takes longer than the write.
+    switch indices.count {
+    case 1: try set(value, atFlat: indices[0])
+    case 2: try set(value, atRow: indices[0], col: indices[1])
+    case 3: try set(value, at: indices[0], and: indices[1], and: indices[2])
+    default: try set(value, at: indices)
     }
   }
 
-  /// Access a real element using an array of N-dimensional indices, supporting negatives.
+  @usableFromInline
+  internal mutating func set(_ value: Double, atFlat index: Int) throws {
+    let position = try normalizeIndex(index, size: size)
+    try store(value, at: CollectionOfOne(position), operation: "set")
+  }
+
+  @usableFromInline
+  internal mutating func set(_ value: Double, atRow row: Int, col: Int) throws {
+    let position = try position(row, col, operation: "set")
+    try store(value, at: CollectionOfOne(position), operation: "set")
+  }
+
+  @usableFromInline
+  internal mutating func set(
+    _ value: Double, at d0: Int, and d1: Int, and d2: Int
+  ) throws {
+    let position = try position(d0, d1, d2, operation: "set")
+    try store(value, at: CollectionOfOne(position), operation: "set")
+  }
+
+  /// Write one element, given by an array with one index per dimension.
   ///
-  /// - Parameter indices: One index per dimension; count must equal `ndim`.
-  public subscript(indices: [Int]) -> Double {
-    get {
-      real(uncheckedAt: trapping { try position(indices) })
-    }
-    set {
-      self[trapping { try position(indices) }] = newValue
-    }
+  /// Unlike in ``set(_:at:)-(Double,Int...)``, a single index is not a flat one here.
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - indices: Zero-based or negative indices; count must equal `ndim`.
+  /// - Throws: `NDArrayError.invalidArgument` if there are more or fewer indices than
+  ///   dimensions, or if an `.int64` array cannot store `value`;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such element. The array is then
+  ///   unchanged.
+  public mutating func set(_ value: Double, at indices: [Int]) throws {
+    let position = try position(indices, operation: "set")
+    try store(value, at: CollectionOfOne(position), operation: "set")
   }
 }
 

@@ -15,7 +15,7 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testScalarWriteKeepsComplex() throws {
         var a = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [4, 5, 6])
-        a[1] = 9.0
+        try a.set(9.0, at: 1)
         XCTAssertEqual(a.dtype, .complex128)
         XCTAssertEqual(a.real, [1, 9, 3])
         XCTAssertEqual(a.imag, [4, 0, 6], "Assigning a real scalar sets that element to 9+0i only")
@@ -25,17 +25,17 @@ final class NDArrayEdgeCaseTests: XCTestCase {
         let source = try NDArray.complexArray(
             shape: [1, 2, 2], real: [1, 2, 3, 4], imag: [5, 6, 7, 8])
         var a = source
-        a[0, 1, 0] = 9.0
+        try a.set(9.0, at: 0, 1, 0)
         XCTAssertEqual(a.real, [1, 2, 9, 4])
         XCTAssertEqual(a.imag, [5, 6, 0, 8])
 
         var b = source
-        b[[0, 1, 1]] = 9.0
+        try b.set(9.0, at: [0, 1, 1])
         XCTAssertEqual(b.real, [1, 2, 3, 9])
         XCTAssertEqual(b.imag, [5, 6, 7, 0])
 
         var c = try source.reshape([2, 2])
-        c[0, 1] = 9.0
+        try c.set(9.0, at: 0, 1)
         XCTAssertEqual(c.real, [1, 9, 3, 4])
         XCTAssertEqual(c.imag, [5, 0, 7, 8])
     }
@@ -50,16 +50,16 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testScalarWriteKeepsInt64() throws {
         var a = try NDArray(shape: [3], int64Data: [1, 2, 3])
-        a[0] = 7.0
-        a[-1] = -2.9
+        try a.set(7.0, at: 0)
+        try a.set(-2.9, at: -1)
         XCTAssertEqual(a.dtype, .int64)
         XCTAssertEqual(a.int64Data, [7, 2, -2], "Fractions truncate toward zero, as in NumPy")
     }
 
-    func testScalarWriteKeepsBool() {
+    func testScalarWriteKeepsBool() throws {
         var a = NDArray(shape: [3], storage: .bool([0, 1, 0]))
-        a[0] = 5.0
-        a[1] = 0.0
+        try a.set(5.0, at: 0)
+        try a.set(0.0, at: 1)
         XCTAssertEqual(a.dtype, .bool)
         XCTAssertEqual(a.real, [1, 0, 0])
     }
