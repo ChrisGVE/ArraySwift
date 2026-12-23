@@ -242,12 +242,7 @@ extension NDArray {
   ///   - dtype: Element type (default `.float64`).
   /// - Returns: A 2-D `NDArray` with ones on the main diagonal and zeros elsewhere.
   public static func eye(_ n: Int, dtype: ArrayDType = .float64) -> NDArray {
-    var data = [Double](repeating: 0, count: n * n)
-    for i in 0..<n {
-      data[i * n + i] = 1
-    }
-    let imag: [Double]? = dtype == .complex128 ? [Double](repeating: 0, count: n * n) : nil
-    return NDArray(shape: [n, n], dtype: dtype, real: data, imag: imag)
+    diag(ones([n], dtype: dtype))
   }
 
   /// Create an `n × n` identity matrix. Alias for ``eye(_:dtype:)``.

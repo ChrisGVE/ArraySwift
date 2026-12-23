@@ -143,6 +143,21 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         XCTAssertGreaterThan(overcounted, 0, "The search must reach the case it is about")
     }
 
+    // MARK: - eye and identity
+
+    func testEyeHasTheRequestedDtype() {
+        for dtype in ArrayDType.allCases {
+            // numpy.eye(3, dtype=...)
+            let r = NDArray.eye(3, dtype: dtype)
+            XCTAssertEqual(r.dtype, dtype)
+            XCTAssertEqual(r.shape, [3, 3])
+            XCTAssertEqual(r.real, [1, 0, 0, 0, 1, 0, 0, 0, 1], "\(dtype)")
+            XCTAssertEqual(r.imag, dtype == .complex128 ? [Double](repeating: 0, count: 9) : nil)
+            XCTAssertEqual(NDArray.identity(3, dtype: dtype), r)
+            XCTAssertEqual(NDArray.eye(0, dtype: dtype), NDArray.zeros([0, 0], dtype: dtype))
+        }
+    }
+
     // MARK: - Helpers
 
     private func assertClose(
