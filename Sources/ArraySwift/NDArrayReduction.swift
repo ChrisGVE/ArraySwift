@@ -747,8 +747,12 @@ extension NDArray {
 
   /// Returns true if two arrays are element-wise equal within given tolerances.
   ///
-  /// Follows NumPy's convention: `|a - b| <= atol + rtol * |b|` for every element.
-  /// For complex arrays both the real and imaginary parts must satisfy the condition.
+  /// Equivalent to NumPy's `numpy.allclose`. Two elements are close when they are equal,
+  /// or when `b` is finite and `|a - b| <= atol + rtol * |b|`. For complex elements `| |`
+  /// is the modulus. `NaN` is close to nothing, and an infinity only to itself.
+  ///
+  /// Unlike NumPy, this function does not broadcast: arrays of different shapes are
+  /// never close.
   ///
   /// - Parameters:
   ///   - a: First array.
@@ -763,24 +767,18 @@ extension NDArray {
     atol: Double = 1e-8
   ) -> Bool {
     guard a.shape == b.shape else { return false }
-    let n = a.size
+    let (aReal, aImag) = (a.real, a.imag)
+    let (bReal, bImag) = (b.real, b.imag)
 
-    for i in 0..<n {
-      let diff = Swift.abs(a.real[i] - b.real[i])
-      let tol = atol + rtol * Swift.abs(b.real[i])
-      if diff > tol { return false }
+    for i in 0..<a.size {
+      let (x, xi) = (aReal[i], aImag?[i] ?? 0)
+      let (y, yi) = (bReal[i], bImag?[i] ?? 0)
+      // Equal infinities are close, although their difference is NaN.
+      if x == y && xi == yi { continue }
+      // An infinite b would make the tolerance infinite and accept everything.
+      guard y.isFinite && yi.isFinite else { return false }
+      guard hypot(x - y, xi - yi) <= atol + rtol * hypot(y, yi) else { return false }
     }
-
-    if a.isComplex || b.isComplex {
-      let aImag = a.imag ?? [Double](repeating: 0, count: n)
-      let bImag = b.imag ?? [Double](repeating: 0, count: n)
-      for i in 0..<n {
-        let diff = Swift.abs(aImag[i] - bImag[i])
-        let tol = atol + rtol * Swift.abs(bImag[i])
-        if diff > tol { return false }
-      }
-    }
-
     return true
   }
 
@@ -1068,8 +1066,12 @@ public func quantile(_ array: NDArray, _ q: Double) -> Double { array.quantile(q
 
 /// Returns true if two arrays are element-wise equal within given tolerances.
 ///
-/// Follows NumPy's convention: `|a - b| <= atol + rtol * |b|` for every element.
-/// For complex arrays both the real and imaginary parts must satisfy the condition.
+/// Equivalent to NumPy's `numpy.allclose`. Two elements are close when they are equal,
+/// or when `b` is finite and `|a - b| <= atol + rtol * |b|`. For complex elements `| |`
+/// is the modulus. `NaN` is close to nothing, and an infinity only to itself.
+///
+/// Unlike NumPy, this function does not broadcast: arrays of different shapes are
+/// never close.
 ///
 /// - Parameters:
 ///   - a: First array.

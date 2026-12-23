@@ -158,6 +158,59 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         }
     }
 
+    // MARK: - allclose
+
+    func testAllcloseWithNaNAndInfinity() {
+        let inf = Double.infinity
+        let cases: [(Double, Double, Bool)] = [
+            // numpy.allclose(a, b)
+            (.nan, .nan, false), (.nan, 1, false), (1, .nan, false),
+            (inf, inf, true), (-inf, -inf, true), (inf, -inf, false),
+            (1, inf, false), (inf, 1, false),
+        ]
+        for (a, b, want) in cases {
+            XCTAssertEqual(NDArray.allclose(NDArray([a]), NDArray([b])), want, "\(a) and \(b)")
+            // One pair that is not close decides for the whole array.
+            XCTAssertEqual(
+                NDArray.allclose(NDArray([0, a, 5]), NDArray([0, b, 5])), want, "\(a) and \(b)")
+        }
+    }
+
+    func testAllcloseToleranceIsRelativeToSecondArray() {
+        // numpy.allclose(100, 110, rtol=0.095, atol=0) and with the operands exchanged
+        let a = NDArray([100.0])
+        let b = NDArray([110.0])
+        XCTAssertTrue(NDArray.allclose(a, b, rtol: 0.095, atol: 0))
+        XCTAssertFalse(NDArray.allclose(b, a, rtol: 0.095, atol: 0))
+        // numpy.allclose([1, 2], [1.5, 2], atol=0.5)
+        XCTAssertTrue(
+            allclose(NDArray(shape: [2], int64Data: [1, 2]), NDArray([1.5, 2]), atol: 0.5))
+    }
+
+    func testAllcloseComparesComplexByModulus() {
+        func close(_ a: (Double, Double), _ b: (Double, Double)) -> Bool {
+            NDArray.allclose(
+                NDArray.complexArray(shape: [1], real: [a.0], imag: [a.1]),
+                NDArray.complexArray(shape: [1], real: [b.0], imag: [b.1]), rtol: 1e-3, atol: 0)
+        }
+        let inf = Double.infinity
+        // numpy.allclose(1000+0.5j, 1000+0j, rtol=1e-3, atol=0): 0.5 <= 1
+        XCTAssertTrue(close((1000, 0.5), (1000, 0)))
+        // numpy.allclose(1000.8+0.8j, 1000+0j, rtol=1e-3, atol=0): 1.13 > 1
+        XCTAssertFalse(close((1000.8, 0.8), (1000, 0)))
+        // numpy.allclose(complex(inf, 1), complex(inf, 1)), then other imaginary parts
+        XCTAssertTrue(close((inf, 1), (inf, 1)))
+        XCTAssertFalse(close((inf, 1), (inf, 2)))
+        XCTAssertFalse(close((1, .nan), (1, .nan)))
+        XCTAssertFalse(close((1, 1), (1, inf)))
+        // A real array against a complex one: numpy.allclose(3, 3+0j), numpy.allclose(3, 3+1j)
+        let real = NDArray([3.0])
+        XCTAssertTrue(
+            NDArray.allclose(real, NDArray.complexArray(shape: [1], real: [3], imag: [0])))
+        XCTAssertFalse(
+            NDArray.allclose(real, NDArray.complexArray(shape: [1], real: [3], imag: [1])))
+    }
+
     // MARK: - Helpers
 
     private func assertClose(
