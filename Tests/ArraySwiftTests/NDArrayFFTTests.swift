@@ -39,29 +39,29 @@ final class NDArrayFFTTests: XCTestCase {
     // MARK: - fft (complex input)
 
     /// FFT of a delta function equals a constant: FFT([1,0,0,0]) = [1,1,1,1].
-    func testFFTDelta() {
-        let x = NDArray.complexArray(shape: [4], real: [1, 0, 0, 0], imag: [0, 0, 0, 0])
+    func testFFTDelta() throws {
+        let x = try NDArray.complexArray(shape: [4], real: [1, 0, 0, 0], imag: [0, 0, 0, 0])
         let y = NDArray.fft(x)
         assertComplexClose(y, real: [1, 1, 1, 1], imag: [0, 0, 0, 0])
     }
 
     /// FFT of DC signal (all ones) gives spike at bin 0.
-    func testFFTDC() {
+    func testFFTDC() throws {
         // [1,1,1,1] → [4, 0, 0, 0]
-        let x = NDArray.complexArray(shape: [4], real: [1, 1, 1, 1], imag: [0, 0, 0, 0])
+        let x = try NDArray.complexArray(shape: [4], real: [1, 1, 1, 1], imag: [0, 0, 0, 0])
         let y = NDArray.fft(x)
         assertComplexClose(y, real: [4, 0, 0, 0], imag: [0, 0, 0, 0])
     }
 
     /// FFT of single-tone sinusoid: cos(2π k₀/N * n) peaks at bins k₀ and N-k₀.
-    func testFFTSingleToneRealPart() {
+    func testFFTSingleToneRealPart() throws {
         let n = 8
         let k0 = 2
         var re = [Double](repeating: 0, count: n)
         for i in 0..<n {
             re[i] = cos(2 * .pi * Double(k0 * i) / Double(n))
         }
-        let x = NDArray.complexArray(shape: [n], real: re, imag: [Double](repeating: 0, count: n))
+        let x = try NDArray.complexArray(shape: [n], real: re, imag: [Double](repeating: 0, count: n))
         let y = NDArray.fft(x)
         // bin k0 and n-k0 should have magnitude 4 (=n/2), others ~0
         for i in 0..<n {
@@ -77,10 +77,10 @@ final class NDArrayFFTTests: XCTestCase {
     // MARK: - ifft
 
     /// iFFT(FFT(x)) ≈ x round-trip.
-    func testIFFTRoundTrip() {
+    func testIFFTRoundTrip() throws {
         let re: [Double] = [3, 1, 4, 1, 5, 9, 2, 6]
         let im: [Double] = [0, 0, 0, 0, 0, 0, 0, 0]
-        let x = NDArray.complexArray(shape: [8], real: re, imag: im)
+        let x = try NDArray.complexArray(shape: [8], real: re, imag: im)
         let y = NDArray.fft(x)
         let z = NDArray.ifft(y)
         for i in 0..<8 {
@@ -90,8 +90,8 @@ final class NDArrayFFTTests: XCTestCase {
     }
 
     /// iFFT of constant = delta.
-    func testIFFTOfConstant() {
-        let x = NDArray.complexArray(shape: [4], real: [1, 1, 1, 1], imag: [0, 0, 0, 0])
+    func testIFFTOfConstant() throws {
+        let x = try NDArray.complexArray(shape: [4], real: [1, 1, 1, 1], imag: [0, 0, 0, 0])
         let z = NDArray.ifft(x)
         assertComplexClose(z, real: [1, 0, 0, 0], imag: [0, 0, 0, 0])
     }
@@ -133,8 +133,8 @@ final class NDArrayFFTTests: XCTestCase {
     // MARK: - fft2 (2-D)
 
     /// fft2 of all-ones 2×2 = [[4,0],[0,0]].
-    func testFFT2Ones2x2() {
-        let x = NDArray.complexArray(shape: [2, 2],
+    func testFFT2Ones2x2() throws {
+        let x = try NDArray.complexArray(shape: [2, 2],
                                      real: [1, 1, 1, 1],
                                      imag: [0, 0, 0, 0])
         let y = NDArray.fft2(x)
@@ -146,10 +146,10 @@ final class NDArrayFFTTests: XCTestCase {
     }
 
     /// fft2 round-trip via ifft2.
-    func testFFT2RoundTrip() {
+    func testFFT2RoundTrip() throws {
         let re: [Double] = [1, 2, 3, 4]
         let im: [Double] = [0, 0, 0, 0]
-        let x = NDArray.complexArray(shape: [2, 2], real: re, imag: im)
+        let x = try NDArray.complexArray(shape: [2, 2], real: re, imag: im)
         let Y = NDArray.fft2(x)
         let z = NDArray.ifft2(Y)
         for i in 0..<4 {
@@ -161,9 +161,9 @@ final class NDArrayFFTTests: XCTestCase {
     // MARK: - fftn (N-D)
 
     /// fftn on a 1-D array is identical to fft.
-    func testFFTnEqualsFFT1D() {
+    func testFFTnEqualsFFT1D() throws {
         let re: [Double] = [1, 2, 3, 4]
-        let x = NDArray.complexArray(shape: [4], real: re, imag: [0, 0, 0, 0])
+        let x = try NDArray.complexArray(shape: [4], real: re, imag: [0, 0, 0, 0])
         let y1 = NDArray.fft(x)
         let yn = NDArray.fftn(x)
         XCTAssertEqual(y1.shape, yn.shape)
@@ -174,9 +174,9 @@ final class NDArrayFFTTests: XCTestCase {
     }
 
     /// fftn on 2-D equals fft2.
-    func testFFTnEqualsFFT2D() {
+    func testFFTnEqualsFFT2D() throws {
         let re: [Double] = [1, 2, 3, 4]
-        let x = NDArray.complexArray(shape: [2, 2], real: re, imag: [0, 0, 0, 0])
+        let x = try NDArray.complexArray(shape: [2, 2], real: re, imag: [0, 0, 0, 0])
         let y2 = NDArray.fft2(x)
         let yn = NDArray.fftn(x)
         for i in 0..<4 {
@@ -220,9 +220,9 @@ final class NDArrayFFTTests: XCTestCase {
     // MARK: - Non-power-of-2 lengths (zero-padding)
 
     /// FFT of 5-element delta; result should have 5 elements with all magnitude 1.
-    func testFFTNonPow2Length() {
+    func testFFTNonPow2Length() throws {
         let re: [Double] = [1, 0, 0, 0, 0]
-        let x = NDArray.complexArray(shape: [5], real: re, imag: [0, 0, 0, 0, 0])
+        let x = try NDArray.complexArray(shape: [5], real: re, imag: [0, 0, 0, 0, 0])
         let y = NDArray.fft(x)
         XCTAssertEqual(y.size, 5, "Output must match input length")
         for i in 0..<5 {
@@ -232,9 +232,9 @@ final class NDArrayFFTTests: XCTestCase {
     }
 
     /// iFFT(FFT(x)) round-trip for non-power-of-2 length.
-    func testFFTRoundTripNonPow2() {
+    func testFFTRoundTripNonPow2() throws {
         let re: [Double] = [1, 2, 3, 4, 5]
-        let x = NDArray.complexArray(shape: [5], real: re, imag: [0, 0, 0, 0, 0])
+        let x = try NDArray.complexArray(shape: [5], real: re, imag: [0, 0, 0, 0, 0])
         let y = NDArray.fft(x)
         let z = NDArray.ifft(y)
         XCTAssertEqual(z.size, 5)

@@ -33,9 +33,9 @@ final class NDArraySetOpsTests: XCTestCase {
         XCTAssertEqual(result.real, [1.0, 2.0])  // sorted unique
     }
 
-    func testIntersect1dInt64() {
-        let a = NDArray(shape: [4], int64Data: [1, 2, 3, 4])
-        let b = NDArray(shape: [3], int64Data: [2, 4, 6])
+    func testIntersect1dInt64() throws {
+        let a = try NDArray(shape: [4], int64Data: [1, 2, 3, 4])
+        let b = try NDArray(shape: [3], int64Data: [2, 4, 6])
         let result = NDArray.intersect1d(a, b)
         XCTAssertEqual(result.dtype, .int64)
         XCTAssertEqual(result.int64Data, [2, 4])
@@ -57,9 +57,9 @@ final class NDArraySetOpsTests: XCTestCase {
         XCTAssertEqual(result.real, [1.0, 2.0, 3.0])
     }
 
-    func testUnion1dInt64() {
-        let a = NDArray(shape: [3], int64Data: [1, 3, 5])
-        let b = NDArray(shape: [3], int64Data: [2, 3, 4])
+    func testUnion1dInt64() throws {
+        let a = try NDArray(shape: [3], int64Data: [1, 3, 5])
+        let b = try NDArray(shape: [3], int64Data: [2, 3, 4])
         let result = NDArray.union1d(a, b)
         XCTAssertEqual(result.dtype, .int64)
         XCTAssertEqual(result.int64Data, [1, 2, 3, 4, 5])
@@ -81,9 +81,9 @@ final class NDArraySetOpsTests: XCTestCase {
         XCTAssertEqual(result.size, 0)
     }
 
-    func testSetdiff1dInt64() {
-        let a = NDArray(shape: [4], int64Data: [1, 2, 3, 4])
-        let b = NDArray(shape: [2], int64Data: [2, 4])
+    func testSetdiff1dInt64() throws {
+        let a = try NDArray(shape: [4], int64Data: [1, 2, 3, 4])
+        let b = try NDArray(shape: [2], int64Data: [2, 4])
         let result = NDArray.setdiff1d(a, b)
         XCTAssertEqual(result.dtype, .int64)
         XCTAssertEqual(result.int64Data, [1, 3])
@@ -98,9 +98,9 @@ final class NDArraySetOpsTests: XCTestCase {
         XCTAssertEqual(result.real, [1.0, 4.0])
     }
 
-    func testSetxor1dInt64() {
-        let a = NDArray(shape: [3], int64Data: [1, 2, 3])
-        let b = NDArray(shape: [3], int64Data: [2, 3, 4])
+    func testSetxor1dInt64() throws {
+        let a = try NDArray(shape: [3], int64Data: [1, 2, 3])
+        let b = try NDArray(shape: [3], int64Data: [2, 3, 4])
         let result = NDArray.setxor1d(a, b)
         XCTAssertEqual(result.dtype, .int64)
         XCTAssertEqual(result.int64Data, [1, 4])
@@ -130,9 +130,9 @@ final class NDArraySetOpsTests: XCTestCase {
         XCTAssertEqual(result.boolData, [0, 0])
     }
 
-    func testIn1dInt64() {
-        let a = NDArray(shape: [4], int64Data: [10, 20, 30, 40])
-        let b = NDArray(shape: [2], int64Data: [20, 40])
+    func testIn1dInt64() throws {
+        let a = try NDArray(shape: [4], int64Data: [10, 20, 30, 40])
+        let b = try NDArray(shape: [2], int64Data: [20, 40])
         let result = NDArray.in1d(a, b)
         XCTAssertEqual(result.dtype, .bool)
         XCTAssertEqual(result.boolData, [0, 1, 0, 1])

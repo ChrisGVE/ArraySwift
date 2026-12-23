@@ -34,12 +34,12 @@ extension NDArray {
           }
         }
       }
-      return NDArray(shape: shape, data: result)
+      return NDArray(shape: shape, storage: .float64(result))
     }
 
     var result = [Double](repeating: 0, count: size)
     vDSP_vabsD(real, 1, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise square root. Equivalent to NumPy's `numpy.sqrt`.
@@ -57,7 +57,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvsqrt(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise square (x²). Equivalent to NumPy's `numpy.square`.
@@ -79,12 +79,12 @@ extension NDArray {
         resultImag[i] = 2 * a * b
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = [Double](repeating: 0, count: size)
     vDSP_vsqD(real, 1, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise sign. Equivalent to NumPy's `numpy.sign`.
@@ -119,7 +119,7 @@ extension NDArray {
         }
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     let result = real.map { x -> Double in
@@ -127,7 +127,7 @@ extension NDArray {
       if x < 0 { return -1 }
       return x == 0 ? 0 : x  // What is left is NaN.
     }
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   // MARK: - Exponential and Logarithmic
@@ -150,13 +150,13 @@ extension NDArray {
         resultImag[i] = expA * Darwin.sin(imagPart[i])
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvexp(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise natural logarithm. Equivalent to NumPy's `numpy.log`.
@@ -177,13 +177,13 @@ extension NDArray {
         resultImag[i] = atan2(imagPart[i], real[i])
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvlog(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Base-2 logarithm of each element.
@@ -199,13 +199,13 @@ extension NDArray {
         resultReal[i] = logReal[i] / ln2
         resultImag[i] = logImag[i] / ln2
       }
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvlog2(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Base-10 logarithm of each element.
@@ -221,27 +221,27 @@ extension NDArray {
         resultReal[i] = logReal[i] / ln10
         resultImag[i] = logImag[i] / ln10
       }
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvlog10(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Natural logarithm of (1 + x) for each element.
   /// For complex arrays, computes log(1 + z).
   public func log1p() -> NDArray {
     if isComplex {
-      let one = NDArray.full(shape, real: 1, imag: 0)
+      let one = NDArray.constant(shape, value: 1, dtype: .complex128)
       return self.add(one).clog()
     }
 
     var result = real
     var count = Int32(size)
     vvlog1p(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// exp(x) - 1 for each element.
@@ -249,14 +249,14 @@ extension NDArray {
   public func expm1() -> NDArray {
     if isComplex {
       let expZ = self.exp()
-      let one = NDArray.full(shape, real: 1, imag: 0)
+      let one = NDArray.constant(shape, value: 1, dtype: .complex128)
       return expZ.subtract(one)
     }
 
     var result = real
     var count = Int32(size)
     vvexpm1(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   // MARK: - Trigonometric Functions
@@ -278,13 +278,13 @@ extension NDArray {
         resultImag[i] = Darwin.cos(real[i]) * Darwin.sinh(imagPart[i])
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvsin(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise cosine (in radians). Equivalent to NumPy's `numpy.cos`.
@@ -304,13 +304,13 @@ extension NDArray {
         resultImag[i] = -Darwin.sin(real[i]) * Darwin.sinh(imagPart[i])
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvcos(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise tangent (in radians). Equivalent to NumPy's `numpy.tan`.
@@ -329,7 +329,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvtan(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise inverse sine. Equivalent to NumPy's `numpy.arcsin`.
@@ -344,7 +344,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvasin(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise inverse cosine. Equivalent to NumPy's `numpy.arccos`.
@@ -359,7 +359,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvacos(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise inverse tangent. Equivalent to NumPy's `numpy.arctan`.
@@ -373,7 +373,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvatan(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise four-quadrant arctangent of `self / other` (y/x).
@@ -405,13 +405,13 @@ extension NDArray {
         resultImag[i] = Darwin.cosh(real[i]) * Darwin.sin(imagPart[i])
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvsinh(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise hyperbolic cosine. Equivalent to NumPy's `numpy.cosh`.
@@ -431,13 +431,13 @@ extension NDArray {
         resultImag[i] = Darwin.sinh(real[i]) * Darwin.sin(imagPart[i])
       }
 
-      return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = real
     var count = Int32(size)
     vvcosh(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise hyperbolic tangent. Equivalent to NumPy's `numpy.tanh`.
@@ -456,7 +456,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvtanh(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise inverse hyperbolic sine. Equivalent to NumPy's `numpy.arcsinh`.
@@ -470,7 +470,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvasinh(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise inverse hyperbolic cosine. Equivalent to NumPy's `numpy.arccosh`.
@@ -485,7 +485,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvacosh(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise inverse hyperbolic tangent. Equivalent to NumPy's `numpy.arctanh`.
@@ -500,7 +500,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvatanh(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   // MARK: - Rounding Functions
@@ -511,7 +511,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvfloor(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise ceiling (round toward positive infinity). Equivalent to NumPy's `numpy.ceil`.
@@ -520,7 +520,7 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvceil(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise rounding to the nearest integer (ties to even). Equivalent to NumPy's `numpy.round`.
@@ -529,13 +529,13 @@ extension NDArray {
     var result = real
     var count = Int32(size)
     vvnint(&result, real, &count)
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Element-wise truncation toward zero. Equivalent to NumPy's `numpy.trunc`.
   /// - Returns: A real `NDArray` of truncated values.
   public func trunc() -> NDArray {
-    NDArray(shape: shape, data: real.map { Darwin.trunc($0) })
+    NDArray(shape: shape, storage: .float64(real.map { Darwin.trunc($0) }))
   }
 
   // MARK: - Clipping
@@ -553,7 +553,7 @@ extension NDArray {
     var low = min
     var high = max
     vDSP_vclipD(real, 1, &low, &high, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   // MARK: - Complex-Specific Functions
@@ -578,10 +578,10 @@ extension NDArray {
           }
         }
       }
-      return NDArray(shape: shape, data: result)
+      return NDArray(shape: shape, storage: .float64(result))
     }
 
-    return NDArray(shape: shape, data: real.map { atan2(0, $0) })
+    return NDArray(shape: shape, storage: .float64(real.map { atan2(0, $0) }))
   }
 
   /// Returns the complex conjugate by negating the imaginary part.
@@ -596,7 +596,7 @@ extension NDArray {
     var resultImag = [Double](repeating: 0, count: size)
     vDSP_vnegD(imagPart, 1, &resultImag, 1, vDSP_Length(size))
 
-    return NDArray(shape: shape, dtype: .complex128, real: real, imag: resultImag)
+    return NDArray(shape: shape, storage: .complex128(real: real, imag: resultImag))
   }
 
   /// Returns a float64 array containing only the real parts.
@@ -605,7 +605,7 @@ extension NDArray {
   ///
   /// - Returns: A float64 array with the same shape, containing the real part of each element.
   public func realPart() -> NDArray {
-    NDArray(shape: shape, data: real)
+    NDArray(shape: shape, storage: .float64(real))
   }
 
   /// Returns a float64 array containing only the imaginary parts.
@@ -616,7 +616,7 @@ extension NDArray {
   /// - Returns: A float64 array with the same shape, containing the imaginary part of each element.
   public func imagPart() -> NDArray {
     let imagData = imag ?? [Double](repeating: 0, count: size)
-    return NDArray(shape: shape, data: imagData)
+    return NDArray(shape: shape, storage: .float64(imagData))
   }
 
   // MARK: - Complex Square Root and Log
@@ -650,7 +650,7 @@ extension NDArray {
       resultImag[i] = atan2(imagPart[i], realPart[i])
     }
 
-    return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+    return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
   }
 }
 
@@ -668,7 +668,7 @@ extension NDArray {
     var resultReal = [Double](repeating: 0, count: size)
     var resultImag = [Double](repeating: 0, count: size)
     for i in 0..<size { (resultReal[i], resultImag[i]) = function(real[i], imag[i]) }
-    return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
+    return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
   }
 }
 

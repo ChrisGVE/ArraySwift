@@ -86,7 +86,7 @@ final class NDArrayMathTests: XCTestCase {
         XCTAssertEqual(root.imag![0], 2, accuracy: 1e-15)
     }
 
-    func testAngle() {
+    func testAngle() throws {
         // numpy.angle([1, 0.0, -0.0, -1, numpy.inf, -numpy.inf, numpy.nan])
         assertClose(
             NDArray([1, 0, -0.0, -1, .infinity, -.infinity, .nan]).angle(),
@@ -94,13 +94,13 @@ final class NDArrayMathTests: XCTestCase {
         // numpy.angle([1+2j, -3+0.5j, -0.5-1.5j])
         assertClose(points.angle(), [1.1071487177940904, 2.976443976175166, -1.892546881191539], "angle")
         // numpy.angle([0j, complex(-1, 0), complex(-1, -0.0)])
-        assertClose(
+        try assertClose(
             NDArray.complexArray(shape: [3], real: [0, -1, -1], imag: [0, 0, -0.0]).angle(),
             [0, .pi, -.pi], "angle on the cut")
     }
 
     /// An int64 or bool array gives, bit for bit, what its values give as float64.
-    func testFunctionsOfIntegersMatchFloat64() {
+    func testFunctionsOfIntegersMatchFloat64() throws {
         let functions: [(String, Function)] = [
             ("abs", { $0.abs() }), ("sqrt", { $0.sqrt() }), ("square", { $0.square() }),
             ("sign", { $0.sign() }), ("exp", { $0.exp() }), ("log", { $0.log() }),
@@ -116,7 +116,7 @@ final class NDArrayMathTests: XCTestCase {
             ("clip", { $0.clip(min: -1, max: 2) }), ("arctan2", { $0.arctan2(NDArray([2.0])) }),
         ]
         let values: [Int64] = [-3, -1, 0, 1, 2, 7, 1 << 40]
-        for a in [
+        for a in try [
             NDArray(shape: [7], int64Data: values), NDArray(shape: [7], boolData: values.map { $0 > 0 }),
         ] {
             let float = NDArray(a.real)
@@ -136,7 +136,7 @@ final class NDArrayMathTests: XCTestCase {
     // MARK: - Complex input
 
     /// One point in the first, one in the second, and one in the third quadrant.
-    private let points = NDArray.complexArray(shape: [3], real: [1, -3, -0.5], imag: [2, 0.5, -1.5])
+    private let points = try! NDArray.complexArray(shape: [3], real: [1, -3, -0.5], imag: [2, 0.5, -1.5])
 
     func testComplexFunctions() {
         // numpy.<name>([1+2j, -3+0.5j, -0.5-1.5j])
@@ -258,9 +258,9 @@ final class NDArrayMathTests: XCTestCase {
         assertClose(points.abs(), [2.23606797749979, 3.0413812651491092, 1.5811388300841898], "abs")
     }
 
-    func testComplexFunctionsOnTheAxes() {
+    func testComplexFunctionsOnTheAxes() throws {
         // numpy.<name>([-2+0j, 2+0j, 2j, complex(0, -2)]): several lie on a branch cut
-        let axes = NDArray.complexArray(shape: [4], real: [-2, 2, 0, 0], imag: [0, 0, 2, -2])
+        let axes = try NDArray.complexArray(shape: [4], real: [-2, 2, 0, 0], imag: [0, 0, 2, -2])
         let cases: [(String, Function, [Double], [Double])] = [
             (
                 "sqrt", { $0.sqrt() },
@@ -310,7 +310,7 @@ final class NDArrayMathTests: XCTestCase {
 
     /// Each inverse undoes its function, stays on the principal branch, and gives
     /// mirrored values for mirrored input, on both sides of every branch cut.
-    func testComplexInversesOnAGrid() {
+    func testComplexInversesOnAGrid() throws {
         let steps = [-3, -1.5, -1, -0.5, -0.0, 0, 0.5, 1, 1.5, 3]
         var re: [Double] = []
         var im: [Double] = []
@@ -321,7 +321,7 @@ final class NDArrayMathTests: XCTestCase {
                 im.append(y)
             }
         }
-        let z = NDArray.complexArray(shape: [re.count], real: re, imag: im)
+        let z = try NDArray.complexArray(shape: [re.count], real: re, imag: im)
         let pairs: [(String, Function, Function)] = [
             ("arcsin", { $0.arcsin() }, { $0.sin() }),
             ("arccos", { $0.arccos() }, { $0.cos() }),

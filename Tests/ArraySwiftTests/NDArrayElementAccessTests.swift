@@ -12,7 +12,7 @@ import XCTest
 final class NDArrayElementAccessTests: XCTestCase {
 
     /// One 2×3 array per dtype, with values each dtype can hold.
-    private let samples: [NDArray] = [
+    private let samples: [NDArray] = try! [
         NDArray(shape: [2, 3], data: [1, 0, -3, 4, 5.5, 6]),
         NDArray(shape: [2, 3], int64Data: [1, 0, -3, 4, 5, 6]),
         NDArray(shape: [2, 3], boolData: [true, false, true, true, false, false]),
@@ -60,8 +60,8 @@ final class NDArrayElementAccessTests: XCTestCase {
         }
     }
 
-    func testComplexWritesReplaceTheChosenParts() {
-        var a = NDArray.complexArray(shape: [2, 2], real: [1, 2, 3, 4], imag: [5, 6, 7, 8])
+    func testComplexWritesReplaceTheChosenParts() throws {
+        var a = try NDArray.complexArray(shape: [2, 2], real: [1, 2, 3, 4], imag: [5, 6, 7, 8])
         a.setComplex(at: 0, re: -1, im: -5)
         a.setReal(at: -1, value: -4)
         a[complex: 0, 1] = (real: -2, imag: -6)
@@ -71,8 +71,8 @@ final class NDArrayElementAccessTests: XCTestCase {
     }
 
     /// Without an imaginary part to store, only the real component is written.
-    func testComplexWritesIntoRealArrays() {
-        var a = NDArray(shape: [3], int64Data: [1, 2, 3])
+    func testComplexWritesIntoRealArrays() throws {
+        var a = try NDArray(shape: [3], int64Data: [1, 2, 3])
         a.setComplex(at: 1, re: 9, im: 4)
         a[complex: 2] = (real: 7, imag: 4)
         a.setReal(at: 0, value: 5)
@@ -111,9 +111,9 @@ final class NDArrayElementAccessTests: XCTestCase {
     }
 
     /// The position of an index tuple is its dot product with the strides.
-    func testFlatIndexMatchesStrides() {
+    func testFlatIndexMatchesStrides() throws {
         for shape in [[5], [2, 3], [4, 1, 3], [2, 3, 4, 5], [1, 1], [3, 0, 2]] {
-            let a = NDArray.zeros(shape)
+            let a = try NDArray.zeros(shape)
             // The empty tuple and leading indices alone address the start of a block.
             for length in 0...shape.count {
                 let indices = shape.prefix(length).map { max($0 - 1, 0) }
@@ -123,8 +123,8 @@ final class NDArrayElementAccessTests: XCTestCase {
         }
     }
 
-    func testThreeDimensionalSubscriptOrder() {
-        var a = NDArray.zeros([2, 3, 4])
+    func testThreeDimensionalSubscriptOrder() throws {
+        var a = try NDArray.zeros([2, 3, 4])
         for i in 0..<24 { a[i] = Double(i) }
         // np.arange(24).reshape(2, 3, 4)[1, 2, 3], [1, 0, 2], [0, -1, 1], [-1, -2, -3]
         XCTAssertEqual([a[1, 2, 3], a[1, 0, 2], a[0, -1, 1], a[-1, -2, -3]], [23, 14, 9, 17])
@@ -134,9 +134,9 @@ final class NDArrayElementAccessTests: XCTestCase {
 
     // MARK: - Storage layouts
 
-    func testInterleavedRoundTrip() {
+    func testInterleavedRoundTrip() throws {
         let interleaved: [Double] = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]
-        let a = NDArray.fromInterleaved(shape: [2, 3], interleaved: interleaved)
+        let a = try NDArray.fromInterleaved(shape: [2, 3], interleaved: interleaved)
         // np.array(interleaved).view(complex).reshape(2, 3)
         XCTAssertEqual(a.shape, [2, 3])
         XCTAssertEqual(a.dtype, .complex128)
@@ -146,22 +146,22 @@ final class NDArrayElementAccessTests: XCTestCase {
         XCTAssertNil(NDArray([1.0, 2.0]).toInterleaved())
     }
 
-    func testInterleavedSingleElement() {
-        let a = NDArray.fromInterleaved(shape: [1], interleaved: [3, 4])
+    func testInterleavedSingleElement() throws {
+        let a = try NDArray.fromInterleaved(shape: [1], interleaved: [3, 4])
         XCTAssertEqual(a[complex: 0].real, 3)
         XCTAssertEqual(a[complex: 0].imag, 4)
         XCTAssertEqual(a.toInterleaved(), [3, 4])
     }
 
-    func testTypedFactories() {
-        let real = NDArray.realArray(shape: [2, 1], data: [1.5, 2])
+    func testTypedFactories() throws {
+        let real = try NDArray.realArray(shape: [2, 1], data: [1.5, 2])
         XCTAssertEqual(real.dtype, .float64)
-        XCTAssertEqual(real, NDArray(shape: [2, 1], data: [1.5, 2]))
+        try XCTAssertEqual(real, NDArray(shape: [2, 1], data: [1.5, 2]))
 
-        let bool = NDArray.boolArray(shape: [3], values: [true, false, true])
+        let bool = try NDArray.boolArray(shape: [3], values: [true, false, true])
         XCTAssertEqual(bool.boolData, [1, 0, 1])
 
-        let int = NDArray.int64Array(shape: [1, 2], values: [.max, .min])
+        let int = try NDArray.int64Array(shape: [1, 2], values: [.max, .min])
         XCTAssertEqual(int.shape, [1, 2])
         XCTAssertEqual(int.int64Data, [.max, .min])
     }

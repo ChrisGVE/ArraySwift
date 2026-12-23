@@ -13,25 +13,25 @@ import XCTest
 final class NDArrayProductTests: XCTestCase {
 
     // m = np.arange(1, 7).reshape(2, 3); z = m + 1j * m[::-1]
-    private let m = NDArray(shape: [2, 3], data: [1, 2, 3, 4, 5, 6])
-    private let z = NDArray.complexArray(
+    private let m = try! NDArray(shape: [2, 3], data: [1, 2, 3, 4, 5, 6])
+    private let z = try! NDArray.complexArray(
         shape: [2, 3], real: [1, 2, 3, 4, 5, 6], imag: [4, 5, 6, 1, 2, 3])
     // v2 = np.array([2, -1]); v3 = np.array([1, -2, 3])
     private let v2 = NDArray([2.0, -1.0])
     private let v3 = NDArray([1.0, -2.0, 3.0])
     // w2 = np.array([1+1j, 2-1j]); w3 = np.array([1+1j, -2j, 2+3j])
-    private let w2 = NDArray.complexArray(shape: [2], real: [1, 2], imag: [1, -1])
-    private let w3 = NDArray.complexArray(shape: [3], real: [1, 0, 2], imag: [1, -2, 3])
+    private let w2 = try! NDArray.complexArray(shape: [2], real: [1, 2], imag: [1, -1])
+    private let w3 = try! NDArray.complexArray(shape: [3], real: [1, 0, 2], imag: [1, -2, 3])
 
     // MARK: - Matrix and vector
 
-    func testMatrixVectorProducts() {
+    func testMatrixVectorProducts() throws {
         assertEqual(m.dot(v3), [2], [6, 12])  // m.dot(v3)
         assertEqual(v2.dot(m), [3], [-2, -1, 0])  // v2.dot(m)
-        assertEqual(int64(m).dot(int64(v3)), [2], [6, 12])
-        assertEqual(int64(v2).dot(m), [3], [-2, -1, 0])
+        try assertEqual(int64(m).dot(int64(v3)), [2], [6, 12])
+        try assertEqual(int64(v2).dot(m), [3], [-2, -1, 0])
         // np.array([1, 0]).dot(m)
-        assertEqual(NDArray(shape: [2], boolData: [true, false]).dot(m), [3], [1, 2, 3])
+        try assertEqual(NDArray(shape: [2], boolData: [true, false]).dot(m), [3], [1, 2, 3])
     }
 
     func testComplexMatrixVectorProducts() {
@@ -59,61 +59,61 @@ final class NDArrayProductTests: XCTestCase {
     }
 
     /// A dimension of length 0 leaves nothing to sum, or nothing to fill.
-    func testMatrixProductsWithEmptyDimensions() {
+    func testMatrixProductsWithEmptyDimensions() throws {
         for convert in [{ $0 }, { $0.promoteToComplex() }] as [(NDArray) -> NDArray] {
-            func product(_ m: Int, _ k: Int, _ n: Int) -> NDArray {
-                convert(NDArray.ones([m, k])).matmul(convert(NDArray.ones([k, n])))
+            func product(_ m: Int, _ k: Int, _ n: Int) throws -> NDArray {
+                try convert(NDArray.ones([m, k])).matmul(convert(NDArray.ones([k, n])))
             }
             let zeros = [Double](repeating: 0, count: 6)
-            let imag = convert(NDArray.ones([1])).isComplex
+            let imag = try convert(NDArray.ones([1])).isComplex
             // np.ones((2, 0)) @ np.ones((0, 3))
-            assertEqual(product(2, 0, 3), [2, 3], zeros, imag ? zeros : nil)
+            try assertEqual(product(2, 0, 3), [2, 3], zeros, imag ? zeros : nil)
             // np.ones((2, 3)) @ np.ones((3, 0)), and np.ones((0, 3)) @ np.ones((3, 2))
-            assertEqual(product(2, 3, 0), [2, 0], [], imag ? [] : nil)
-            assertEqual(product(0, 3, 2), [0, 2], [], imag ? [] : nil)
+            try assertEqual(product(2, 3, 0), [2, 0], [], imag ? [] : nil)
+            try assertEqual(product(0, 3, 2), [0, 2], [], imag ? [] : nil)
         }
     }
 
     // MARK: - N-D products
 
-    func testHigherDimensionalDot() {
-        let a = NDArray(shape: [2, 2, 3], data: (0..<12).map(Double.init))
+    func testHigherDimensionalDot() throws {
+        let a = try NDArray(shape: [2, 2, 3], data: (0..<12).map(Double.init))
         // a.dot(np.arange(1, 7).reshape(3, 2))
-        assertEqual(
+        try assertEqual(
             a.dot(NDArray(shape: [3, 2], data: [1, 2, 3, 4, 5, 6])), [2, 2, 2],
             [13, 16, 40, 52, 67, 88, 94, 124])
         // a.dot(np.arange(12).reshape(2, 3, 2))
         let expected: [Double] = [
             10, 13, 28, 31, 28, 40, 100, 112, 46, 67, 172, 193, 64, 94, 244, 274,
         ]
-        let c = NDArray(shape: [2, 3, 2], data: (0..<12).map(Double.init))
+        let c = try NDArray(shape: [2, 3, 2], data: (0..<12).map(Double.init))
         assertEqual(a.dot(c), [2, 2, 2, 2], expected)
-        assertEqual(int64(a).dot(int64(c)), [2, 2, 2, 2], expected)
+        try assertEqual(int64(a).dot(int64(c)), [2, 2, 2, 2], expected)
         // a.dot(v3)
         assertEqual(a.dot(v3), [2, 2], [4, 10, 16, 22])
     }
 
-    func testHigherDimensionalInner() {
-        let a = NDArray(shape: [2, 2, 3], data: (0..<12).map(Double.init))
+    func testHigherDimensionalInner() throws {
+        let a = try NDArray(shape: [2, 2, 3], data: (0..<12).map(Double.init))
         // np.inner(m, m[::-1] + 1)
-        assertEqual(
+        try assertEqual(
             m.inner(NDArray(shape: [2, 3], data: [5, 6, 7, 2, 3, 4])), [2, 2], [38, 20, 92, 47])
         // np.inner(a, m)
-        assertEqual(a.inner(int64(m)), [2, 2, 2], [8, 17, 26, 62, 44, 107, 62, 152])
+        try assertEqual(a.inner(int64(m)), [2, 2, 2], [8, 17, 26, 62, 44, 107, 62, 152])
     }
 
-    func testOuterFlattensItsOperands() {
+    func testOuterFlattensItsOperands() throws {
         // np.outer(m, v2)
         let expected: [Double] = [2, -1, 4, -2, 6, -3, 8, -4, 10, -5, 12, -6]
         assertEqual(m.outer(v2), [6, 2], expected)
-        assertEqual(int64(m).outer(int64(v2)), [6, 2], expected)
+        try assertEqual(int64(m).outer(int64(v2)), [6, 2], expected)
     }
 
     // MARK: - Modulo
 
-    func testModuloSigns() {
-        let dividend = NDArray(shape: [1, 3], data: [7, -7, 7.5])
-        let divisor = NDArray(shape: [2, 1], data: [3, -3])
+    func testModuloSigns() throws {
+        let dividend = try NDArray(shape: [1, 3], data: [7, -7, 7.5])
+        let divisor = try NDArray(shape: [2, 1], data: [3, -3])
         // np.mod([[7, -7, 7.5]], [[3], [-3]])
         assertEqual(dividend.floorMod(divisor), [2, 3], [1, 2, 1.5, -2, -1, -1.5])
         // np.fmod([[7, -7, 7.5]], [[3], [-3]])
@@ -122,8 +122,8 @@ final class NDArrayProductTests: XCTestCase {
 
     // MARK: - Comparison with a scalar
 
-    func testScalarComparisonsForEachDtype() {
-        let arrays = [
+    func testScalarComparisonsForEachDtype() throws {
+        let arrays = try [
             NDArray([0.0, 1, 2]), NDArray(shape: [3], int64Data: [0, 1, 2]),
             NDArray(shape: [3], dateIntervals: [0, 1, 2]),
         ]
@@ -135,7 +135,7 @@ final class NDArrayProductTests: XCTestCase {
             assertEqual(a.greater(1), [3], [0, 0, 1])
             assertEqual(a.greaterEqual(1), [3], [0, 1, 1])
         }
-        let flags = NDArray(shape: [1, 2], boolData: [false, true])
+        let flags = try NDArray(shape: [1, 2], boolData: [false, true])
         assertEqual(flags.equal(1), [1, 2], [0, 1])  // (np.array([[False, True]]) == 1)
         assertEqual(flags.less(1), [1, 2], [1, 0])
         // NaN differs from everything: (np.array([np.nan]) == np.nan), and so on
@@ -148,8 +148,8 @@ final class NDArrayProductTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func int64(_ a: NDArray) -> NDArray {
-        NDArray(shape: a.shape, int64Data: a.real.map { Int64($0) })
+    private func int64(_ a: NDArray) throws -> NDArray {
+        try NDArray(shape: a.shape, int64Data: a.real.map { Int64($0) })
     }
 
     private func assertEqual(

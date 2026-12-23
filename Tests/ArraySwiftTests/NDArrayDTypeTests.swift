@@ -89,88 +89,88 @@ final class NDArrayDTypeTests: XCTestCase {
 
     // MARK: - Int64 NDArray Tests
 
-    func testInt64Creation() {
-        let arr = NDArray(shape: [3], int64Data: [1, 2, 3])
+    func testInt64Creation() throws {
+        let arr = try NDArray(shape: [3], int64Data: [1, 2, 3])
         XCTAssertEqual(arr.dtype, .int64)
         XCTAssertEqual(arr.shape, [3])
         XCTAssertEqual(arr.size, 3)
         XCTAssertEqual(arr.int64Data, [1, 2, 3])
     }
 
-    func testInt64RealAccessor() {
-        let arr = NDArray(shape: [3], int64Data: [10, 20, 30])
+    func testInt64RealAccessor() throws {
+        let arr = try NDArray(shape: [3], int64Data: [10, 20, 30])
         XCTAssertEqual(arr.real, [10.0, 20.0, 30.0])
     }
 
-    func testInt64ZerosFactory() {
-        let arr = NDArray.zeros([2, 3], dtype: .int64)
+    func testInt64ZerosFactory() throws {
+        let arr = try NDArray.zeros([2, 3], dtype: .int64)
         XCTAssertEqual(arr.dtype, .int64)
         XCTAssertEqual(arr.int64Data, [Int64](repeating: 0, count: 6))
     }
 
-    func testInt64OnesFactory() {
-        let arr = NDArray.ones([4], dtype: .int64)
+    func testInt64OnesFactory() throws {
+        let arr = try NDArray.ones([4], dtype: .int64)
         XCTAssertEqual(arr.dtype, .int64)
         XCTAssertEqual(arr.int64Data, [1, 1, 1, 1])
     }
 
-    func testInt64Arithmetic() {
-        let a = NDArray(shape: [3], int64Data: [1, 2, 3])
-        let b = NDArray(shape: [3], int64Data: [4, 5, 6])
+    func testInt64Arithmetic() throws {
+        let a = try NDArray(shape: [3], int64Data: [1, 2, 3])
+        let b = try NDArray(shape: [3], int64Data: [4, 5, 6])
         let c = a + b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [5, 7, 9])
     }
 
-    func testInt64Subtract() {
-        let a = NDArray(shape: [3], int64Data: [10, 20, 30])
-        let b = NDArray(shape: [3], int64Data: [1, 2, 3])
+    func testInt64Subtract() throws {
+        let a = try NDArray(shape: [3], int64Data: [10, 20, 30])
+        let b = try NDArray(shape: [3], int64Data: [1, 2, 3])
         let c = a - b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [9, 18, 27])
     }
 
-    func testInt64Multiply() {
-        let a = NDArray(shape: [3], int64Data: [2, 3, 4])
-        let b = NDArray(shape: [3], int64Data: [3, 4, 5])
+    func testInt64Multiply() throws {
+        let a = try NDArray(shape: [3], int64Data: [2, 3, 4])
+        let b = try NDArray(shape: [3], int64Data: [3, 4, 5])
         let c = a * b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [6, 12, 20])
     }
 
-    func testInt64PromotedToFloat64() {
-        let a = NDArray(shape: [3], int64Data: [1, 2, 3])
-        let b = NDArray(shape: [3], data: [1.5, 2.5, 3.5])
+    func testInt64PromotedToFloat64() throws {
+        let a = try NDArray(shape: [3], int64Data: [1, 2, 3])
+        let b = try NDArray(shape: [3], data: [1.5, 2.5, 3.5])
         let c = a + b
         XCTAssertEqual(c.dtype, .float64)
         XCTAssertEqual(c.real, [2.5, 4.5, 6.5])
     }
 
-    func testInt64PromotedToComplex() {
-        let a = NDArray(shape: [2], int64Data: [1, 2])
-        let b = NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [3.0, 4.0])
+    func testInt64PromotedToComplex() throws {
+        let a = try NDArray(shape: [2], int64Data: [1, 2])
+        let b = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [3.0, 4.0])
         let c = a + b
         XCTAssertEqual(c.dtype, .complex128)
         XCTAssertEqual(c.real, [2.0, 4.0])
         XCTAssertEqual(c.imag, [3.0, 4.0])
     }
 
-    func testArgmaxArrayReturnsInt64() {
-        let arr = NDArray(shape: [5], data: [3.0, 1.0, 4.0, 1.0, 5.0])
+    func testArgmaxArrayReturnsInt64() throws {
+        let arr = try NDArray(shape: [5], data: [3.0, 1.0, 4.0, 1.0, 5.0])
         let idx = arr.argmaxArray()
         XCTAssertEqual(idx.dtype, .int64)
         XCTAssertEqual(idx.int64Data, [4])
     }
 
-    func testArgminArrayReturnsInt64() {
-        let arr = NDArray(shape: [5], data: [3.0, 1.0, 4.0, 0.5, 5.0])
+    func testArgminArrayReturnsInt64() throws {
+        let arr = try NDArray(shape: [5], data: [3.0, 1.0, 4.0, 0.5, 5.0])
         let idx = arr.argminArray()
         XCTAssertEqual(idx.dtype, .int64)
         XCTAssertEqual(idx.int64Data, [3])
     }
 
-    func testArgsortReturnsInt64() {
-        let arr = NDArray(shape: [5], data: [3.0, 1.0, 4.0, 1.0, 5.0])
+    func testArgsortReturnsInt64() throws {
+        let arr = try NDArray(shape: [5], data: [3.0, 1.0, 4.0, 1.0, 5.0])
         let indices = arr.argsort()
         XCTAssertEqual(indices.dtype, .int64)
         // Values at positions 1,3 are both 1.0; positions depend on stable sort
@@ -184,81 +184,81 @@ final class NDArrayDTypeTests: XCTestCase {
 
     // MARK: - Bool NDArray Tests
 
-    func testBoolCreation() {
-        let arr = NDArray(shape: [4], boolData: [true, false, true, false])
+    func testBoolCreation() throws {
+        let arr = try NDArray(shape: [4], boolData: [true, false, true, false])
         XCTAssertEqual(arr.dtype, .bool)
         XCTAssertEqual(arr.shape, [4])
         XCTAssertEqual(arr.boolData, [1, 0, 1, 0])
     }
 
-    func testBoolRealAccessor() {
-        let arr = NDArray(shape: [3], boolData: [true, false, true])
+    func testBoolRealAccessor() throws {
+        let arr = try NDArray(shape: [3], boolData: [true, false, true])
         XCTAssertEqual(arr.real, [1.0, 0.0, 1.0])
     }
 
-    func testBoolLogicalAnd() {
-        let a = NDArray(shape: [4], boolData: [true, true, false, false])
-        let b = NDArray(shape: [4], boolData: [true, false, true, false])
+    func testBoolLogicalAnd() throws {
+        let a = try NDArray(shape: [4], boolData: [true, true, false, false])
+        let b = try NDArray(shape: [4], boolData: [true, false, true, false])
         let c = a.logicalAnd(b)
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [1, 0, 0, 0])
     }
 
-    func testBoolLogicalOr() {
-        let a = NDArray(shape: [4], boolData: [true, true, false, false])
-        let b = NDArray(shape: [4], boolData: [true, false, true, false])
+    func testBoolLogicalOr() throws {
+        let a = try NDArray(shape: [4], boolData: [true, true, false, false])
+        let b = try NDArray(shape: [4], boolData: [true, false, true, false])
         let c = a.logicalOr(b)
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [1, 1, 1, 0])
     }
 
-    func testBoolLogicalNot() {
-        let a = NDArray(shape: [3], boolData: [true, false, true])
+    func testBoolLogicalNot() throws {
+        let a = try NDArray(shape: [3], boolData: [true, false, true])
         let c = a.logicalNot()
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [0, 1, 0])
     }
 
-    func testBoolLogicalXor() {
-        let a = NDArray(shape: [4], boolData: [true, true, false, false])
-        let b = NDArray(shape: [4], boolData: [true, false, true, false])
+    func testBoolLogicalXor() throws {
+        let a = try NDArray(shape: [4], boolData: [true, true, false, false])
+        let b = try NDArray(shape: [4], boolData: [true, false, true, false])
         let c = a.logicalXor(b)
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [0, 1, 1, 0])
     }
 
-    func testIsnaNReturnsBool() {
-        let arr = NDArray(shape: [4], data: [1.0, Double.nan, 3.0, Double.nan])
+    func testIsnaNReturnsBool() throws {
+        let arr = try NDArray(shape: [4], data: [1.0, Double.nan, 3.0, Double.nan])
         let result = arr.isnan()
         XCTAssertEqual(result.dtype, .bool)
         XCTAssertEqual(result.boolData, [0, 1, 0, 1])
     }
 
-    func testIsinfReturnsBool() {
-        let arr = NDArray(shape: [3], data: [1.0, Double.infinity, -Double.infinity])
+    func testIsinfReturnsBool() throws {
+        let arr = try NDArray(shape: [3], data: [1.0, Double.infinity, -Double.infinity])
         let result = arr.isinf()
         XCTAssertEqual(result.dtype, .bool)
         XCTAssertEqual(result.boolData, [0, 1, 1])
     }
 
-    func testIsfiniteReturnsBool() {
-        let arr = NDArray(shape: [3], data: [1.0, Double.infinity, Double.nan])
+    func testIsfiniteReturnsBool() throws {
+        let arr = try NDArray(shape: [3], data: [1.0, Double.infinity, Double.nan])
         let result = arr.isfinite()
         XCTAssertEqual(result.dtype, .bool)
         XCTAssertEqual(result.boolData, [1, 0, 0])
     }
 
-    func testBoolPromotedToInt64() {
-        let a = NDArray(shape: [3], boolData: [true, false, true])
-        let b = NDArray(shape: [3], int64Data: [2, 3, 4])
+    func testBoolPromotedToInt64() throws {
+        let a = try NDArray(shape: [3], boolData: [true, false, true])
+        let b = try NDArray(shape: [3], int64Data: [2, 3, 4])
         let c = a + b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [3, 3, 5])
     }
 
-    func testBoolPromotedToFloat64() {
-        let a = NDArray(shape: [3], boolData: [true, false, true])
-        let b = NDArray(shape: [3], data: [1.5, 2.5, 3.5])
+    func testBoolPromotedToFloat64() throws {
+        let a = try NDArray(shape: [3], boolData: [true, false, true])
+        let b = try NDArray(shape: [3], data: [1.5, 2.5, 3.5])
         let c = a + b
         XCTAssertEqual(c.dtype, .float64)
         XCTAssertEqual(c.real, [2.5, 2.5, 4.5])
@@ -266,22 +266,22 @@ final class NDArrayDTypeTests: XCTestCase {
 
     // MARK: - Complex128 Regression Tests
 
-    func testComplexRealImagStiillWork() {
-        let arr = NDArray(shape: [2], dtype: .complex128, real: [1.0, 3.0], imag: [2.0, 4.0])
+    func testComplexRealImagStiillWork() throws {
+        let arr = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 3.0], imag: [2.0, 4.0])
         XCTAssertEqual(arr.real, [1.0, 3.0])
         XCTAssertEqual(arr.imag, [2.0, 4.0])
         XCTAssertTrue(arr.isComplex)
     }
 
-    func testComplexAbsStillWorks() {
-        let arr = NDArray.complexArray(shape: [2], real: [3.0, 0.0], imag: [4.0, 5.0])
+    func testComplexAbsStillWorks() throws {
+        let arr = try NDArray.complexArray(shape: [2], real: [3.0, 0.0], imag: [4.0, 5.0])
         let absArr = arr.abs()
         XCTAssertEqual(absArr.real[0], 5.0, accuracy: 1e-10)
         XCTAssertEqual(absArr.real[1], 5.0, accuracy: 1e-10)
     }
 
-    func testComplexConj() {
-        let arr = NDArray(shape: [2], dtype: .complex128, real: [1.0, 3.0], imag: [2.0, -4.0])
+    func testComplexConj() throws {
+        let arr = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 3.0], imag: [2.0, -4.0])
         let conj = arr.conjugate()
         XCTAssertEqual(conj.real, [1.0, 3.0])
         XCTAssertEqual(conj.imag, [-2.0, 4.0])
@@ -289,22 +289,22 @@ final class NDArrayDTypeTests: XCTestCase {
 
     // MARK: - Date NDArray Tests
 
-    func testDateCreation() {
+    func testDateCreation() throws {
         let ref = Date(timeIntervalSinceReferenceDate: 0)
         let d1 = Date(timeIntervalSinceReferenceDate: 86400)
-        let arr = NDArray(shape: [2], dates: [ref, d1])
+        let arr = try NDArray(shape: [2], dates: [ref, d1])
         XCTAssertEqual(arr.dtype, .date)
         XCTAssertEqual(arr.dateIntervals, [0.0, 86400.0])
     }
 
-    func testDateRealAccessor() {
-        let arr = NDArray(shape: [2], dateIntervals: [1000.0, 2000.0])
+    func testDateRealAccessor() throws {
+        let arr = try NDArray(shape: [2], dateIntervals: [1000.0, 2000.0])
         XCTAssertEqual(arr.dtype, .date)
         XCTAssertEqual(arr.real, [1000.0, 2000.0])
     }
 
-    func testDateAddInterval() {
-        let arr = NDArray(shape: [3], dateIntervals: [0.0, 1000.0, 2000.0])
+    func testDateAddInterval() throws {
+        let arr = try NDArray(shape: [3], dateIntervals: [0.0, 1000.0, 2000.0])
         // add 500 seconds to each date
         let shifted = try! arr.addInterval(500.0)
         XCTAssertEqual(shifted.dtype, .date)
@@ -312,74 +312,74 @@ final class NDArrayDTypeTests: XCTestCase {
     }
 
     func testDateSubtractDates() throws {
-        let a = NDArray(shape: [3], dateIntervals: [1000.0, 2000.0, 3000.0])
-        let b = NDArray(shape: [3], dateIntervals: [0.0, 500.0, 1000.0])
+        let a = try NDArray(shape: [3], dateIntervals: [1000.0, 2000.0, 3000.0])
+        let b = try NDArray(shape: [3], dateIntervals: [0.0, 500.0, 1000.0])
         let diff = try a.subtractDates(b)
         XCTAssertEqual(diff.dtype, .float64)
         XCTAssertEqual(diff.real, [1000.0, 1500.0, 2000.0])
     }
 
-    func testDateCompare() {
-        let a = NDArray(shape: [3], dateIntervals: [1000.0, 2000.0, 3000.0])
-        let b = NDArray(shape: [3], dateIntervals: [1000.0, 1999.0, 4000.0])
+    func testDateCompare() throws {
+        let a = try NDArray(shape: [3], dateIntervals: [1000.0, 2000.0, 3000.0])
+        let b = try NDArray(shape: [3], dateIntervals: [1000.0, 1999.0, 4000.0])
         let eq = a.equal(b)
         XCTAssertEqual(eq.real, [1.0, 0.0, 0.0])
         let lt = a.less(b)
         XCTAssertEqual(lt.real, [0.0, 0.0, 1.0])
     }
 
-    func testDateInvalidMixThrows() {
-        let dateArr = NDArray(shape: [2], dateIntervals: [1.0, 2.0])
-        let complexArr = NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [0.0, 0.0])
+    func testDateInvalidMixThrows() throws {
+        let dateArr = try NDArray(shape: [2], dateIntervals: [1.0, 2.0])
+        let complexArr = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [0.0, 0.0])
         XCTAssertThrowsError(try dateArr.addArray(complexArr))
     }
 
-    func testDateInvalidIntMixThrows() {
-        let dateArr = NDArray(shape: [2], dateIntervals: [1.0, 2.0])
-        let intArr = NDArray(shape: [2], int64Data: [1, 2])
+    func testDateInvalidIntMixThrows() throws {
+        let dateArr = try NDArray(shape: [2], dateIntervals: [1.0, 2.0])
+        let intArr = try NDArray(shape: [2], int64Data: [1, 2])
         XCTAssertThrowsError(try dateArr.addArray(intArr))
     }
 
     // MARK: - Float64/Complex128 backward compat
 
-    func testFloat64BackwardCompat() {
-        let arr = NDArray(shape: [3], data: [1.0, 2.0, 3.0])
+    func testFloat64BackwardCompat() throws {
+        let arr = try NDArray(shape: [3], data: [1.0, 2.0, 3.0])
         XCTAssertEqual(arr.dtype, .float64)
         XCTAssertEqual(arr.real, [1.0, 2.0, 3.0])
         XCTAssertNil(arr.imag)
         XCTAssertFalse(arr.isComplex)
     }
 
-    func testComplex128BackwardCompat() {
-        let arr = NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [3.0, 4.0])
+    func testComplex128BackwardCompat() throws {
+        let arr = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [3.0, 4.0])
         XCTAssertEqual(arr.dtype, .complex128)
         XCTAssertEqual(arr.real, [1.0, 2.0])
         XCTAssertEqual(arr.imag, [2.0: 4.0].isEmpty ? [3.0, 4.0] : [3.0, 4.0])
         XCTAssertTrue(arr.isComplex)
     }
 
-    func testDataAliasBackwardCompat() {
-        let arr = NDArray(shape: [3], data: [1.0, 2.0, 3.0])
+    func testDataAliasBackwardCompat() throws {
+        let arr = try NDArray(shape: [3], data: [1.0, 2.0, 3.0])
         XCTAssertEqual(arr.data, arr.real)
     }
 
-    func testFloat64ArithmeticUnchanged() {
-        let a = NDArray(shape: [3], data: [1.0, 2.0, 3.0])
-        let b = NDArray(shape: [3], data: [4.0, 5.0, 6.0])
+    func testFloat64ArithmeticUnchanged() throws {
+        let a = try NDArray(shape: [3], data: [1.0, 2.0, 3.0])
+        let b = try NDArray(shape: [3], data: [4.0, 5.0, 6.0])
         let c = a + b
         XCTAssertEqual(c.dtype, .float64)
         XCTAssertEqual(c.real, [5.0, 7.0, 9.0])
     }
 
-    func testIsNonZeroWithInt64() {
-        let arr = NDArray(shape: [3], int64Data: [0, 1, -1])
+    func testIsNonZeroWithInt64() throws {
+        let arr = try NDArray(shape: [3], int64Data: [0, 1, -1])
         XCTAssertFalse(arr.isNonZero(at: 0))
         XCTAssertTrue(arr.isNonZero(at: 1))
         XCTAssertTrue(arr.isNonZero(at: 2))
     }
 
-    func testIsNonZeroWithBool() {
-        let arr = NDArray(shape: [2], boolData: [false, true])
+    func testIsNonZeroWithBool() throws {
+        let arr = try NDArray(shape: [2], boolData: [false, true])
         XCTAssertFalse(arr.isNonZero(at: 0))
         XCTAssertTrue(arr.isNonZero(at: 1))
     }

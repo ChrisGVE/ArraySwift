@@ -15,8 +15,8 @@ final class NDArrayReductionTests: XCTestCase {
 
     // MARK: - Along an axis
 
-    func testReductionsAlongEveryAxis() {
-        let a = NDArray(shape: [2, 2, 3], data: [3, -1, 4, 1, -5, 9, 2, 6, -5, 3, 5, -8])
+    func testReductionsAlongEveryAxis() throws {
+        let a = try NDArray(shape: [2, 2, 3], data: [3, -1, 4, 1, -5, 9, 2, 6, -5, 3, 5, -8])
         // a.<name>(axis=0), with ddof=1 where the name says so
         checkReductions(of: a, axis: 0, [
             ("prod", { $0.prod(axis: $1) }, { $0.prod(axis: $1, keepdims: true) }, [6.0, -6.0, -20.0, 3.0, -25.0, -72.0]),
@@ -55,8 +55,8 @@ final class NDArrayReductionTests: XCTestCase {
         ])
     }
 
-    func testPtpAlongEveryAxis() {
-        let a = NDArray(shape: [2, 2, 3], data: [3, -1, 4, 1, -5, 9, 2, 6, -5, 3, 5, -8])
+    func testPtpAlongEveryAxis() throws {
+        let a = try NDArray(shape: [2, 2, 3], data: [3, -1, 4, 1, -5, 9, 2, 6, -5, 3, 5, -8])
         // numpy.ptp(a, axis=0), axis=1 and axis=2, then numpy.ptp(a)
         XCTAssertEqual(a.ptp(axis: 0).real, [1.0, 7.0, 9.0, 2.0, 10.0, 17.0])
         XCTAssertEqual(a.ptp(axis: 1).real, [2.0, 4.0, 5.0, 1.0, 1.0, 3.0])
@@ -65,19 +65,19 @@ final class NDArrayReductionTests: XCTestCase {
         XCTAssertEqual(a.ptp(), 17.0)
     }
 
-    func testAllAndAnyAlongAnAxis() {
-        let a = NDArray([[0, 1, 2], [0, 0, 3], [4, 5, 6]])
+    func testAllAndAnyAlongAnAxis() throws {
+        let a = try NDArray([[0, 1, 2], [0, 0, 3], [4, 5, 6]])
         // a.all(axis=0), a.all(axis=1)
         XCTAssertEqual(a.all(axis: 0).real, [0, 0, 1])
         XCTAssertEqual(a.all(axis: 1).real, [0, 0, 1])
-        let b = NDArray([[0, 1, 0], [0, 0, 0]])
+        let b = try NDArray([[0, 1, 0], [0, 0, 0]])
         // b.any(axis=0), b.any(axis=1)
         XCTAssertEqual(b.any(axis: 0).real, [0, 1, 0])
         XCTAssertEqual(b.any(axis: -1).real, [1, 0])
     }
 
-    func testComplexReductionsAlongEveryAxis() {
-        let c = NDArray.complexArray(
+    func testComplexReductionsAlongEveryAxis() throws {
+        let c = try NDArray.complexArray(
             shape: [2, 3], real: [1, -3, 2, -0.5, 0, 4], imag: [2, 0.5, 0, -1.5, 1, -1])
         // c.<name>(axis=0)
         for (name, result, re, im) in [
@@ -119,13 +119,13 @@ final class NDArrayReductionTests: XCTestCase {
     }
 
     /// Reducing the only axis leaves one element, which keepdims must not wrap twice.
-    func testKeepdimsOfOneDimensionalArray() {
+    func testKeepdimsOfOneDimensionalArray() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         // numpy.arange(1.0, 4).sum(axis=0, keepdims=True).shape == (1,)
         XCTAssertEqual(a.sum(axis: 0, keepdims: true).shape, [1])
         XCTAssertEqual(a.std(axis: -1, keepdims: true).shape, [1])
         XCTAssertEqual(a.max(axis: 0, keepdims: true).real, [3])
-        XCTAssertEqual(NDArray([[1.0, 2.0]]).sum(axis: 1, keepdims: true).shape, [1, 1])
+        try XCTAssertEqual(NDArray([[1.0, 2.0]]).sum(axis: 1, keepdims: true).shape, [1, 1])
     }
 
     func testQuantile() {
@@ -140,10 +140,10 @@ final class NDArrayReductionTests: XCTestCase {
 
     // MARK: - NaN
 
-    func testExtremaPropagateNaN() {
+    func testExtremaPropagateNaN() throws {
         // a = numpy.array([[1, nan, 0], [3, 2, 5]]); a.min(axis=1), a.max(axis=1),
         // a.max(axis=0), numpy.ptp(a, axis=1)
-        let a = NDArray([[1, .nan, 0], [3, 2, 5]])
+        let a = try NDArray([[1, .nan, 0], [3, 2, 5]])
         assertClose(a.min(axis: 1).real, [.nan, 2], "min")
         assertClose(a.max(axis: 1).real, [.nan, 5], "max")
         assertClose(a.max(axis: 0).real, [3, .nan, 5], "max")
@@ -173,10 +173,10 @@ final class NDArrayReductionTests: XCTestCase {
     // MARK: - int64 and bool input
 
     /// An int64 or bool array gives, bit for bit, what its values give as float64.
-    func testReductionsOfIntegersMatchFloat64() {
+    func testReductionsOfIntegersMatchFloat64() throws {
         let shape = [3, 4, 5]
         let values = (0..<60).map { Int64(($0 * 37) % 23 - 11) }
-        let sources = [
+        let sources = try [
             NDArray(shape: shape, int64Data: values),
             NDArray(shape: shape, boolData: values.map { $0 > 0 }),
         ]
@@ -200,7 +200,7 @@ final class NDArrayReductionTests: XCTestCase {
             ("flat cumprod", { a, _ in a.cumprod() }), ("flat diff", { a, _ in a.diff(n: 2) }),
         ]
         for a in sources {
-            let float = NDArray(shape: shape, data: a.real)
+            let float = try NDArray(shape: shape, data: a.real)
             for (name, function) in scalars {
                 XCTAssertEqual(
                     function(a).bitPattern, function(float).bitPattern, "\(name) of \(a.dtype)")
