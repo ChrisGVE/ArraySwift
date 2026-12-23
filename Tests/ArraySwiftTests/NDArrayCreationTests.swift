@@ -83,7 +83,7 @@ final class NDArrayCreationTests: XCTestCase {
         XCTAssertEqual(z.dtype, .complex128)
         assertClose(z.real, [1, 0, 0])
         assertClose(z.imag!, [1.7320508075688772, -1, 0])
-        assertClose(z.abs().real, [2, 1, 0])
+        try assertClose(z.abs().real, [2, 1, 0])
     }
 
     // MARK: - Meshgrid

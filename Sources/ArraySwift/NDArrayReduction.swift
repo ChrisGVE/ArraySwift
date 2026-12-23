@@ -311,7 +311,7 @@ extension NDArray {
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
   public func std(axis: Int, ddof: Int = 0) throws -> NDArray {
     let v = try variance(axis: axis, ddof: ddof)
-    return v.sqrt()
+    return try v.sqrt()
   }
 
   // MARK: - Min and Max

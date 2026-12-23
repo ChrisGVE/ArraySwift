@@ -275,14 +275,14 @@ final class NDArrayDTypeTests: XCTestCase {
 
     func testComplexAbsStillWorks() throws {
         let arr = try NDArray.complexArray(shape: [2], real: [3.0, 0.0], imag: [4.0, 5.0])
-        let absArr = arr.abs()
+        let absArr = try arr.abs()
         XCTAssertEqual(absArr.real[0], 5.0, accuracy: 1e-10)
         XCTAssertEqual(absArr.real[1], 5.0, accuracy: 1e-10)
     }
 
     func testComplexConj() throws {
         let arr = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 3.0], imag: [2.0, -4.0])
-        let conj = arr.conjugate()
+        let conj = try arr.conjugate()
         XCTAssertEqual(conj.real, [1.0, 3.0])
         XCTAssertEqual(conj.imag, [-2.0, 4.0])
     }
