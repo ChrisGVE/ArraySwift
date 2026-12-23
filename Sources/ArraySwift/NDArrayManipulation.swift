@@ -138,9 +138,10 @@ extension NDArray {
   ///   - axis1: First axis index (supports negative indexing).
   ///   - axis2: Second axis index (supports negative indexing).
   /// - Returns: A new `NDArray` with the two axes swapped.
-  public func swapaxes(_ axis1: Int, _ axis2: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func swapaxes(_ axis1: Int, _ axis2: Int) throws -> NDArray {
     var axes = Array(0..<ndim)
-    axes.swapAt(normalizeAxis(axis1), normalizeAxis(axis2))
+    axes.swapAt(try normalizeAxis(axis1), try normalizeAxis(axis2))
     return transpose(axes: axes)
   }
 
@@ -152,10 +153,11 @@ extension NDArray {
   ///   - source: Original axis position.
   ///   - destination: Target axis position.
   /// - Returns: A new `NDArray` with the axis moved.
-  public func moveaxis(source: Int, destination: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func moveaxis(source: Int, destination: Int) throws -> NDArray {
     var axes = Array(0..<ndim)
-    let src = normalizeAxis(source)
-    let dst = normalizeAxis(destination)
+    let src = try normalizeAxis(source)
+    let dst = try normalizeAxis(destination)
 
     let axis = axes.remove(at: src)
     axes.insert(axis, at: dst)
@@ -269,9 +271,7 @@ extension NDArray {
     let axisSize = shape[normalizedAxis]
     let strides = self.strides
 
-    let boundaries = indices.map { index in
-      Swift.max(0, Swift.min(index < 0 ? index + axisSize : index, axisSize))
-    }
+    let boundaries = indices.map { NDArray.sliceBound($0, count: axisSize) }
     return zip([0] + boundaries, boundaries + [axisSize]).map { start, end in
       var pieceShape = shape
       pieceShape[normalizedAxis] = Swift.max(0, end - start)

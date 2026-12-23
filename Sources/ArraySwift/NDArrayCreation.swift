@@ -317,7 +317,7 @@ extension NDArray {
     default:
       throw NDArrayError.invalidArgument(
         operation: "diag",
-        reason: "needs a 1-D or 2-D array, not one with \(values.ndim) dimensions")
+        reason: "needs a 1-D or 2-D array, not one of shape \(values.shape)")
     }
   }
 

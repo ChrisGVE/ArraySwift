@@ -107,7 +107,7 @@ final class NDArrayFFTShapeTests: XCTestCase {
             for (name, whole, line) in [
                 ("fftn", NDArray.fftn(x), NDArray.fft), ("ifftn", NDArray.ifftn(x), NDArray.ifft),
             ] {
-                assertSameBits(whole, transformLines(x, line), "\(name) \(shape)")
+                try assertSameBits(whole, transformLines(x, line), "\(name) \(shape)")
             }
             if shape.count == 2 {
                 assertSameBits(NDArray.fft2(x), NDArray.fftn(x), "fft2 \(shape)")
@@ -134,16 +134,16 @@ final class NDArrayFFTShapeTests: XCTestCase {
     }
 
     /// Apply `transform` to every line of `x` along each axis in turn.
-    private func transformLines(_ x: NDArray, _ transform: (NDArray) -> NDArray) -> NDArray {
+    private func transformLines(_ x: NDArray, _ transform: (NDArray) throws -> NDArray) throws -> NDArray {
         var result = x
         for axis in 0..<x.ndim {
             let (length, stride) = (x.shape[axis], x.strides[axis])
             for start in 0..<x.size where start / stride % length == 0 {
                 let positions = (0..<length).map { start + $0 * stride }
-                let line = transform(result[indices: positions])
+                let line = try transform(result[indices: positions])
                 for (k, position) in positions.enumerated() {
-                    let value = line.getComplex(at: k)
-                    result.setComplex(at: position, re: value.re, im: value.im)
+                    let value = try line.getComplex(at: k)
+                    try result.setComplex(at: position, re: value.re, im: value.im)
                 }
             }
         }

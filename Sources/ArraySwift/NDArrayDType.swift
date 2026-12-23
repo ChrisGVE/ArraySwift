@@ -114,7 +114,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .bool(da.map { $0 == 0 ? UInt8(1) : UInt8(0) }))
     }
     var result = [Double](repeating: 0, count: size)
-    for i in 0..<size { result[i] = isNonZero(at: i) ? 0.0 : 1.0 }
+    for i in 0..<size { result[i] = isNonZero(uncheckedAt: i) ? 0.0 : 1.0 }
     return NDArray(shape: shape, storage: .float64(result))
   }
 

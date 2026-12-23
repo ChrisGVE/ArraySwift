@@ -373,14 +373,14 @@ final class NDArrayDTypeTests: XCTestCase {
 
     func testIsNonZeroWithInt64() throws {
         let arr = try NDArray(shape: [3], int64Data: [0, 1, -1])
-        XCTAssertFalse(arr.isNonZero(at: 0))
-        XCTAssertTrue(arr.isNonZero(at: 1))
-        XCTAssertTrue(arr.isNonZero(at: 2))
+        try XCTAssertFalse(arr.isNonZero(at: 0))
+        try XCTAssertTrue(arr.isNonZero(at: 1))
+        try XCTAssertTrue(arr.isNonZero(at: 2))
     }
 
     func testIsNonZeroWithBool() throws {
         let arr = try NDArray(shape: [2], boolData: [false, true])
-        XCTAssertFalse(arr.isNonZero(at: 0))
-        XCTAssertTrue(arr.isNonZero(at: 1))
+        try XCTAssertFalse(arr.isNonZero(at: 0))
+        try XCTAssertTrue(arr.isNonZero(at: 1))
     }
 }

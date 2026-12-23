@@ -36,11 +36,11 @@ final class NDArrayShapeTests: XCTestCase {
     func testSwapaxesAndMoveaxisKeepDtype() throws {
         try forEachSource { a in
             let last = a.ndim - 1
-            XCTAssertEqual(
+            try XCTAssertEqual(
                 a.swapaxes(0, -1),
                 rebuild(a, shape: swapped(a.shape, 0, last)) { swapped($0, 0, last) },
                 "\(a.dtype) \(a.shape)")
-            XCTAssertEqual(
+            try XCTAssertEqual(
                 a.moveaxis(source: 0, destination: -1),
                 rebuild(a, shape: Array(a.shape.dropFirst()) + [a.shape[0]]) { c in
                     [c[last]] + c.dropLast()

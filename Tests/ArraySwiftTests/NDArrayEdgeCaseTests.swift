@@ -42,7 +42,7 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testSetRealKeepsImaginaryPart() throws {
         var a = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 4])
-        a.setReal(at: 0, value: 7)
+        try a.setReal(at: 0, value: 7)
         XCTAssertEqual(a.dtype, .complex128)
         XCTAssertEqual(a.real, [7, 2])
         XCTAssertEqual(a.imag, [3, 4], "setReal replaces the real component only")
@@ -68,18 +68,18 @@ final class NDArrayEdgeCaseTests: XCTestCase {
         let mask = NDArray(shape: [3], storage: .bool([1, 0, 1]))
 
         var c = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [4, 5, 6])
-        c.booleanSet(mask, to: 9)
+        try c.booleanSet(mask, to: 9)
         XCTAssertEqual(c.dtype, .complex128)
         XCTAssertEqual(c.real, [9, 2, 9])
         XCTAssertEqual(c.imag, [0, 5, 0])
 
         var i = try NDArray(shape: [3], int64Data: [1, 2, 3])
-        i.maskSet(mask, value: 9)
+        try i.maskSet(mask, value: 9)
         XCTAssertEqual(i.dtype, .int64)
         XCTAssertEqual(i.int64Data, [9, 2, 9])
 
         var b = NDArray(shape: [3], storage: .bool([0, 0, 0]))
-        b.booleanSet(mask, to: 1)
+        try b.booleanSet(mask, to: 1)
         XCTAssertEqual(b.dtype, .bool)
         XCTAssertEqual(b.real, [1, 0, 1])
     }
@@ -142,15 +142,15 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testSwapaxesNegativeAxes() throws {
         let a = try NDArray(shape: [2, 1, 3], data: [1, 2, 3, 4, 5, 6])
-        let swapped = a.swapaxes(0, -1)
+        let swapped = try a.swapaxes(0, -1)
         XCTAssertEqual(swapped.shape, [3, 1, 2])
         XCTAssertEqual(swapped.real, [1, 4, 2, 5, 3, 6])
-        XCTAssertEqual(a.swapaxes(1, 1).shape, [2, 1, 3])
+        try XCTAssertEqual(a.swapaxes(1, 1).shape, [2, 1, 3])
     }
 
     func testMoveaxisNegativeDestination() throws {
         let a = try NDArray(shape: [2, 1, 3], data: [1, 2, 3, 4, 5, 6])
-        let moved = a.moveaxis(source: 0, destination: -1)
+        let moved = try a.moveaxis(source: 0, destination: -1)
         XCTAssertEqual(moved.shape, [1, 3, 2])
         XCTAssertEqual(moved.real, [1, 4, 2, 5, 3, 6])
     }
@@ -170,17 +170,17 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testCumulativeOperationsOnEveryAxisOf3D() throws {
         let a = try NDArray(shape: [2, 2, 3], data: (1...12).map(Double.init))
-        XCTAssertEqual(a.cumsum(axis: 0).real, [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18])
-        XCTAssertEqual(a.cumsum(axis: 1).real, [1, 2, 3, 5, 7, 9, 7, 8, 9, 17, 19, 21])
-        XCTAssertEqual(a.cumsum(axis: 2).real, [1, 3, 6, 4, 9, 15, 7, 15, 24, 10, 21, 33])
-        XCTAssertEqual(a.cumprod(axis: 0).real, [1, 2, 3, 4, 5, 6, 7, 16, 27, 40, 55, 72])
-        XCTAssertEqual(a.cumprod(axis: -1).real, [1, 2, 6, 4, 20, 120, 7, 56, 504, 10, 110, 1320])
+        try XCTAssertEqual(a.cumsum(axis: 0).real, [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18])
+        try XCTAssertEqual(a.cumsum(axis: 1).real, [1, 2, 3, 5, 7, 9, 7, 8, 9, 17, 19, 21])
+        try XCTAssertEqual(a.cumsum(axis: 2).real, [1, 3, 6, 4, 9, 15, 7, 15, 24, 10, 21, 33])
+        try XCTAssertEqual(a.cumprod(axis: 0).real, [1, 2, 3, 4, 5, 6, 7, 16, 27, 40, 55, 72])
+        try XCTAssertEqual(a.cumprod(axis: -1).real, [1, 2, 6, 4, 20, 120, 7, 56, 504, 10, 110, 1320])
     }
 
     func testCumulativeAlongEmptyAxis() throws {
         let a = try NDArray(shape: [2, 0], data: [])
-        XCTAssertEqual(a.cumsum(axis: 1).shape, [2, 0])
-        XCTAssertEqual(a.cumprod(axis: 1).shape, [2, 0])
+        try XCTAssertEqual(a.cumsum(axis: 1).shape, [2, 0])
+        try XCTAssertEqual(a.cumprod(axis: 1).shape, [2, 0])
     }
 
     // MARK: - Helpers

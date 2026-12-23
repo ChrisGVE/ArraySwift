@@ -296,12 +296,23 @@ public struct NDArray: Sendable {
   }
 
   /// Convert a multi-dimensional index to a flat (linear) storage index.
-  /// - Parameter indices: One index per dimension; must have the same count as `ndim`.
+  /// - Parameter indices: One index per dimension, counted from 0. Missing ones at the end
+  ///   stand for 0.
   /// - Returns: The corresponding flat index into `real` (and `imag`).
-  public func flatIndex(_ indices: [Int]) -> Int {
+  /// - Throws: `NDArrayError.invalidArgument` if there are more indices than dimensions;
+  ///   `NDArrayError.indexOutOfBounds` for a negative index or one past its dimension.
+  public func flatIndex(_ indices: [Int]) throws -> Int {
+    guard indices.count <= ndim else {
+      throw NDArrayError.invalidArgument(
+        operation: "flatIndex", reason: "\(indices.count) indices for an array of shape \(shape)")
+    }
     // Scale by each dimension in turn, which needs no `strides` array.
     var index = 0
     for d in 0..<indices.count {
+      // Index 0 is where a dimension begins, also one of length 0.
+      guard indices[d] == 0 || indices[d] > 0 && indices[d] < shape[d] else {
+        throw NDArrayError.indexOutOfBounds(index: indices[d], size: shape[d])
+      }
       index = index * shape[d] + indices[d]
     }
     // Dimensions without an index stay at 0 but still scale the ones before them.
@@ -509,6 +520,7 @@ public struct NDArray: Sendable {
   /// - Returns: A flat buffer of alternating real/imaginary values, or `nil` for real arrays.
   public func toInterleaved() -> [Double]? {
     guard isComplex, let imagPart = imag else { return nil }
+    guard size > 0 else { return [] }
 
     var result = [Double](repeating: 0, count: size * 2)
 
@@ -541,7 +553,15 @@ public struct NDArray: Sendable {
   /// For complex arrays, returns `true` if either real or imaginary part is non-zero.
   /// For bool arrays, returns `true` if the value is `1`.
   /// For int64 arrays, returns `true` if the value is non-zero.
-  public func isNonZero(at index: Int) -> Bool {
+  ///
+  /// - Parameter index: Zero-based or negative flat index.
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`.
+  public func isNonZero(at index: Int) throws -> Bool {
+    isNonZero(uncheckedAt: try normalizeIndex(index, size: size))
+  }
+
+  /// ``isNonZero(at:)`` for an index that is known to be valid.
+  internal func isNonZero(uncheckedAt index: Int) -> Bool {
     switch storage {
     case .float64(let d): return d[index] != 0
     case .int64(let d): return d[index] != 0
@@ -552,9 +572,15 @@ public struct NDArray: Sendable {
   }
 
   /// Get the real part of the element at the given flat index.
-  /// - Parameter index: Flat (linear) index into the storage buffer.
+  /// - Parameter index: Zero-based or negative flat (linear) index.
   /// - Returns: The real component at that position.
-  public func getReal(at index: Int) -> Double {
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`.
+  public func getReal(at index: Int) throws -> Double {
+    real(uncheckedAt: try normalizeIndex(index, size: size))
+  }
+
+  /// ``getReal(at:)`` for an index that is known to be valid.
+  internal func real(uncheckedAt index: Int) -> Double {
     // Not `real[index]`, which converts the whole buffer of an int64 or bool array.
     switch storage {
     case .float64(let d), .date(let d): return d[index]
@@ -568,11 +594,13 @@ public struct NDArray: Sendable {
   ///
   /// For real arrays the imaginary component is always `0`.
   ///
-  /// - Parameter index: Flat (linear) index into the storage buffer.
+  /// - Parameter index: Zero-based or negative flat (linear) index.
   /// - Returns: A tuple `(re:, im:)` with the real and imaginary components.
-  public func getComplex(at index: Int) -> (re: Double, im: Double) {
-    if case .complex128(let re, let im) = storage { return (re[index], im[index]) }
-    return (getReal(at: index), 0)
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`.
+  public func getComplex(at index: Int) throws -> (re: Double, im: Double) {
+    let i = try normalizeIndex(index, size: size)
+    if case .complex128(let re, let im) = storage { return (re[i], im[i]) }
+    return (real(uncheckedAt: i), 0)
   }
 
   /// Set the real part of the element at the given flat index.
@@ -580,14 +608,16 @@ public struct NDArray: Sendable {
   /// For `.complex128` arrays the imaginary component is left unchanged.
   ///
   /// - Parameters:
-  ///   - index: Flat (linear) index into the storage buffer.
+  ///   - index: Zero-based or negative flat (linear) index.
   ///   - value: New real value.
-  public mutating func setReal(at index: Int, value: Double) {
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`;
+  ///   `NDArrayError.invalidArgument` if an `.int64` array cannot store `value`.
+  public mutating func setReal(at index: Int, value: Double) throws {
+    let i = try normalizeIndex(index, size: size)
     guard isComplex else {
-      self[index] = value
+      try store(value, at: CollectionOfOne(i), operation: "setReal")
       return
     }
-    let i = normalizeIndex(index, size: size)
     if case .complex128(var reals, let imags) = takeStorage() {
       reals[i] = value
       storage = .complex128(real: reals, imag: imags)
@@ -596,20 +626,21 @@ public struct NDArray: Sendable {
 
   /// Set a complex element at the given flat index.
   ///
-  /// For real arrays the imaginary component is silently ignored.
-  ///
   /// - Parameters:
-  ///   - index: Flat (linear) index into the storage buffer.
+  ///   - index: Zero-based or negative flat (linear) index.
   ///   - re: Real component.
   ///   - im: Imaginary component.
-  public mutating func setComplex(at index: Int, re: Double, im: Double) {
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at `index`;
+  ///   `NDArrayError.unsupportedDtype` if the array is not complex, because it could not
+  ///   keep the imaginary component.
+  public mutating func setComplex(at index: Int, re: Double, im: Double) throws {
+    let i = try normalizeIndex(index, size: size)
     guard isComplex else {
-      self[index] = re
-      return
+      throw NDArrayError.unsupportedDtype(operation: "setComplex", dtype: dtype)
     }
     if case .complex128(var reals, var imags) = takeStorage() {
-      reals[index] = re
-      imags[index] = im
+      reals[i] = re
+      imags[i] = im
       storage = .complex128(real: reals, imag: imags)
     }
   }
@@ -622,6 +653,9 @@ public struct NDArray: Sendable {
   /// `storage` before the write. A value returned from here is the only owner, so its
   /// buffers can be changed in place. Match it on its cases only: a catch-all such as
   /// `case let other` keeps the whole value alive and brings the copy back.
+  ///
+  /// Check everything that can be wrong before calling this: an error thrown between the
+  /// two steps would leave the caller with an empty array.
   internal mutating func takeStorage() -> ArrayStorage {
     let taken = storage
     storage = .bool([])
@@ -684,13 +718,15 @@ public struct NDArray: Sendable {
 
   /// Extract a single row from a 2-D array as a 1-D array.
   ///
-  /// - Parameter row: Zero-based row index. Supports all dtypes.
+  /// - Parameter row: Zero-based or negative row index. Supports all dtypes.
   /// - Returns: A 1-D `NDArray` containing the row elements.
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such row.
   public subscript(row row: Int) -> NDArray {
-    get {
-      precondition(ndim == 2, "Row subscript requires 2D array")
+    get throws {
+      try requireDimensions(2, operation: "[row:]")
       let cols = shape[1]
-      let start = row * cols
+      let start = try normalizeIndex(row, size: shape[0]) * cols
       switch storage {
       case .float64(let d):
         return NDArray(shape: [cols], storage: .float64(Array(d[start..<start + cols])))
@@ -710,13 +746,16 @@ public struct NDArray: Sendable {
 
   /// Extract a single column from a 2-D array as a 1-D array.
   ///
-  /// - Parameter col: Zero-based column index. Supports all dtypes.
+  /// - Parameter col: Zero-based or negative column index. Supports all dtypes.
   /// - Returns: A 1-D `NDArray` containing the column elements.
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such column.
   public subscript(col col: Int) -> NDArray {
-    get {
-      precondition(ndim == 2, "Column subscript requires 2D array")
+    get throws {
+      try requireDimensions(2, operation: "[col:]")
       let rows = shape[0]
       let cols = shape[1]
+      let col = try normalizeIndex(col, size: cols)
       switch storage {
       case .float64(let d):
         return NDArray(shape: [rows], storage: .float64((0..<rows).map { d[$0 * cols + col] }))
@@ -736,10 +775,14 @@ public struct NDArray: Sendable {
 
   /// Extract a contiguous slice of elements as a 1-D array.
   ///
+  /// The range follows the rules of a Python slice, so it is never out of bounds: a
+  /// negative bound counts from the end, and one past the end stops there.
+  ///
   /// - Parameter range: Half-open range of flat indices. Supports all dtypes.
   /// - Returns: A 1-D `NDArray` with the specified elements.
   public subscript(range: Range<Int>) -> NDArray {
     get {
+      let range = NDArray.slice(range, count: size)
       switch storage {
       case .float64(let d):
         return NDArray(shape: [range.count], storage: .float64(Array(d[range])))
@@ -758,14 +801,20 @@ public struct NDArray: Sendable {
 
   /// Extract a sub-matrix from a 2-D array using row and column ranges.
   ///
+  /// The ranges follow the rules of a Python slice: a negative bound counts from the end,
+  /// and one past the end stops there.
+  ///
   /// - Parameters:
   ///   - rowRange: Half-open range of row indices.
   ///   - colRange: Half-open range of column indices.
   /// - Returns: A 2-D `NDArray` sub-matrix. Supports complex arrays.
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D.
   public subscript(rowRange: Range<Int>, colRange: Range<Int>) -> NDArray {
-    get {
-      precondition(ndim == 2, "Range subscript requires 2D array")
+    get throws {
+      try requireDimensions(2, operation: "[rows, columns]")
       let cols = shape[1]
+      let rowRange = NDArray.slice(rowRange, count: shape[0])
+      let colRange = NDArray.slice(colRange, count: cols)
       let newRows = rowRange.count
       let newCols = colRange.count
       let newSize = newRows * newCols
@@ -803,11 +852,11 @@ public struct NDArray: Sendable {
   /// - Parameter index: Flat (linear) index.
   public subscript(complex index: Int) -> (real: Double, imag: Double) {
     get {
-      let element = getComplex(at: index)
+      let element = trapping { try getComplex(at: index) }
       return (element.re, element.im)
     }
     set {
-      setComplex(at: index, re: newValue.real, im: newValue.imag)
+      trapping { try setComplex(at: index, re: newValue.real, im: newValue.imag) }
     }
   }
 
@@ -818,13 +867,10 @@ public struct NDArray: Sendable {
   ///   - col: Zero-based column index.
   public subscript(complex row: Int, _ col: Int) -> (real: Double, imag: Double) {
     get {
-      precondition(ndim == 2, "2D subscript requires 2D array")
-      return self[complex: row * shape[1] + col]
+      self[complex: trapping { try position(row, col) }]
     }
     set {
-      precondition(ndim == 2, "2D subscript requires 2D array")
-      let idx = row * shape[1] + col
-      self[complex: idx] = newValue
+      self[complex: trapping { try position(row, col) }] = newValue
     }
   }
 }
@@ -934,7 +980,7 @@ extension NDArray: CustomStringConvertible {
       return i >= 0
         ? String(format: "%.4g+%.4gi", r[index], i)
         : String(format: "%.4g%.4gi", r[index], i)
-    default: return String(format: "%.4g", getReal(at: index))
+    default: return String(format: "%.4g", real(uncheckedAt: index))
     }
   }
 }
@@ -955,28 +1001,17 @@ extension NDArray {
   ///   - axis: The axis to validate (may be negative for counting from end)
   ///   - ndim: Number of dimensions to validate against (defaults to self.ndim)
   /// - Returns: The normalized axis index in range [0, ndim)
-  public func normalizeAxis(_ axis: Int, ndim: Int? = nil) -> Int {
-    let dims = ndim ?? self.ndim
-    let normalized = axis < 0 ? axis + dims : axis
-    precondition(
-      normalized >= 0 && normalized < dims,
-      "Axis \(axis) is out of bounds for array with \(dims) dimensions"
-    )
-    return normalized
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func normalizeAxis(_ axis: Int, ndim: Int? = nil) throws -> Int {
+    try NDArray.normalizeAxis(axis, ndim: ndim ?? self.ndim)
   }
 
   /// Static axis normalization for use in class methods.
-  internal static func normalizeAxis(_ axis: Int, ndim: Int) -> Int {
-    let normalized = axis < 0 ? axis + ndim : axis
-    precondition(
-      normalized >= 0 && normalized < ndim,
-      "Axis \(axis) is out of bounds for array with \(ndim) dimensions"
-    )
+  internal static func normalizeAxis(_ axis: Int, ndim: Int) throws -> Int {
+    let normalized = axis < 0 ? axis &+ ndim : axis
+    guard normalized >= 0 && normalized < ndim else {
+      throw NDArrayError.invalidAxis(axis: axis, ndim: ndim)
+    }
     return normalized
   }
 }
-
-// MARK: - Type Alias for backward compatibility
-
-/// Backward compatibility alias - ArrayData was the internal name
-public typealias ArrayData = NDArray
