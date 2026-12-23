@@ -2,7 +2,7 @@
 //  NDArrayBroadcast.swift
 //  ArraySwift
 //
-//  Broadcasting: how two arrays of different shapes are walked together.
+//  Broadcasting: how arrays of different shapes are walked together.
 //
 //  Broadcasting repeats an operand along every dimension where its length is 1.
 //  Instead of building the repeated copy, a BroadcastPlan gives such a dimension a
@@ -14,9 +14,9 @@ import Foundation
 
 // MARK: - Broadcast plan
 
-/// The order in which two broadcast operands are read to fill a row-major result.
+/// The order in which two or three broadcast operands are read to fill a row-major result.
 ///
-/// Neighbouring dimensions that both operands store contiguously are merged, so
+/// Neighbouring dimensions that all operands store contiguously are merged, so
 /// the walk is a short list of long runs, and equal shapes give a single run.
 internal struct BroadcastPlan {
 
@@ -27,8 +27,10 @@ internal struct BroadcastPlan {
     let out: Int
     let a: Int
     let b: Int
+    let c: Int
     let stepA: Int
     let stepB: Int
+    let stepC: Int
     let count: Int
   }
 
@@ -42,48 +44,66 @@ internal struct BroadcastPlan {
   private var lengths: [Int] = []
   private var stepsA: [Int] = []
   private var stepsB: [Int] = []
+  private var stepsC: [Int] = []
 
-  /// Plan the broadcast of two shapes. Traps when the shapes are incompatible.
-  init(_ shapeA: [Int], _ shapeB: [Int]) {
-    let rank = Swift.max(shapeA.count, shapeB.count)
+  /// Plan the broadcast of two or three shapes. Traps when they are incompatible.
+  ///
+  /// Without a third operand `shapeC` is empty, which behaves like a single element.
+  init(_ shapeA: [Int], _ shapeB: [Int], _ shapeC: [Int] = []) {
+    let resultShape = Self.commonShape(Self.commonShape(shapeA, shapeB), shapeC)
+    let rank = resultShape.count
     let paddedA = [Int](repeating: 1, count: rank - shapeA.count) + shapeA
     let paddedB = [Int](repeating: 1, count: rank - shapeB.count) + shapeB
-
-    var resultShape = paddedA
-    for d in 0..<rank where paddedA[d] != paddedB[d] {
-      precondition(
-        paddedA[d] == 1 || paddedB[d] == 1,
-        "Cannot broadcast shapes \(shapeA) and \(shapeB)")
-      resultShape[d] = paddedA[d] == 1 ? paddedB[d] : paddedA[d]
-    }
+    let paddedC = [Int](repeating: 1, count: rank - shapeC.count) + shapeC
     shape = resultShape
     size = resultShape.reduce(1, *)
 
     // Walk from the innermost dimension outwards, tracking each operand's own stride.
     var strideA = 1
     var strideB = 1
+    var strideC = 1
     for d in stride(from: rank - 1, through: 0, by: -1) {
       let length = resultShape[d]
       if length != 1 {
         append(
           length: length,
           stepA: paddedA[d] == 1 ? 0 : strideA,
-          stepB: paddedB[d] == 1 ? 0 : strideB)
+          stepB: paddedB[d] == 1 ? 0 : strideB,
+          stepC: paddedC[d] == 1 ? 0 : strideC)
       }
       strideA *= paddedA[d]
       strideB *= paddedB[d]
+      strideC *= paddedC[d]
     }
     lengths.reverse()
     stepsA.reverse()
     stepsB.reverse()
+    stepsC.reverse()
   }
 
-  /// Add the next dimension outwards, merging it into the previous one when both
+  /// The shape two operands broadcast to. Traps when the shapes are incompatible.
+  private static func commonShape(_ shapeA: [Int], _ shapeB: [Int]) -> [Int] {
+    if shapeA == shapeB { return shapeA }
+    let (longer, shorter) = shapeA.count >= shapeB.count ? (shapeA, shapeB) : (shapeB, shapeA)
+    // Shapes align at their last dimension; the shorter one has 1s in front.
+    let offset = longer.count - shorter.count
+    var result = longer
+    for (d, length) in shorter.enumerated() where length != longer[offset + d] {
+      precondition(
+        length == 1 || longer[offset + d] == 1,
+        "Cannot broadcast shapes \(shapeA) and \(shapeB)")
+      if longer[offset + d] == 1 { result[offset + d] = length }
+    }
+    return result
+  }
+
+  /// Add the next dimension outwards, merging it into the previous one when all
   /// operands simply continue where that one ends.
-  private mutating func append(length: Int, stepA: Int, stepB: Int) {
+  private mutating func append(length: Int, stepA: Int, stepB: Int, stepC: Int) {
     if let inner = lengths.last,
       stepA == stepsA[stepsA.count - 1] * inner,
-      stepB == stepsB[stepsB.count - 1] * inner
+      stepB == stepsB[stepsB.count - 1] * inner,
+      stepC == stepsC[stepsC.count - 1] * inner
     {
       lengths[lengths.count - 1] = inner * length
       return
@@ -91,6 +111,7 @@ internal struct BroadcastPlan {
     lengths.append(length)
     stepsA.append(stepA)
     stepsB.append(stepB)
+    stepsC.append(stepC)
   }
 
   /// Visit every run in result order.
@@ -99,7 +120,7 @@ internal struct BroadcastPlan {
     guard size > 0 else { return }
     let innermost = lengths.count - 1
     guard innermost >= 0 else {
-      body(Run(out: 0, a: 0, b: 0, stepA: 1, stepB: 1, count: 1))
+      body(Run(out: 0, a: 0, b: 0, c: 0, stepA: 1, stepB: 1, stepC: 1, count: 1))
       return
     }
 
@@ -108,11 +129,13 @@ internal struct BroadcastPlan {
     var out = 0
     var a = 0
     var b = 0
+    var c = 0
     while true {
       body(
         Run(
-          out: out, a: a, b: b,
-          stepA: stepsA[innermost], stepB: stepsB[innermost], count: count))
+          out: out, a: a, b: b, c: c,
+          stepA: stepsA[innermost], stepB: stepsB[innermost], stepC: stepsC[innermost],
+          count: count))
       out += count
 
       // Advance the outer dimensions like an odometer.
@@ -121,9 +144,11 @@ internal struct BroadcastPlan {
         position[d] += 1
         a += stepsA[d]
         b += stepsB[d]
+        c += stepsC[d]
         if position[d] < lengths[d] { break }
         a -= stepsA[d] * lengths[d]
         b -= stepsB[d] * lengths[d]
+        c -= stepsC[d] * lengths[d]
         position[d] = 0
         d -= 1
       }
@@ -231,20 +256,21 @@ internal func combine<A, B, Result>(
   fillRuns(a, b, plan) { pa, pb, out, run in
     // One loop per kind of run: with a step known in advance the compiler can vectorise.
     if run.stepA == 1 && run.stepB == 1 {
-      for i in 0..<run.count { (out + i).initialize(to: operation(pa[i], pb[i])) }
+      for i in 0..<run.count { out[i] = operation(pa[i], pb[i]) }
     } else if run.stepB == 0 {
       let repeated = pb[0]
-      for i in 0..<run.count { (out + i).initialize(to: operation(pa[i], repeated)) }
+      for i in 0..<run.count { out[i] = operation(pa[i], repeated) }
     } else {
       let repeated = pa[0]
-      for i in 0..<run.count { (out + i).initialize(to: operation(repeated, pb[i])) }
+      for i in 0..<run.count { out[i] = operation(repeated, pb[i]) }
     }
   }
 }
 
 /// Allocate a result buffer for `plan` and let `kernel` fill it one run at a time.
 ///
-/// `kernel` receives pointers already advanced to the start of the run.
+/// `kernel` receives pointers already advanced to the start of the run. It may assign
+/// to the uninitialised result, because every element type here is a plain number.
 @inline(__always)
 private func fillRuns<A, B, Result>(
   _ a: [A], _ b: [B], _ plan: BroadcastPlan,
@@ -263,6 +289,192 @@ private func fillRuns<A, B, Result>(
       }
     }
     initialized = plan.size
+  }
+}
+
+// MARK: - Complex kernels
+
+/// Apply an arithmetic operation to two `.complex128` arrays, with broadcasting.
+///
+/// The vector kernels take a step per operand, so a repeated element is a step of 0.
+internal func broadcastComplexArithmetic(
+  _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
+) -> NDArray {
+  let plan = BroadcastPlan(a.shape, b.shape)
+  return makeComplexArray(shape: plan.shape) { result in
+    forEachComplexRun(a, b, plan) { pa, pb, run in
+      var (pa, pb) = (pa, pb)
+      var out = result.advanced(by: run.out)
+      let n = vDSP_Length(run.count)
+      switch operation {
+      case .add: vDSP_zvaddD(&pa, run.stepA, &pb, run.stepB, &out, 1, n)
+      case .subtract: vDSP_zvsubD(&pa, run.stepA, &pb, run.stepB, &out, 1, n)
+      case .multiply: vDSP_zvmulD(&pa, run.stepA, &pb, run.stepB, &out, 1, n, 1)
+      case .divide:
+        // vDSP_zvdivD takes the divisor first.
+        vDSP_zvdivD(&pb, run.stepB, &pa, run.stepA, &out, 1, n)
+      }
+    }
+  }
+}
+
+/// Combine two `.complex128` arrays into a complex result with `operation`, with broadcasting.
+@inline(__always)
+internal func broadcastComplexMap(
+  _ a: NDArray, _ b: NDArray,
+  _ operation: ((re: Double, im: Double), (re: Double, im: Double)) -> (Double, Double)
+) -> NDArray {
+  let plan = BroadcastPlan(a.shape, b.shape)
+  return makeComplexArray(shape: plan.shape) { result in
+    forEachComplexRun(a, b, plan) { pa, pb, run in
+      for i in 0..<run.count {
+        (result.realp[run.out + i], result.imagp[run.out + i]) = operation(
+          pa.element(at: i * run.stepA), pb.element(at: i * run.stepB))
+      }
+    }
+  }
+}
+
+/// Test pairs of elements of two `.complex128` arrays, giving 1.0 or 0.0, with broadcasting.
+@inline(__always)
+internal func broadcastComplexCompare(
+  _ a: NDArray, _ b: NDArray,
+  _ predicate: ((re: Double, im: Double), (re: Double, im: Double)) -> Bool
+) -> NDArray {
+  let plan = BroadcastPlan(a.shape, b.shape)
+  let result = [Double](unsafeUninitializedCapacity: plan.size) { out, initialized in
+    forEachComplexRun(a, b, plan) { pa, pb, run in
+      for i in 0..<run.count {
+        let holds = predicate(pa.element(at: i * run.stepA), pb.element(at: i * run.stepB))
+        out[run.out + i] = holds ? 1.0 : 0.0
+      }
+    }
+    initialized = plan.size
+  }
+  return NDArray(shape: plan.shape, data: result)
+}
+
+/// Visit the runs of two `.complex128` arrays.
+///
+/// `body` receives pointers already advanced to the start of the run.
+@inline(__always)
+private func forEachComplexRun(
+  _ a: NDArray, _ b: NDArray, _ plan: BroadcastPlan,
+  _ body: (DSPDoubleSplitComplex, DSPDoubleSplitComplex, BroadcastPlan.Run) -> Void
+) {
+  withSplitComplex(a) { splitA in
+    withSplitComplex(b) { splitB in
+      plan.forEachRun { run in
+        body(splitA.advanced(by: run.a), splitB.advanced(by: run.b), run)
+      }
+    }
+  }
+}
+
+/// Give `body` read-only access to the buffers of a `.complex128` array in vDSP's form.
+///
+/// vDSP declares the pointers mutable although its inputs are only read.
+@inline(__always)
+internal func withSplitComplex<Result>(
+  _ array: NDArray, _ body: (DSPDoubleSplitComplex) -> Result
+) -> Result {
+  guard case .complex128(let re, let im) = array.storage else {
+    preconditionFailure("withSplitComplex requires a complex128 array")
+  }
+  return re.withUnsafeBufferPointer { bufferRe in
+    im.withUnsafeBufferPointer { bufferIm in
+      body(
+        DSPDoubleSplitComplex(
+          realp: UnsafeMutablePointer(mutating: bufferRe.baseAddress!),
+          imagp: UnsafeMutablePointer(mutating: bufferIm.baseAddress!)))
+    }
+  }
+}
+
+/// Build a `.complex128` array whose buffers `fill` must write completely.
+@inline(__always)
+internal func makeComplexArray(
+  shape: [Int], _ fill: (DSPDoubleSplitComplex) -> Void
+) -> NDArray {
+  let size = shape.reduce(1, *)
+  var im: [Double] = []
+  let re = [Double](unsafeUninitializedCapacity: size) { bufferRe, initializedRe in
+    im = [Double](unsafeUninitializedCapacity: size) { bufferIm, initializedIm in
+      fill(DSPDoubleSplitComplex(realp: bufferRe.baseAddress!, imagp: bufferIm.baseAddress!))
+      initializedIm = size
+    }
+    initializedRe = size
+  }
+  return NDArray(shape: shape, storage: .complex128(real: re, imag: im))
+}
+
+extension DSPDoubleSplitComplex {
+
+  /// The same buffers, starting `offset` elements later.
+  fileprivate func advanced(by offset: Int) -> DSPDoubleSplitComplex {
+    DSPDoubleSplitComplex(realp: realp + offset, imagp: imagp + offset)
+  }
+
+  /// The complex number at `index`.
+  fileprivate func element(at index: Int) -> (re: Double, im: Double) {
+    (realp[index], imagp[index])
+  }
+}
+
+// MARK: - Conditional selection
+
+/// Take `x` where `condition` is non-zero and `y` elsewhere, with broadcasting.
+///
+/// The result is complex if `x` or `y` is, and `.float64` otherwise.
+internal func broadcastSelect(_ condition: NDArray, _ x: NDArray, _ y: NDArray) -> NDArray {
+  let plan = BroadcastPlan(condition.shape, x.shape, y.shape)
+  let choosesX = condition.truthValues
+
+  func select(_ x: [Double], _ y: [Double]) -> [Double] {
+    [Double](unsafeUninitializedCapacity: plan.size) { out, initialized in
+      choosesX.withUnsafeBufferPointer { choosesX in
+        x.withUnsafeBufferPointer { x in
+          y.withUnsafeBufferPointer { y in
+            plan.forEachRun { run in
+              selectRun(
+                choosesX.baseAddress! + run.a, x.baseAddress! + run.b, y.baseAddress! + run.c,
+                out.baseAddress! + run.out, run)
+            }
+          }
+        }
+      }
+      initialized = plan.size
+    }
+  }
+
+  guard x.isComplex || y.isComplex else {
+    return NDArray(shape: plan.shape, data: select(x.real, y.real))
+  }
+  let (x, y) = (x.promoteToComplex(), y.promoteToComplex())
+  return NDArray.complexArray(
+    shape: plan.shape, real: select(x.real, y.real), imag: select(x.imag!, y.imag!))
+}
+
+/// Fill one run of a conditional selection.
+@inline(__always)
+private func selectRun(
+  _ choosesX: UnsafePointer<Bool>, _ x: UnsafePointer<Double>, _ y: UnsafePointer<Double>,
+  _ out: UnsafeMutablePointer<Double>, _ run: BroadcastPlan.Run
+) {
+  @inline(__always)
+  func fill(_ stepA: Int, _ stepB: Int, _ stepC: Int) {
+    for i in 0..<run.count {
+      // Read both values first: a branch on arbitrary conditions predicts badly. The
+      // products stay within the buffers, so they need no overflow check.
+      let (fromX, fromY) = (x[i &* stepB], y[i &* stepC])
+      out[i] = choosesX[i &* stepA] ? fromX : fromY
+    }
+  }
+  // With constant steps the compiler can vectorise the loop.
+  if run.stepA == 1 && run.stepB == 1 && run.stepC == 1 {
+    fill(1, 1, 1)
+  } else {
+    fill(run.stepA, run.stepB, run.stepC)
   }
 }
 

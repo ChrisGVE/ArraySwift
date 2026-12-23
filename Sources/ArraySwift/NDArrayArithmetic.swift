@@ -42,18 +42,7 @@ extension NDArray {
   /// Promotes operands to their common dtype before operating. Supports
   /// broadcasting, complex, int64, and bool arrays.
   public func add(_ other: NDArray) -> NDArray {
-    let target = ArrayDType.promote(dtype, other.dtype)
-    switch target {
-    case .complex128:
-      let (a, b, _) = broadcast(self.promoteToComplex(), other.promoteToComplex())
-      return complexAdd(a, b)
-    case .int64:
-      let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
-      return NDArray.int64Add(a, b)
-    default:
-      return broadcastArithmetic(
-        .add, promoted(to: .float64), other.promoted(to: .float64))
-    }
+    arithmetic(.add, other)
   }
 
   /// Subtract two arrays element-wise.
@@ -61,18 +50,7 @@ extension NDArray {
   /// Promotes operands to their common dtype before operating. Supports
   /// broadcasting, complex, int64, and bool arrays.
   public func subtract(_ other: NDArray) -> NDArray {
-    let target = ArrayDType.promote(dtype, other.dtype)
-    switch target {
-    case .complex128:
-      let (a, b, _) = broadcast(self.promoteToComplex(), other.promoteToComplex())
-      return complexSub(a, b)
-    case .int64:
-      let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
-      return NDArray.int64Sub(a, b)
-    default:
-      return broadcastArithmetic(
-        .subtract, promoted(to: .float64), other.promoted(to: .float64))
-    }
+    arithmetic(.subtract, other)
   }
 
   /// Multiply two arrays element-wise.
@@ -80,18 +58,7 @@ extension NDArray {
   /// Promotes operands to their common dtype before operating. Supports
   /// broadcasting, complex, int64, and bool arrays.
   public func multiply(_ other: NDArray) -> NDArray {
-    let target = ArrayDType.promote(dtype, other.dtype)
-    switch target {
-    case .complex128:
-      let (a, b, _) = broadcast(self.promoteToComplex(), other.promoteToComplex())
-      return complexMul(a, b)
-    case .int64:
-      let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
-      return NDArray.int64Mul(a, b)
-    default:
-      return broadcastArithmetic(
-        .multiply, promoted(to: .float64), other.promoted(to: .float64))
-    }
+    arithmetic(.multiply, other)
   }
 
   /// Divide two arrays element-wise.
@@ -99,17 +66,20 @@ extension NDArray {
   /// Promotes operands to their common dtype before operating. Supports
   /// broadcasting, complex, int64, and bool arrays.
   public func divide(_ other: NDArray) -> NDArray {
-    let target = ArrayDType.promote(dtype, other.dtype)
-    switch target {
+    arithmetic(.divide, other)
+  }
+
+  /// Promote both operands to their common dtype and apply that dtype's kernel.
+  private func arithmetic(_ operation: ArithmeticOperation, _ other: NDArray) -> NDArray {
+    switch ArrayDType.promote(dtype, other.dtype) {
     case .complex128:
-      let (a, b, _) = broadcast(self.promoteToComplex(), other.promoteToComplex())
-      return complexDiv(a, b)
+      return broadcastComplexArithmetic(operation, promoteToComplex(), other.promoteToComplex())
     case .int64:
-      let (a, b, _) = broadcast(self.promoted(to: .int64), other.promoted(to: .int64))
-      return NDArray.int64Div(a, b)
+      return NDArray.int64Arithmetic(
+        operation, promoted(to: .int64), other.promoted(to: .int64))
     default:
       return broadcastArithmetic(
-        .divide, promoted(to: .float64), other.promoted(to: .float64))
+        operation, promoted(to: .float64), other.promoted(to: .float64))
     }
   }
 
@@ -134,19 +104,7 @@ extension NDArray {
   /// - Returns: An `NDArray` where each element is `self[i] ** other[i]`.
   public func power(_ other: NDArray) -> NDArray {
     guard isComplex || other.isComplex else { return broadcastPower(self, other) }
-
-    let (a, b, resultShape) = broadcast(promoteToComplex(), other.promoteToComplex())
-    guard case .complex128(let baseRe, let baseIm) = a.storage,
-      case .complex128(let expRe, let expIm) = b.storage
-    else { preconditionFailure("power: expected complex128 storage") }
-
-    var resultReal = [Double](repeating: 0, count: a.size)
-    var resultImag = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      (resultReal[i], resultImag[i]) = complexPow(
-        (baseRe[i], baseIm[i]), (expRe[i], expIm[i]))
-    }
-    return NDArray.complexArray(shape: resultShape, real: resultReal, imag: resultImag)
+    return broadcastComplexMap(promoteToComplex(), other.promoteToComplex(), complexPow)
   }
 
   // MARK: - Scalar Operations
@@ -537,178 +495,16 @@ private func complexDot1D(_ a: NDArray, _ b: NDArray) -> NDArray {
 /// 2-D complex matrix multiply using vDSP_zmmulD.
 /// A is m×k, B is k×n, result C is m×n.
 private func complexMatmul(_ a: NDArray, _ b: NDArray, m: Int, k: Int, n: Int) -> NDArray {
-  var resultReal = [Double](repeating: 0, count: m * n)
-  var resultImag = [Double](repeating: 0, count: m * n)
-
-  a.real.withUnsafeBufferPointer { aRealBuf in
-    a.imag!.withUnsafeBufferPointer { aImagBuf in
-      b.real.withUnsafeBufferPointer { bRealBuf in
-        b.imag!.withUnsafeBufferPointer { bImagBuf in
-          resultReal.withUnsafeMutableBufferPointer { resRealBuf in
-            resultImag.withUnsafeMutableBufferPointer { resImagBuf in
-              var splitA = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: aRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: aImagBuf.baseAddress!)
-              )
-              var splitB = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: bRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: bImagBuf.baseAddress!)
-              )
-              var splitC = DSPDoubleSplitComplex(
-                realp: resRealBuf.baseAddress!,
-                imagp: resImagBuf.baseAddress!
-              )
-              vDSP_zmmulD(
-                &splitA, 1, &splitB, 1, &splitC, 1,
-                vDSP_Length(m), vDSP_Length(n), vDSP_Length(k)
-              )
-            }
-          }
-        }
+  makeComplexArray(shape: [m, n]) { result in
+    withSplitComplex(a) { splitA in
+      withSplitComplex(b) { splitB in
+        var (splitA, splitB, result) = (splitA, splitB, result)
+        vDSP_zmmulD(
+          &splitA, 1, &splitB, 1, &result, 1,
+          vDSP_Length(m), vDSP_Length(n), vDSP_Length(k))
       }
     }
   }
-
-  return NDArray.complexArray(shape: [m, n], real: resultReal, imag: resultImag)
-}
-
-// MARK: - Complex Arithmetic Helpers
-
-private func complexAdd(_ a: NDArray, _ b: NDArray) -> NDArray {
-  let size = a.size
-  var resultReal = [Double](repeating: 0, count: size)
-  var resultImag = [Double](repeating: 0, count: size)
-
-  a.real.withUnsafeBufferPointer { aRealBuf in
-    a.imag!.withUnsafeBufferPointer { aImagBuf in
-      b.real.withUnsafeBufferPointer { bRealBuf in
-        b.imag!.withUnsafeBufferPointer { bImagBuf in
-          resultReal.withUnsafeMutableBufferPointer { resRealBuf in
-            resultImag.withUnsafeMutableBufferPointer { resImagBuf in
-              var splitA = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: aRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: aImagBuf.baseAddress!)
-              )
-              var splitB = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: bRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: bImagBuf.baseAddress!)
-              )
-              var splitC = DSPDoubleSplitComplex(
-                realp: resRealBuf.baseAddress!,
-                imagp: resImagBuf.baseAddress!
-              )
-              vDSP_zvaddD(&splitA, 1, &splitB, 1, &splitC, 1, vDSP_Length(size))
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return NDArray.complexArray(shape: a.shape, real: resultReal, imag: resultImag)
-}
-
-private func complexSub(_ a: NDArray, _ b: NDArray) -> NDArray {
-  let size = a.size
-  var resultReal = [Double](repeating: 0, count: size)
-  var resultImag = [Double](repeating: 0, count: size)
-
-  a.real.withUnsafeBufferPointer { aRealBuf in
-    a.imag!.withUnsafeBufferPointer { aImagBuf in
-      b.real.withUnsafeBufferPointer { bRealBuf in
-        b.imag!.withUnsafeBufferPointer { bImagBuf in
-          resultReal.withUnsafeMutableBufferPointer { resRealBuf in
-            resultImag.withUnsafeMutableBufferPointer { resImagBuf in
-              var splitA = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: aRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: aImagBuf.baseAddress!)
-              )
-              var splitB = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: bRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: bImagBuf.baseAddress!)
-              )
-              var splitC = DSPDoubleSplitComplex(
-                realp: resRealBuf.baseAddress!,
-                imagp: resImagBuf.baseAddress!
-              )
-              vDSP_zvsubD(&splitA, 1, &splitB, 1, &splitC, 1, vDSP_Length(size))
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return NDArray.complexArray(shape: a.shape, real: resultReal, imag: resultImag)
-}
-
-private func complexMul(_ a: NDArray, _ b: NDArray) -> NDArray {
-  let size = a.size
-  var resultReal = [Double](repeating: 0, count: size)
-  var resultImag = [Double](repeating: 0, count: size)
-
-  a.real.withUnsafeBufferPointer { aRealBuf in
-    a.imag!.withUnsafeBufferPointer { aImagBuf in
-      b.real.withUnsafeBufferPointer { bRealBuf in
-        b.imag!.withUnsafeBufferPointer { bImagBuf in
-          resultReal.withUnsafeMutableBufferPointer { resRealBuf in
-            resultImag.withUnsafeMutableBufferPointer { resImagBuf in
-              var splitA = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: aRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: aImagBuf.baseAddress!)
-              )
-              var splitB = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: bRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: bImagBuf.baseAddress!)
-              )
-              var splitC = DSPDoubleSplitComplex(
-                realp: resRealBuf.baseAddress!,
-                imagp: resImagBuf.baseAddress!
-              )
-              vDSP_zvmulD(&splitA, 1, &splitB, 1, &splitC, 1, vDSP_Length(size), 1)
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return NDArray.complexArray(shape: a.shape, real: resultReal, imag: resultImag)
-}
-
-private func complexDiv(_ a: NDArray, _ b: NDArray) -> NDArray {
-  let size = a.size
-  var resultReal = [Double](repeating: 0, count: size)
-  var resultImag = [Double](repeating: 0, count: size)
-
-  a.real.withUnsafeBufferPointer { aRealBuf in
-    a.imag!.withUnsafeBufferPointer { aImagBuf in
-      b.real.withUnsafeBufferPointer { bRealBuf in
-        b.imag!.withUnsafeBufferPointer { bImagBuf in
-          resultReal.withUnsafeMutableBufferPointer { resRealBuf in
-            resultImag.withUnsafeMutableBufferPointer { resImagBuf in
-              var splitA = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: aRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: aImagBuf.baseAddress!)
-              )
-              var splitB = DSPDoubleSplitComplex(
-                realp: UnsafeMutablePointer(mutating: bRealBuf.baseAddress!),
-                imagp: UnsafeMutablePointer(mutating: bImagBuf.baseAddress!)
-              )
-              var splitC = DSPDoubleSplitComplex(
-                realp: resRealBuf.baseAddress!,
-                imagp: resImagBuf.baseAddress!
-              )
-              // vDSP_zvdivD computes B / A
-              vDSP_zvdivD(&splitB, 1, &splitA, 1, &splitC, 1, vDSP_Length(size))
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return NDArray.complexArray(shape: a.shape, real: resultReal, imag: resultImag)
 }
 
 // MARK: - Complex Power
@@ -767,13 +563,9 @@ extension NDArray {
     guard isComplex || other.isComplex else {
       return broadcastMap(self, other) { $0 == $1 ? 1.0 : 0.0 }
     }
-    let (a, b, resultShape) = broadcast(promoteToComplex(), other.promoteToComplex())
-    let (aReal, aImag, bReal, bImag) = (a.real, a.imag!, b.real, b.imag!)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = (aReal[i] == bReal[i] && aImag[i] == bImag[i]) ? 1.0 : 0.0
+    return broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
+      $0.re == $1.re && $0.im == $1.im
     }
-    return NDArray(shape: resultShape, data: result)
   }
 
   /// Element-wise inequality comparison.
@@ -783,13 +575,9 @@ extension NDArray {
     guard isComplex || other.isComplex else {
       return broadcastMap(self, other) { $0 != $1 ? 1.0 : 0.0 }
     }
-    let (a, b, resultShape) = broadcast(promoteToComplex(), other.promoteToComplex())
-    let (aReal, aImag, bReal, bImag) = (a.real, a.imag!, b.real, b.imag!)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = (aReal[i] != bReal[i] || aImag[i] != bImag[i]) ? 1.0 : 0.0
+    return broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
+      $0.re != $1.re || $0.im != $1.im
     }
-    return NDArray(shape: resultShape, data: result)
   }
 
   /// Element-wise less than comparison.
@@ -853,29 +641,7 @@ extension NDArray {
   /// For complex conditions, an element is non-zero if either part is non-zero.
   /// Preserves complex dtype if either x or y is complex.
   public static func `where`(_ condition: NDArray, _ x: NDArray, _ y: NDArray) -> NDArray {
-    let (cond, xArr, _) = broadcast(condition, x)
-    let (condFinal, yArr, resultShape) = broadcast(cond, y)
-    let (xFinal, _, _) = broadcast(xArr, yArr)
-
-    let outputComplex = xFinal.isComplex || yArr.isComplex
-    let (xReal, yReal) = (xFinal.real, yArr.real)
-    var resultReal = [Double](repeating: 0, count: condFinal.size)
-    var resultImag: [Double]? = outputComplex ? [Double](repeating: 0, count: condFinal.size) : nil
-
-    for i in 0..<condFinal.size {
-      let truthy = condFinal.isNonZero(at: i)
-      resultReal[i] = truthy ? xReal[i] : yReal[i]
-      if outputComplex {
-        let xImag = xFinal.imag?[i] ?? 0
-        let yImag = yArr.imag?[i] ?? 0
-        resultImag![i] = truthy ? xImag : yImag
-      }
-    }
-
-    if outputComplex {
-      return NDArray(shape: resultShape, dtype: .complex128, real: resultReal, imag: resultImag)
-    }
-    return NDArray(shape: resultShape, data: resultReal)
+    broadcastSelect(condition, x, y)
   }
 }
 

@@ -14,45 +14,26 @@ extension NDArray {
 
   // MARK: - Int64 element-wise operations
 
-  /// Add two int64-backed arrays element-wise.
-  internal static func int64Add(_ a: NDArray, _ b: NDArray) -> NDArray {
-    guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
-      preconditionFailure("int64Add requires both arrays to be int64")
-    }
-    precondition(da.count == db.count, "Size mismatch in int64Add")
-    return NDArray(shape: a.shape, int64Data: zip(da, db).map { $0 &+ $1 })
-  }
-
-  /// Subtract two int64-backed arrays element-wise.
-  internal static func int64Sub(_ a: NDArray, _ b: NDArray) -> NDArray {
-    guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
-      preconditionFailure("int64Sub requires both arrays to be int64")
-    }
-    precondition(da.count == db.count, "Size mismatch in int64Sub")
-    return NDArray(shape: a.shape, int64Data: zip(da, db).map { $0 &- $1 })
-  }
-
-  /// Multiply two int64-backed arrays element-wise.
-  internal static func int64Mul(_ a: NDArray, _ b: NDArray) -> NDArray {
-    guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
-      preconditionFailure("int64Mul requires both arrays to be int64")
-    }
-    precondition(da.count == db.count, "Size mismatch in int64Mul")
-    return NDArray(shape: a.shape, int64Data: zip(da, db).map { $0 &* $1 })
-  }
-
-  /// Divide two int64-backed arrays element-wise (truncating integer division).
+  /// Apply an arithmetic operation to two `.int64` arrays, with broadcasting.
   ///
-  /// `Int64.min / -1` wraps to `Int64.min`, as in NumPy.
-  internal static func int64Div(_ a: NDArray, _ b: NDArray) -> NDArray {
+  /// Results that do not fit in an `Int64` wrap, as in NumPy. Division truncates.
+  internal static func int64Arithmetic(
+    _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
+  ) -> NDArray {
     guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
-      preconditionFailure("int64Div requires both arrays to be int64")
+      preconditionFailure("int64Arithmetic requires both arrays to be int64")
     }
-    precondition(da.count == db.count, "Size mismatch in int64Div")
-    return NDArray(shape: a.shape, int64Data: zip(da, db).map {
-      // Negating instead of dividing by -1 gives the same quotient, and wraps.
-      $1 == -1 ? 0 &- $0 : $0 / $1
-    })
+    let plan = BroadcastPlan(a.shape, b.shape)
+    let result: [Int64]
+    switch operation {
+    case .add: result = combine(da, db, plan) { $0 &+ $1 }
+    case .subtract: result = combine(da, db, plan) { $0 &- $1 }
+    case .multiply: result = combine(da, db, plan) { $0 &* $1 }
+    case .divide:
+      // Int64.min / -1 would trap; negating gives the same quotient, and wraps.
+      result = combine(da, db, plan) { $1 == -1 ? 0 &- $0 : $0 / $1 }
+    }
+    return NDArray(shape: plan.shape, int64Data: result)
   }
 
   // MARK: - Bool element-wise operations
@@ -85,14 +66,18 @@ extension NDArray {
   /// Combine the truth values of two arrays, with broadcasting.
   @inline(__always)
   private func logical(_ other: NDArray, _ operation: (Bool, Bool) -> Bool) -> NDArray {
-    let plan = BroadcastPlan(shape, other.shape)
-    let (a, b) = (truthValues, other.truthValues)
-    if dtype == .bool && other.dtype == .bool {
+    if case .bool(let a) = storage, case .bool(let b) = other.storage {
+      let plan = BroadcastPlan(shape, other.shape)
       return NDArray(
         shape: plan.shape,
-        storage: .bool(combine(a, b, plan) { operation($0, $1) ? 1 : 0 }))
+        storage: .bool(combine(a, b, plan) { operation($0 != 0, $1 != 0) ? 1 : 0 }))
     }
-    return NDArray(shape: plan.shape, data: combine(a, b, plan) { operation($0, $1) ? 1.0 : 0.0 })
+    if isComplex || other.isComplex {
+      return broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
+        operation($0.re != 0 || $0.im != 0, $1.re != 0 || $1.im != 0)
+      }
+    }
+    return broadcastMap(self, other) { operation($0 != 0, $1 != 0) ? 1.0 : 0.0 }
   }
 
   /// Whether each element is non-zero, in storage order. See ``isNonZero(at:)``.
