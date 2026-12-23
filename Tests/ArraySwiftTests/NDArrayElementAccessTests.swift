@@ -75,7 +75,7 @@ final class NDArrayElementAccessTests: XCTestCase {
 
     /// Every way of reading an element agrees with the converted buffer, for each dtype.
     func testElementReadsMatchTheBuffer() throws {
-        for a in samples + samples.map({ $0.reshape([1, 2, 3]) }) {
+        for a in try samples + samples.map({ try $0.reshape([1, 2, 3]) }) {
             let (re, im) = (a.real, a.imag ?? [Double](repeating: 0, count: a.size))
             for i in 0..<a.size {
                 XCTAssertEqual(a[i], re[i], "\(a.dtype)")

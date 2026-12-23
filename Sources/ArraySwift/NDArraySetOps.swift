@@ -25,7 +25,9 @@ extension NDArray {
   ///   - a: First 1-D input array.
   ///   - b: Second 1-D input array.
   /// - Returns: A sorted 1-D array of common unique elements.
-  public static func intersect1d(_ a: NDArray, _ b: NDArray) -> NDArray {
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates.
+  public static func intersect1d(_ a: NDArray, _ b: NDArray) throws -> NDArray {
+    try a.requireDatesOnlyWithDates(b, operation: "intersect1d")
     switch (a.storage, b.storage) {
     case (.int64(let da), .int64(let db)):
       let sa = Set(da)
@@ -50,7 +52,9 @@ extension NDArray {
   ///   - a: First 1-D input array.
   ///   - b: Second 1-D input array.
   /// - Returns: A sorted 1-D array of all unique elements from both inputs.
-  public static func union1d(_ a: NDArray, _ b: NDArray) -> NDArray {
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates.
+  public static func union1d(_ a: NDArray, _ b: NDArray) throws -> NDArray {
+    try a.requireDatesOnlyWithDates(b, operation: "union1d")
     switch (a.storage, b.storage) {
     case (.int64(let da), .int64(let db)):
       let combined = Set(da).union(Set(db)).sorted()
@@ -71,7 +75,9 @@ extension NDArray {
   ///   - a: Input array.
   ///   - b: Values to exclude.
   /// - Returns: A sorted 1-D array of unique elements in `a` absent from `b`.
-  public static func setdiff1d(_ a: NDArray, _ b: NDArray) -> NDArray {
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates.
+  public static func setdiff1d(_ a: NDArray, _ b: NDArray) throws -> NDArray {
+    try a.requireDatesOnlyWithDates(b, operation: "setdiff1d")
     switch (a.storage, b.storage) {
     case (.int64(let da), .int64(let db)):
       let sb = Set(db)
@@ -94,7 +100,9 @@ extension NDArray {
   ///   - a: First 1-D input array.
   ///   - b: Second 1-D input array.
   /// - Returns: A sorted 1-D array of symmetrically different unique elements.
-  public static func setxor1d(_ a: NDArray, _ b: NDArray) -> NDArray {
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates.
+  public static func setxor1d(_ a: NDArray, _ b: NDArray) throws -> NDArray {
+    try a.requireDatesOnlyWithDates(b, operation: "setxor1d")
     switch (a.storage, b.storage) {
     case (.int64(let da), .int64(let db)):
       let sa = Set(da)
@@ -120,7 +128,9 @@ extension NDArray {
   ///   - ar2: The set of values to test membership against.
   /// - Returns: A `.bool` NDArray of the same size as `ar1` with 1 where the element
   ///   is found in `ar2` and 0 otherwise.
-  public static func in1d(_ ar1: NDArray, _ ar2: NDArray) -> NDArray {
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates.
+  public static func in1d(_ ar1: NDArray, _ ar2: NDArray) throws -> NDArray {
+    try ar1.requireDatesOnlyWithDates(ar2, operation: "in1d")
     switch (ar1.storage, ar2.storage) {
     case (.int64(let da), .int64(let db)):
       let lookup = Set(db)

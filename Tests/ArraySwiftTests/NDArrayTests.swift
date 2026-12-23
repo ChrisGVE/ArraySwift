@@ -339,7 +339,7 @@ final class NDArrayTests: XCTestCase {
 
     func testReshape() throws {
         let a = try NDArray.arange(start: 0, stop: 12, step: 1)
-        let b = a.reshape([3, 4])
+        let b = try a.reshape([3, 4])
         XCTAssertEqual(b.shape, [3, 4])
         XCTAssertEqual(b.real, a.real)
     }
@@ -359,14 +359,14 @@ final class NDArrayTests: XCTestCase {
 
     func testSqueezeAxis() throws {
         let a = try NDArray.zeros([1, 3, 1, 4])
-        let b = a.squeeze(axis: 0)
+        let b = try a.squeeze(axis: 0)
         XCTAssertEqual(b.shape, [3, 1, 4])
     }
 
-    func testExpandDims() {
+    func testExpandDims() throws {
         let a = NDArray([1.0, 2.0, 3.0])
-        let b = a.expandDims(axis: 0)
-        let c = a.expandDims(axis: 1)
+        let b = try a.expandDims(axis: 0)
+        let c = try a.expandDims(axis: 1)
         XCTAssertEqual(b.shape, [1, 3])
         XCTAssertEqual(c.shape, [3, 1])
     }
@@ -403,7 +403,7 @@ final class NDArrayTests: XCTestCase {
     func testComplexConcatenate() throws {
         let a = try NDArray.complexArray(shape: [2], real: [1.0, 2.0], imag: [10.0, 20.0])
         let b = try NDArray.complexArray(shape: [2], real: [3.0, 4.0], imag: [30.0, 40.0])
-        let c = NDArray.concatenate([a, b])
+        let c = try NDArray.concatenate([a, b])
         XCTAssertEqual(c.shape, [4])
         XCTAssertTrue(c.isComplex)
         XCTAssertEqual(c.real, [1, 2, 3, 4])
@@ -412,7 +412,7 @@ final class NDArrayTests: XCTestCase {
 
     func testComplexSplit() throws {
         let a = try NDArray.complexArray(shape: [4], real: [1.0, 2.0, 3.0, 4.0], imag: [10.0, 20.0, 30.0, 40.0])
-        let parts = a.split(indices: [2])
+        let parts = try a.split(indices: [2])
         XCTAssertEqual(parts.count, 2)
         XCTAssertTrue(parts[0].isComplex)
         XCTAssertTrue(parts[1].isComplex)
@@ -424,7 +424,7 @@ final class NDArrayTests: XCTestCase {
 
     func testComplexFlip() throws {
         let a = try NDArray.complexArray(shape: [3], real: [1.0, 2.0, 3.0], imag: [10.0, 20.0, 30.0])
-        let b = a.flip()
+        let b = try a.flip()
         XCTAssertTrue(b.isComplex)
         XCTAssertEqual(b.real, [3, 2, 1])
         XCTAssertEqual(b.imag!, [30, 20, 10])
@@ -432,7 +432,7 @@ final class NDArrayTests: XCTestCase {
 
     func testComplexRoll() throws {
         let a = try NDArray.complexArray(shape: [4], real: [1.0, 2.0, 3.0, 4.0], imag: [10.0, 20.0, 30.0, 40.0])
-        let b = a.roll(1)
+        let b = try a.roll(1)
         XCTAssertTrue(b.isComplex)
         XCTAssertEqual(b.real, [4, 1, 2, 3])
         XCTAssertEqual(b.imag!, [40, 10, 20, 30])
@@ -440,7 +440,7 @@ final class NDArrayTests: XCTestCase {
 
     func testComplexRepeat() throws {
         let a = try NDArray.complexArray(shape: [2], real: [1.0, 2.0], imag: [10.0, 20.0])
-        let b = a.repeat(2)
+        let b = try a.repeat(2)
         XCTAssertTrue(b.isComplex)
         XCTAssertEqual(b.shape, [4])
         XCTAssertEqual(b.real, [1, 1, 2, 2])
@@ -469,10 +469,10 @@ final class NDArrayTests: XCTestCase {
         XCTAssertEqual(sign.imag![0], 0.8, accuracy: epsilon)
     }
 
-    func testConcatenate() {
+    func testConcatenate() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
-        let c = NDArray.concatenate([a, b])
+        let c = try NDArray.concatenate([a, b])
         XCTAssertEqual(c.shape, [6])
         XCTAssertEqual(c.real, [1, 2, 3, 4, 5, 6])
     }
@@ -481,50 +481,50 @@ final class NDArrayTests: XCTestCase {
         let a = try NDArray([[1.0, 2.0], [3.0, 4.0]])
         let b = try NDArray([[5.0, 6.0], [7.0, 8.0]])
 
-        let c0 = NDArray.concatenate([a, b], axis: 0)
+        let c0 = try NDArray.concatenate([a, b], axis: 0)
         XCTAssertEqual(c0.shape, [4, 2])
 
-        let c1 = NDArray.concatenate([a, b], axis: 1)
+        let c1 = try NDArray.concatenate([a, b], axis: 1)
         XCTAssertEqual(c1.shape, [2, 4])
     }
 
-    func testStack() {
+    func testStack() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
-        let c = NDArray.stack([a, b])
+        let c = try NDArray.stack([a, b])
         XCTAssertEqual(c.shape, [2, 3])
     }
 
     func testSplit() throws {
         let a = try NDArray.arange(start: 0, stop: 9, step: 1)
-        let parts = a.split(indices: [3, 6])
+        let parts = try a.split(indices: [3, 6])
         XCTAssertEqual(parts.count, 3)
         XCTAssertEqual(parts[0].real, [0, 1, 2])
         XCTAssertEqual(parts[1].real, [3, 4, 5])
         XCTAssertEqual(parts[2].real, [6, 7, 8])
     }
 
-    func testTile() {
+    func testTile() throws {
         let a = NDArray([1.0, 2.0])
-        let b = a.tile([3])
+        let b = try a.tile([3])
         XCTAssertEqual(b.real, [1, 2, 1, 2, 1, 2])
     }
 
-    func testRepeat() {
+    func testRepeat() throws {
         let a = NDArray([1.0, 2.0, 3.0])
-        let b = a.repeat(2)
+        let b = try a.repeat(2)
         XCTAssertEqual(b.real, [1, 1, 2, 2, 3, 3])
     }
 
-    func testFlip() {
+    func testFlip() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        let b = a.flip()
+        let b = try a.flip()
         XCTAssertEqual(b.real, [4, 3, 2, 1])
     }
 
-    func testRoll() {
+    func testRoll() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        let b = a.roll(1)
+        let b = try a.roll(1)
         XCTAssertEqual(b.real, [4, 1, 2, 3])
     }
 
@@ -1175,11 +1175,11 @@ final class NDArrayTests: XCTestCase {
 
     func testReshapeWithInference() throws {
         let a = try NDArray.arange(start: 0, stop: 12, step: 1)
-        let b = a.reshape([3, -1])
+        let b = try a.reshape([3, -1])
         XCTAssertEqual(b.shape, [3, 4])
-        let c = a.reshape([-1, 6])
+        let c = try a.reshape([-1, 6])
         XCTAssertEqual(c.shape, [2, 6])
-        let d = a.reshape([-1])
+        let d = try a.reshape([-1])
         XCTAssertEqual(d.shape, [12])
     }
 
@@ -1544,7 +1544,7 @@ final class NDArrayTests: XCTestCase {
     // np.reshape(np.arange(6), (2,3)) produces a 2x3 array with values 0..5
     func testNumpyCrossValidationReshapeArange() throws {
         let flat = try NDArray.arange(start: 0, stop: 6, step: 1)
-        let matrix = flat.reshape([2, 3])
+        let matrix = try flat.reshape([2, 3])
         XCTAssertEqual(matrix.shape, [2, 3])
         XCTAssertEqual(matrix.real, [0, 1, 2, 3, 4, 5])
     }

@@ -34,7 +34,7 @@ final class NDArrayEdgeCaseTests: XCTestCase {
         XCTAssertEqual(b.real, [1, 2, 3, 9])
         XCTAssertEqual(b.imag, [5, 6, 7, 0])
 
-        var c = source.reshape([2, 2])
+        var c = try source.reshape([2, 2])
         c[0, 1] = 9.0
         XCTAssertEqual(c.real, [1, 9, 3, 4])
         XCTAssertEqual(c.imag, [5, 0, 7, 8])
@@ -88,31 +88,31 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testFFTLengthOne() throws {
         let x = try NDArray.complexArray(shape: [1], real: [3], imag: [-2])
-        let y = NDArray.fft(x)
+        let y = try NDArray.fft(x)
         XCTAssertEqual(y.real, [3])
         XCTAssertEqual(y.imag, [-2])
-        XCTAssertEqual(NDArray.ifft(y).real, [3])
+        try XCTAssertEqual(NDArray.ifft(y).real, [3])
     }
 
     func testFFTLengthTwo() throws {
         let x = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 5])
-        let y = NDArray.fft(x)
+        let y = try NDArray.fft(x)
         assertClose(y.real, [3, -1])
         assertClose(y.imag!, [8, -2])
-        let z = NDArray.ifft(y)
+        let z = try NDArray.ifft(y)
         assertClose(z.real, [1, 2])
         assertClose(z.imag!, [3, 5])
     }
 
     func testFFTLengthThree() throws {
         let x = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [0, 0, 0])
-        let y = NDArray.fft(x)
+        let y = try NDArray.fft(x)
         assertClose(y.real, [6, -1.5, -1.5])
         assertClose(y.imag!, [0, 0.8660254037844386, -0.8660254037844386])
     }
 
-    func testRFFTLengthTwo() {
-        let y = NDArray.rfft(NDArray([1.0, 2.0]))
+    func testRFFTLengthTwo() throws {
+        let y = try NDArray.rfft(NDArray([1.0, 2.0]))
         assertClose(y.real, [3, -1])
         assertClose(y.imag!, [0, 0])
     }

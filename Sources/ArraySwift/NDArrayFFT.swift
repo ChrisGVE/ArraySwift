@@ -41,13 +41,13 @@ extension NDArray {
   ///
   /// - Parameter x: 1-D `.complex128` input array of length `n`.
   /// - Returns: 1-D `.complex128` output of length `n`.
-  public static func fft(_ x: NDArray) -> NDArray {
-    precondition(x.ndim == 1, "fft requires a 1-D array")
-    precondition(x.dtype == .complex128, "fft requires a .complex128 array")
-    guard case .complex128(let xr, let xi) = x.storage else {
-      preconditionFailure("fft: expected complex128 storage")
-    }
-    let (yr, yi) = dft1D(real: xr, imag: xi, direction: .FORWARD)
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 1-D;
+  ///   `NDArrayError.unsupportedDtype` if it is not `.complex128`;
+  ///   `NDArrayError.insufficientSize` if it is empty.
+  public static func fft(_ x: NDArray) throws -> NDArray {
+    try x.requireDimensions(1, operation: "fft")
+    try x.requireTransformable(as: .complex128, operation: "fft")
+    let (yr, yi) = dft1D(real: x.real, imag: x.imag!, direction: .FORWARD)
     return NDArray(shape: x.shape, storage: .complex128(real: yr, imag: yi))
   }
 
@@ -60,13 +60,13 @@ extension NDArray {
   ///
   /// - Parameter x: 1-D `.complex128` input array of length `n`.
   /// - Returns: 1-D `.complex128` output of length `n`, normalised by `1/n`.
-  public static func ifft(_ x: NDArray) -> NDArray {
-    precondition(x.ndim == 1, "ifft requires a 1-D array")
-    precondition(x.dtype == .complex128, "ifft requires a .complex128 array")
-    guard case .complex128(let xr, let xi) = x.storage else {
-      preconditionFailure("ifft: expected complex128 storage")
-    }
-    let (yr, yi) = dft1D(real: xr, imag: xi, direction: .INVERSE)
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 1-D;
+  ///   `NDArrayError.unsupportedDtype` if it is not `.complex128`;
+  ///   `NDArrayError.insufficientSize` if it is empty.
+  public static func ifft(_ x: NDArray) throws -> NDArray {
+    try x.requireDimensions(1, operation: "ifft")
+    try x.requireTransformable(as: .complex128, operation: "ifft")
+    let (yr, yi) = dft1D(real: x.real, imag: x.imag!, direction: .INVERSE)
     let n = Double(x.size)
     return NDArray(shape: x.shape, storage: .complex128(
       real: yr.map { $0 / n },
@@ -83,9 +83,12 @@ extension NDArray {
   ///
   /// - Parameter x: 1-D `.float64` input array of length `n`.
   /// - Returns: 1-D `.complex128` output of length `n/2 + 1`.
-  public static func rfft(_ x: NDArray) -> NDArray {
-    precondition(x.ndim == 1, "rfft requires a 1-D array")
-    precondition(x.dtype == .float64, "rfft requires a .float64 array")
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 1-D;
+  ///   `NDArrayError.unsupportedDtype` if it is not `.float64`; `NDArrayError.insufficientSize`
+  ///   if it is empty.
+  public static func rfft(_ x: NDArray) throws -> NDArray {
+    try x.requireDimensions(1, operation: "rfft")
+    try x.requireTransformable(as: .float64, operation: "rfft")
     let n = x.size
     let outCount = n / 2 + 1
     // zero-imaginary input
@@ -107,9 +110,12 @@ extension NDArray {
   ///
   /// - Parameter x: 2-D `.complex128` input array.
   /// - Returns: 2-D `.complex128` output with the same shape as `x`.
-  public static func fft2(_ x: NDArray) -> NDArray {
-    precondition(x.ndim == 2, "fft2 requires a 2-D array")
-    precondition(x.dtype == .complex128, "fft2 requires a .complex128 array")
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D;
+  ///   `NDArrayError.unsupportedDtype` if it is not `.complex128`;
+  ///   `NDArrayError.insufficientSize` if it is empty.
+  public static func fft2(_ x: NDArray) throws -> NDArray {
+    try x.requireDimensions(2, operation: "fft2")
+    try x.requireTransformable(as: .complex128, operation: "fft2")
     return fftNDImpl(x, direction: .FORWARD)
   }
 
@@ -122,9 +128,12 @@ extension NDArray {
   ///
   /// - Parameter x: 2-D `.complex128` input array.
   /// - Returns: 2-D `.complex128` output with the same shape as `x`.
-  public static func ifft2(_ x: NDArray) -> NDArray {
-    precondition(x.ndim == 2, "ifft2 requires a 2-D array")
-    precondition(x.dtype == .complex128, "ifft2 requires a .complex128 array")
+  /// - Throws: `NDArrayError.invalidArgument` if the array is not 2-D;
+  ///   `NDArrayError.unsupportedDtype` if it is not `.complex128`;
+  ///   `NDArrayError.insufficientSize` if it is empty.
+  public static func ifft2(_ x: NDArray) throws -> NDArray {
+    try x.requireDimensions(2, operation: "ifft2")
+    try x.requireTransformable(as: .complex128, operation: "ifft2")
     return fftNDImpl(x, direction: .INVERSE)
   }
 
@@ -138,8 +147,10 @@ extension NDArray {
   ///
   /// - Parameter x: N-D `.complex128` input array.
   /// - Returns: N-D `.complex128` output with the same shape as `x`.
-  public static func fftn(_ x: NDArray) -> NDArray {
-    precondition(x.dtype == .complex128, "fftn requires a .complex128 array")
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is not `.complex128`;
+  ///   `NDArrayError.insufficientSize` if it is empty.
+  public static func fftn(_ x: NDArray) throws -> NDArray {
+    try x.requireTransformable(as: .complex128, operation: "fftn")
     return fftNDImpl(x, direction: .FORWARD)
   }
 
@@ -147,8 +158,10 @@ extension NDArray {
   ///
   /// - Parameter x: N-D `.complex128` input array.
   /// - Returns: N-D `.complex128` output with the same shape as `x`.
-  public static func ifftn(_ x: NDArray) -> NDArray {
-    precondition(x.dtype == .complex128, "ifftn requires a .complex128 array")
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is not `.complex128`;
+  ///   `NDArrayError.insufficientSize` if it is empty.
+  public static func ifftn(_ x: NDArray) throws -> NDArray {
+    try x.requireTransformable(as: .complex128, operation: "ifftn")
     return fftNDImpl(x, direction: .INVERSE)
   }
 
@@ -172,8 +185,14 @@ extension NDArray {
   ///   - d: Sample spacing (default `1.0`). Frequencies are returned in units
   ///     of cycles per `d`.
   /// - Returns: A 1-D `.float64` array of length `n`.
-  public static func fftfreq(_ n: Int, d: Double = 1.0) -> NDArray {
-    precondition(n > 0, "fftfreq requires n > 0")
+  /// - Throws: `NDArrayError.invalidArgument` if `n` is not positive or too large, or if `d` is
+  ///   0.
+  public static func fftfreq(_ n: Int, d: Double = 1.0) throws -> NDArray {
+    guard n > 0 && d != 0 else {
+      throw NDArrayError.invalidArgument(
+        operation: "fftfreq", reason: "no frequencies for \(n) samples with spacing \(d)")
+    }
+    try checkedElementCount(of: [n], operation: "fftfreq")
     var freqs = [Double](repeating: 0, count: n)
     let half = (n + 1) / 2           // ceil(n/2)
     let nd = Double(n)
@@ -190,6 +209,16 @@ extension NDArray {
 // MARK: - N-D implementation
 
 extension NDArray {
+
+  /// Check the dtype of an array to transform, and that it has elements.
+  private func requireTransformable(as required: ArrayDType, operation: String) throws {
+    guard dtype == required else {
+      throw NDArrayError.unsupportedDtype(operation: operation, dtype: dtype)
+    }
+    guard size > 0 else {
+      throw NDArrayError.insufficientSize(operation: operation, size: 0, requirement: "size > 0")
+    }
+  }
 
   /// Apply 1-D DFT along every axis of an N-D complex array.
   ///

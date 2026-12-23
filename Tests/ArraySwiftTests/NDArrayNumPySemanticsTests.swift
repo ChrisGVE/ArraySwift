@@ -34,7 +34,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
             ([], [[0, 1, 2, 3, 4, 5, 6, 7, 8]]),
         ]
         for (indices, want) in cases {
-            let pieces = a.split(indices: indices)
+            let pieces = try a.split(indices: indices)
             XCTAssertEqual(pieces.map { $0.real }, want, "\(indices)")
             XCTAssertEqual(pieces.map { $0.shape }, want.map { [$0.count] }, "\(indices)")
         }
@@ -43,7 +43,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
     func testSplitAlongInnerAxisKeepsEmptyPieces() throws {
         let a = try NDArray(shape: [2, 3], int64Data: [1, 2, 3, 4, 5, 6])
         // numpy.split(numpy.array([[1, 2, 3], [4, 5, 6]]), [0, -1], axis=1)
-        let pieces = a.split(indices: [0, -1], axis: 1)
+        let pieces = try a.split(indices: [0, -1], axis: 1)
         try XCTAssertEqual(
             pieces,
             [
@@ -57,7 +57,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
 
     func testTileZeroTimesIsEmpty() throws {
         // numpy.tile([1, 2], 0).shape == (0,)
-        XCTAssertEqual(NDArray([1.0, 2.0]).tile([0]).shape, [0])
+        try XCTAssertEqual(NDArray([1.0, 2.0]).tile([0]).shape, [0])
         // numpy.tile(numpy.ones((2, 3), int), (2, 0)).shape == (4, 0)
         try XCTAssertEqual(
             NDArray.ones([2, 3], dtype: .int64).tile([2, 0]), NDArray.zeros([4, 0], dtype: .int64))
