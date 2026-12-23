@@ -295,6 +295,7 @@ extension NDArray {
   private func matvec(_ vec: NDArray) -> NDArray {
     let m = shape[0]
     let n = shape[1]
+    let (matReal, vecReal) = (real, vec.real)
 
     if isComplex || vec.isComplex {
       let matImag = imag ?? [Double](repeating: 0, count: size)
@@ -303,9 +304,9 @@ extension NDArray {
       var resultImag = [Double](repeating: 0, count: m)
       for i in 0..<m {
         for j in 0..<n {
-          let ar = real[i * n + j]
+          let ar = matReal[i * n + j]
           let ai = matImag[i * n + j]
-          let br = vec.real[j]
+          let br = vecReal[j]
           let bi = vecImag[j]
           resultReal[i] += ar * br - ai * bi
           resultImag[i] += ar * bi + ai * br
@@ -317,7 +318,7 @@ extension NDArray {
     var result = [Double](repeating: 0, count: m)
     for i in 0..<m {
       for j in 0..<n {
-        result[i] += real[i * n + j] * vec.real[j]
+        result[i] += matReal[i * n + j] * vecReal[j]
       }
     }
     return NDArray(shape: [m], data: result)
@@ -327,6 +328,7 @@ extension NDArray {
   private func vecmat(_ mat: NDArray) -> NDArray {
     let m = mat.shape[0]
     let n = mat.shape[1]
+    let (vecReal, matReal) = (real, mat.real)
 
     if isComplex || mat.isComplex {
       let vecImag = imag ?? [Double](repeating: 0, count: size)
@@ -335,9 +337,9 @@ extension NDArray {
       var resultImag = [Double](repeating: 0, count: n)
       for j in 0..<n {
         for i in 0..<m {
-          let ar = real[i]
+          let ar = vecReal[i]
           let ai = vecImag[i]
-          let br = mat.real[i * n + j]
+          let br = matReal[i * n + j]
           let bi = matImag[i * n + j]
           resultReal[j] += ar * br - ai * bi
           resultImag[j] += ar * bi + ai * br
@@ -349,7 +351,7 @@ extension NDArray {
     var result = [Double](repeating: 0, count: n)
     for j in 0..<n {
       for i in 0..<m {
-        result[j] += real[i] * mat.real[i * n + j]
+        result[j] += vecReal[i] * matReal[i * n + j]
       }
     }
     return NDArray(shape: [n], data: result)
@@ -392,6 +394,7 @@ extension NDArray {
     let aStride = k
     let bColStride = other.ndim >= 2 ? other.shape[other.ndim - 1] : 1
     let bRowStride = other.ndim >= 2 ? k * bColStride : k
+    let (aReal, bReal) = (real, other.real)
 
     for i in 0..<aOuterSize {
       for j in 0..<bOuterSize {
@@ -406,8 +409,8 @@ extension NDArray {
             let bInner = j % bColStride
             bIdx = bOuter * bRowStride + m * bColStride + bInner
           }
-          if aIdx < real.count && bIdx < other.real.count {
-            sum += real[aIdx] * other.real[bIdx]
+          if aIdx < aReal.count && bIdx < bReal.count {
+            sum += aReal[aIdx] * bReal[bIdx]
           }
         }
         let resultIdx = i * bOuterSize + j
@@ -473,6 +476,7 @@ extension NDArray {
     let k = shape[ndim - 1]  // contracting dimension
     let aOuterSize = shape.dropLast().reduce(1, *)
     let bOuterSize = other.shape.dropLast().reduce(1, *)
+    let (aReal, bReal) = (real, other.real)
 
     var resultData = [Double](repeating: 0, count: resultShape.reduce(1, *))
 
@@ -480,7 +484,7 @@ extension NDArray {
       for j in 0..<bOuterSize {
         var sum: Double = 0
         for m in 0..<k {
-          sum += real[i * k + m] * other.real[j * k + m]
+          sum += aReal[i * k + m] * bReal[j * k + m]
         }
         resultData[i * bOuterSize + j] = sum
       }
@@ -499,18 +503,18 @@ extension NDArray {
   /// - Parameter other: Second vector.
   /// - Returns: A 2-D `NDArray` of shape `[self.size, other.size]`.
   public func outer(_ other: NDArray) -> NDArray {
-    let flat = flatten()
-    let otherFlat = other.flatten()
+    // Row-major storage is already the flattened order.
+    let (a, b) = (real, other.real)
 
-    var result = [Double](repeating: 0, count: flat.size * otherFlat.size)
+    var result = [Double](repeating: 0, count: a.count * b.count)
 
-    for i in 0..<flat.size {
-      for j in 0..<otherFlat.size {
-        result[i * otherFlat.size + j] = flat.real[i] * otherFlat.real[j]
+    for i in 0..<a.count {
+      for j in 0..<b.count {
+        result[i * b.count + j] = a[i] * b[j]
       }
     }
 
-    return NDArray(shape: [flat.size, otherFlat.size], data: result)
+    return NDArray(shape: [a.count, b.count], data: result)
   }
 }
 
@@ -519,13 +523,13 @@ extension NDArray {
 /// 1-D complex inner product: sum(a_r*b_r - a_i*b_i) + i*sum(a_r*b_i + a_i*b_r).
 private func complexDot1D(_ a: NDArray, _ b: NDArray) -> NDArray {
   let n = a.size
-  let aImag = a.imag!
-  let bImag = b.imag!
+  let (aReal, aImag) = (a.real, a.imag!)
+  let (bReal, bImag) = (b.real, b.imag!)
   var sumR = 0.0
   var sumI = 0.0
   for idx in 0..<n {
-    sumR += a.real[idx] * b.real[idx] - aImag[idx] * bImag[idx]
-    sumI += a.real[idx] * bImag[idx] + aImag[idx] * b.real[idx]
+    sumR += aReal[idx] * bReal[idx] - aImag[idx] * bImag[idx]
+    sumI += aReal[idx] * bImag[idx] + aImag[idx] * bReal[idx]
   }
   return NDArray.complexArray(shape: [1], real: [sumR], imag: [sumI])
 }
@@ -814,56 +818,32 @@ extension NDArray {
 
   /// Element-wise equality with scalar.
   public func equal(_ scalar: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] == scalar ? 1.0 : 0.0
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { $0 == scalar ? 1.0 : 0.0 })
   }
 
   /// Element-wise inequality with scalar.
   public func notEqual(_ scalar: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] != scalar ? 1.0 : 0.0
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { $0 != scalar ? 1.0 : 0.0 })
   }
 
   /// Element-wise less than with scalar.
   public func less(_ scalar: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] < scalar ? 1.0 : 0.0
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { $0 < scalar ? 1.0 : 0.0 })
   }
 
   /// Element-wise less than or equal with scalar.
   public func lessEqual(_ scalar: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] <= scalar ? 1.0 : 0.0
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { $0 <= scalar ? 1.0 : 0.0 })
   }
 
   /// Element-wise greater than with scalar.
   public func greater(_ scalar: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] > scalar ? 1.0 : 0.0
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { $0 > scalar ? 1.0 : 0.0 })
   }
 
   /// Element-wise greater than or equal with scalar.
   public func greaterEqual(_ scalar: Double) -> NDArray {
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] >= scalar ? 1.0 : 0.0
-    }
-    return NDArray(shape: shape, data: result)
+    NDArray(shape: shape, data: real.map { $0 >= scalar ? 1.0 : 0.0 })
   }
 
   // MARK: - Where (conditional selection)
