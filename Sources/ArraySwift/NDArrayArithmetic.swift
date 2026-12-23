@@ -143,7 +143,8 @@ extension NDArray {
   public func divide(_ scalar: Double) -> NDArray {
     var result = [Double](repeating: 0, count: size)
     var s = scalar
-    vDSP_vsdivD(real, 1, &s, &result, 1, vDSP_Length(size))
+    // vDSP_vsdivD multiplies by the reciprocal, which rounds differently.
+    vDSP_vdivD(&s, 0, real, 1, &result, 1, vDSP_Length(size))
     return NDArray(shape: shape, data: result)
   }
 

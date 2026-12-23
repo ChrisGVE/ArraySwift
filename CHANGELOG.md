@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is `3.5`, and a zero divisor gives an infinity or `NaN` instead of stopping the program.
   **This changes results** for code that relied on whole quotients: use `floorDivide`,
   which rounds down (-7 by 2 gives -4) where `/` dropped the fraction
+- Dividing an array by one number rounds correctly: 8.3 / 3 was off in the last digit,
+  because the number's reciprocal was used
 - `split` returns one piece more than there are indices, following Python slices: pieces
   can be empty, and negative or too large indices work
 - `eye` and `identity` return the requested dtype for int64 and bool

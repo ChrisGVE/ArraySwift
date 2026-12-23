@@ -190,7 +190,8 @@ internal func broadcastArithmetic(
         var negated = -pb[0]
         vDSP_vsaddD(pa, 1, &negated, out, 1, n)
       case .multiply: vDSP_vsmulD(pa, 1, pb, out, 1, n)
-      case .divide: vDSP_vsdivD(pa, 1, pb, out, 1, n)
+      // vDSP_vsdivD multiplies by the reciprocal, which rounds differently.
+      case .divide: vDSP_vdivD(pb, 0, pa, 1, out, 1, n)
       }
     } else {
       // One element of a against a run of b.

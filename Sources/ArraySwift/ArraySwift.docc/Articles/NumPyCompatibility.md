@@ -77,7 +77,8 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 4. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
 5. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
 6. **No negative step slicing**: Only forward ranges are supported.
-7. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy, and `a /= b` then turns `a` into `.float64`, where NumPy raises an error.
+7. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy, and `a /= b` then turns `a` into `.float64`, where NumPy raises an error.
+8. **Remainders are `float64`**: `mod` and `floorMod` convert `int64` arrays to `Double`. A zero divisor gives `NaN`, where NumPy gives 0, and integers above 2^53 lose digits.
 
 ## Not Implemented
 

@@ -173,6 +173,34 @@ final class NDArrayBroadcastTests: XCTestCase {
         assertComplex(zero.power(0.5), 0, 0)
     }
 
+    // MARK: - Exact division
+
+    /// Dividing by one repeated number must round as any other division does: a
+    /// multiplication by its reciprocal is off by one unit in the last place.
+    func testDivisionByRepeatedElementRoundsCorrectly() {
+        let tiny = Double.leastNonzeroMagnitude
+        // np.array([8.3, 8.3]) / 3.0
+        XCTAssertEqual((NDArray([8.3, 8.3]) / NDArray([3.0])).real, [8.3 / 3.0, 8.3 / 3.0])
+        XCTAssertEqual((NDArray([8.3, 8.3]) / 3.0).real, [8.3 / 3.0, 8.3 / 3.0])
+        // np.array([0, 5e-324]) / 5e-324
+        XCTAssertEqual((NDArray([0.0, tiny]) / NDArray([tiny])).real, [0, 1])
+        XCTAssertEqual((NDArray([0.0, tiny]) / tiny).real, [0, 1])
+        // 5e-324 / np.array([5e-324, 1])
+        XCTAssertEqual((NDArray([tiny]) / NDArray([tiny, 1.0])).real, [1, tiny])
+        XCTAssertEqual((tiny / NDArray([tiny, 1.0])).real, [1, tiny])
+
+        let values = (0..<1000).map { Double($0 * 7919 % 1000) / 10 - 50 }
+        for number in [3.0, 0.1, -7.3, 1e-300, 49.0] {
+            XCTAssertEqual((NDArray(values) / number).real, values.map { $0 / number })
+            XCTAssertEqual(
+                (NDArray(values) / NDArray([number])).real, values.map { $0 / number })
+            let divisors = values.map { $0 == 0 ? 1 : $0 }
+            XCTAssertEqual((number / NDArray(divisors)).real, divisors.map { number / $0 })
+            XCTAssertEqual(
+                (NDArray([number]) / NDArray(divisors)).real, divisors.map { number / $0 })
+        }
+    }
+
     // MARK: - Helpers
 
     private func assertSame(
