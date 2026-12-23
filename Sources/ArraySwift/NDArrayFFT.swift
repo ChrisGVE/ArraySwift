@@ -222,50 +222,39 @@ extension NDArray {
 
     let shape = x.shape
     let axisLen = shape[axis]
-    let totalSize = x.size
-    // Number of 1-D pencils = totalSize / axisLen
-    let nPencils = totalSize / axisLen
+    // Neighbours along `axis` are `axisStride` elements apart, so the pencils of one
+    // block of `axisLen * axisStride` elements start at its first `axisStride` elements.
+    let axisStride = shape[(axis + 1)...].reduce(1, *)
+    let blockCount = shape[..<axis].reduce(1, *)
+    let normFactor = direction == .INVERSE ? Double(axisLen) : 1.0
 
-    // Compute strides to extract pencils along `axis`.
-    let strides = x.strides
-    let axisStride = strides[axis]
+    var outReal = [Double](repeating: 0, count: x.size)
+    var outImag = [Double](repeating: 0, count: x.size)
 
-    // Outer stride = product of all dimensions before `axis`.
-    // This lets us enumerate all pencil starting offsets.
-    var outerSize = 1
-    for d in 0..<axis { outerSize *= shape[d] }
-    var innerSize = 1
-    for d in (axis + 1)..<shape.count { innerSize *= shape[d] }
+    // Every pencil has the same length, so all of them share one setup and one set of buffers.
+    let transform = DFT1D(length: axisLen, direction: direction)
+    var pencilR = [Double](repeating: 0, count: axisLen)
+    var pencilI = [Double](repeating: 0, count: axisLen)
+    var spectrumR = [Double](repeating: 0, count: axisLen)
+    var spectrumI = [Double](repeating: 0, count: axisLen)
 
-    var outReal = [Double](repeating: 0, count: totalSize)
-    var outImag = [Double](repeating: 0, count: totalSize)
-
-    // Iterate over all (outer, inner) combinations, each defines one pencil.
-    for outer in 0..<outerSize {
-      for inner in 0..<innerSize {
-        // Base flat index for this pencil.
-        let base = outer * (axisLen * innerSize) + inner
-        // Gather pencil.
-        var pencilR = [Double](repeating: 0, count: axisLen)
-        var pencilI = [Double](repeating: 0, count: axisLen)
+    for block in 0..<blockCount {
+      for inner in 0..<axisStride {
+        let base = block * axisLen * axisStride + inner
         for k in 0..<axisLen {
           let idx = base + k * axisStride
           pencilR[k] = xr[idx]
           pencilI[k] = xi[idx]
         }
-        // Transform.
-        let (yr, yi) = dft1D(real: pencilR, imag: pencilI, direction: direction)
-        let normFactor = direction == .INVERSE ? Double(axisLen) : 1.0
-        // Scatter result back.
+        transform.execute(real: pencilR, imag: pencilI, outReal: &spectrumR, outImag: &spectrumI)
         for k in 0..<axisLen {
           let idx = base + k * axisStride
-          outReal[idx] = yr[k] / normFactor
-          outImag[idx] = yi[k] / normFactor
+          outReal[idx] = spectrumR[k] / normFactor
+          outImag[idx] = spectrumI[k] / normFactor
         }
       }
     }
 
-    _ = nPencils  // suppress unused-variable warning
     return NDArray(shape: shape, storage: .complex128(real: outReal, imag: outImag))
   }
 }
@@ -274,10 +263,7 @@ extension NDArray {
 
 extension NDArray {
 
-  /// Execute a 1-D DFT.
-  ///
-  /// Uses vDSP for power-of-2 lengths (SIMD-accelerated O(N log N)); falls back
-  /// to a direct O(N²) DFT for other lengths.
+  /// Execute a single 1-D DFT.
   ///
   /// - Parameters:
   ///   - real: Real part of the input (length `n`).
@@ -289,69 +275,12 @@ extension NDArray {
     imag: [Double],
     direction: vDSP_DFT_Direction
   ) -> ([Double], [Double]) {
-    let n = real.count
-    precondition(n > 0, "dft1D: length must be > 0")
-    precondition(imag.count == n, "dft1D: real and imag lengths must match")
-
-    if n == nextPow2(n) {
-      // Power-of-2: use vDSP for SIMD performance.
-      return executevDSP(real: real, imag: imag, n: n, direction: direction)
-    } else {
-      // General length: direct O(N²) DFT.
-      return directDFT(real: real, imag: imag, direction: direction)
-    }
-  }
-
-  /// Execute a vDSP DFT over a power-of-2 buffer of length `n`.
-  private static func executevDSP(
-    real: [Double],
-    imag: [Double],
-    n: Int,
-    direction: vDSP_DFT_Direction
-  ) -> ([Double], [Double]) {
-    // vDSP documents a minimum length and may refuse shorter ones.
-    guard let setup = vDSP_DFT_zop_CreateSetupD(nil, vDSP_Length(n), direction) else {
-      return directDFT(real: real, imag: imag, direction: direction)
-    }
-    defer { vDSP_DFT_DestroySetupD(setup) }
-
-    var inputR = real
-    var inputI = imag
-    var outputR = [Double](repeating: 0, count: n)
-    var outputI = [Double](repeating: 0, count: n)
-
-    vDSP_DFT_ExecuteD(setup, &inputR, &inputI, &outputR, &outputI)
-    return (outputR, outputI)
-  }
-
-  /// Direct O(N²) DFT for non-power-of-2 lengths.
-  ///
-  /// Forward:  X[k] = Σ x[j] · exp(−2πi jk/N)
-  /// Inverse:  X[k] = Σ x[j] · exp(+2πi jk/N)  (caller normalises by N)
-  private static func directDFT(
-    real: [Double],
-    imag: [Double],
-    direction: vDSP_DFT_Direction
-  ) -> ([Double], [Double]) {
-    let n = real.count
-    let sign: Double = direction == .FORWARD ? -1.0 : 1.0
-    let twoPiOverN = 2.0 * Double.pi / Double(n)
-    var outR = [Double](repeating: 0, count: n)
-    var outI = [Double](repeating: 0, count: n)
-    for k in 0..<n {
-      var sumR = 0.0
-      var sumI = 0.0
-      for j in 0..<n {
-        let angle = sign * twoPiOverN * Double(j * k)
-        let c = Foundation.cos(angle)
-        let s = Foundation.sin(angle)
-        sumR += real[j] * c - imag[j] * s
-        sumI += real[j] * s + imag[j] * c
-      }
-      outR[k] = sumR
-      outI[k] = sumI
-    }
-    return (outR, outI)
+    precondition(imag.count == real.count, "dft1D: real and imag lengths must match")
+    var outReal = [Double](repeating: 0, count: real.count)
+    var outImag = [Double](repeating: 0, count: real.count)
+    DFT1D(length: real.count, direction: direction)
+      .execute(real: real, imag: imag, outReal: &outReal, outImag: &outImag)
+    return (outReal, outImag)
   }
 
   /// Return the smallest power of 2 that is ≥ `n`.
@@ -361,5 +290,68 @@ extension NDArray {
     var p = 1
     while p < n { p <<= 1 }
     return p
+  }
+}
+
+/// A 1-D DFT of one length and direction, which can be executed any number of times.
+///
+/// Uses vDSP for power-of-2 lengths (SIMD-accelerated O(N log N)); falls back to a
+/// direct O(N²) DFT for other lengths. For short lengths creating the vDSP setup costs
+/// more than the transform, so many transforms of one length should share an instance.
+private final class DFT1D {
+
+  private let length: Int
+  private let direction: vDSP_DFT_Direction
+
+  /// The vDSP setup, or `nil` where the direct DFT is used.
+  private let setup: vDSP_DFT_SetupD?
+
+  init(length: Int, direction: vDSP_DFT_Direction) {
+    precondition(length > 0, "dft1D: length must be > 0")
+    self.length = length
+    self.direction = direction
+    // vDSP documents a minimum length and may refuse shorter ones, which also gives nil.
+    setup =
+      length == NDArray.nextPow2(length)
+      ? vDSP_DFT_zop_CreateSetupD(nil, vDSP_Length(length), direction) : nil
+  }
+
+  deinit {
+    if let setup { vDSP_DFT_DestroySetupD(setup) }
+  }
+
+  /// Transform one signal (unnormalised). All four buffers have the length of the DFT.
+  func execute(
+    real: [Double], imag: [Double], outReal: inout [Double], outImag: inout [Double]
+  ) {
+    if let setup {
+      vDSP_DFT_ExecuteD(setup, real, imag, &outReal, &outImag)
+    } else {
+      executeDirectly(real: real, imag: imag, outReal: &outReal, outImag: &outImag)
+    }
+  }
+
+  /// Direct O(N²) DFT for lengths that vDSP does not handle.
+  ///
+  /// Forward:  X[k] = Σ x[j] · exp(−2πi jk/N)
+  /// Inverse:  X[k] = Σ x[j] · exp(+2πi jk/N)  (caller normalises by N)
+  private func executeDirectly(
+    real: [Double], imag: [Double], outReal: inout [Double], outImag: inout [Double]
+  ) {
+    let sign: Double = direction == .FORWARD ? -1.0 : 1.0
+    let twoPiOverN = 2.0 * Double.pi / Double(length)
+    for k in 0..<length {
+      var sumR = 0.0
+      var sumI = 0.0
+      for j in 0..<length {
+        let angle = sign * twoPiOverN * Double(j * k)
+        let c = Foundation.cos(angle)
+        let s = Foundation.sin(angle)
+        sumR += real[j] * c - imag[j] * s
+        sumI += real[j] * s + imag[j] * c
+      }
+      outReal[k] = sumR
+      outImag[k] = sumI
+    }
   }
 }
