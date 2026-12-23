@@ -236,6 +236,12 @@ extension NDArray {
     let k = shape[1]
     let n = other.shape[1]
 
+    // vDSP stops the program for an empty matrix. A sum over nothing is zero.
+    guard m > 0 && k > 0 && n > 0 else {
+      return NDArray.zeros(
+        [m, n], dtype: isComplex || other.isComplex ? .complex128 : .float64)
+    }
+
     if isComplex || other.isComplex {
       let a = promoteToComplex()
       let b = other.promoteToComplex()

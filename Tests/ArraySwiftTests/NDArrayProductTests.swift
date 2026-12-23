@@ -58,6 +58,22 @@ final class NDArrayProductTests: XCTestCase {
         assertEqual(z.matmul(m.transpose()), [2, 2], [14, 32, 32, 77], [32, 77, 14, 32])
     }
 
+    /// A dimension of length 0 leaves nothing to sum, or nothing to fill.
+    func testMatrixProductsWithEmptyDimensions() {
+        for convert in [{ $0 }, { $0.promoteToComplex() }] as [(NDArray) -> NDArray] {
+            func product(_ m: Int, _ k: Int, _ n: Int) -> NDArray {
+                convert(NDArray.ones([m, k])).matmul(convert(NDArray.ones([k, n])))
+            }
+            let zeros = [Double](repeating: 0, count: 6)
+            let imag = convert(NDArray.ones([1])).isComplex
+            // np.ones((2, 0)) @ np.ones((0, 3))
+            assertEqual(product(2, 0, 3), [2, 3], zeros, imag ? zeros : nil)
+            // np.ones((2, 3)) @ np.ones((3, 0)), and np.ones((0, 3)) @ np.ones((3, 2))
+            assertEqual(product(2, 3, 0), [2, 0], [], imag ? [] : nil)
+            assertEqual(product(0, 3, 2), [0, 2], [], imag ? [] : nil)
+        }
+    }
+
     // MARK: - N-D products
 
     func testHigherDimensionalDot() {
