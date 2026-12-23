@@ -287,10 +287,14 @@ public struct NDArray: Sendable {
   /// - Parameter indices: One index per dimension; must have the same count as `ndim`.
   /// - Returns: The corresponding flat index into `real` (and `imag`).
   public func flatIndex(_ indices: [Int]) -> Int {
-    let strides = self.strides
+    // Scale by each dimension in turn, which needs no `strides` array.
     var index = 0
-    for i in 0..<indices.count {
-      index += indices[i] * strides[i]
+    for d in 0..<indices.count {
+      index = index * shape[d] + indices[d]
+    }
+    // Dimensions without an index stay at 0 but still scale the ones before them.
+    for d in indices.count..<shape.count {
+      index *= shape[d]
     }
     return index
   }
@@ -540,7 +544,13 @@ public struct NDArray: Sendable {
   /// - Parameter index: Flat (linear) index into the storage buffer.
   /// - Returns: The real component at that position.
   public func getReal(at index: Int) -> Double {
-    real[index]
+    // Not `real[index]`, which converts the whole buffer of an int64 or bool array.
+    switch storage {
+    case .float64(let d), .date(let d): return d[index]
+    case .int64(let d): return Double(d[index])
+    case .bool(let d): return Double(d[index])
+    case .complex128(let re, _): return re[index]
+    }
   }
 
   /// Get the complex element at the given flat index as a `(re, im)` tuple.
@@ -550,7 +560,8 @@ public struct NDArray: Sendable {
   /// - Parameter index: Flat (linear) index into the storage buffer.
   /// - Returns: A tuple `(re:, im:)` with the real and imaginary components.
   public func getComplex(at index: Int) -> (re: Double, im: Double) {
-    (real[index], imag?[index] ?? 0)
+    if case .complex128(let re, let im) = storage { return (re[index], im[index]) }
+    return (getReal(at: index), 0)
   }
 
   /// Set the real part of the element at the given flat index.
@@ -781,7 +792,8 @@ public struct NDArray: Sendable {
   /// - Parameter index: Flat (linear) index.
   public subscript(complex index: Int) -> (real: Double, imag: Double) {
     get {
-      (real[index], imag?[index] ?? 0)
+      let element = getComplex(at: index)
+      return (element.re, element.im)
     }
     set {
       setComplex(at: index, re: newValue.real, im: newValue.imag)
@@ -796,8 +808,7 @@ public struct NDArray: Sendable {
   public subscript(complex row: Int, _ col: Int) -> (real: Double, imag: Double) {
     get {
       precondition(ndim == 2, "2D subscript requires 2D array")
-      let idx = row * shape[1] + col
-      return (real[idx], imag?[idx] ?? 0)
+      return self[complex: row * shape[1] + col]
     }
     set {
       precondition(ndim == 2, "2D subscript requires 2D array")
@@ -912,7 +923,7 @@ extension NDArray: CustomStringConvertible {
       return i >= 0
         ? String(format: "%.4g+%.4gi", r[index], i)
         : String(format: "%.4g%.4gi", r[index], i)
-    default: return String(format: "%.4g", real[index])
+    default: return String(format: "%.4g", getReal(at: index))
     }
   }
 }

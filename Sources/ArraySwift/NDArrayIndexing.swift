@@ -45,7 +45,7 @@ extension NDArray {
   public subscript(index: Int) -> Double {
     get {
       let i = normalizeIndex(index, size: size)
-      return real[i]
+      return getReal(at: i)
     }
     set {
       let i = normalizeIndex(index, size: size)
@@ -63,7 +63,7 @@ extension NDArray {
       precondition(ndim == 2, "2D subscript requires 2D array")
       let r = normalizeIndex(row, size: shape[0])
       let c = normalizeIndex(col, size: shape[1])
-      return real[r * shape[1] + c]
+      return getReal(at: r * shape[1] + c)
     }
     set {
       precondition(ndim == 2, "2D subscript requires 2D array")
@@ -85,14 +85,14 @@ extension NDArray {
       let i0 = normalizeIndex(d0, size: shape[0])
       let i1 = normalizeIndex(d1, size: shape[1])
       let i2 = normalizeIndex(d2, size: shape[2])
-      return real[i0 * strides[0] + i1 * strides[1] + i2]
+      return getReal(at: (i0 * shape[1] + i1) * shape[2] + i2)
     }
     set {
       precondition(ndim == 3, "3D subscript requires 3D array")
       let i0 = normalizeIndex(d0, size: shape[0])
       let i1 = normalizeIndex(d1, size: shape[1])
       let i2 = normalizeIndex(d2, size: shape[2])
-      self[i0 * strides[0] + i1 * strides[1] + i2] = newValue
+      self[(i0 * shape[1] + i1) * shape[2] + i2] = newValue
     }
   }
 
@@ -103,7 +103,7 @@ extension NDArray {
     get {
       precondition(indices.count == ndim, "Index count must match dimensions")
       let normalised = indices.enumerated().map { normalizeIndex($1, size: shape[$0]) }
-      return real[flatIndex(normalised)]
+      return getReal(at: flatIndex(normalised))
     }
     set {
       precondition(indices.count == ndim, "Index count must match dimensions")
