@@ -86,6 +86,19 @@ final class NDArrayMathTests: XCTestCase {
         XCTAssertEqual(root.imag![0], 2, accuracy: 1e-15)
     }
 
+    func testAngle() {
+        // numpy.angle([1, 0.0, -0.0, -1, numpy.inf, -numpy.inf, numpy.nan])
+        assertClose(
+            NDArray([1, 0, -0.0, -1, .infinity, -.infinity, .nan]).angle(),
+            [0, 0, .pi, .pi, 0, .pi, .nan], "angle of real values")
+        // numpy.angle([1+2j, -3+0.5j, -0.5-1.5j])
+        assertClose(points.angle(), [1.1071487177940904, 2.976443976175166, -1.892546881191539], "angle")
+        // numpy.angle([0j, complex(-1, 0), complex(-1, -0.0)])
+        assertClose(
+            NDArray.complexArray(shape: [3], real: [0, -1, -1], imag: [0, 0, -0.0]).angle(),
+            [0, .pi, -.pi], "angle on the cut")
+    }
+
     // MARK: - Complex input
 
     /// One point in the first, one in the second, and one in the third quadrant.

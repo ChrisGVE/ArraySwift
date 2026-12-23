@@ -559,8 +559,8 @@ extension NDArray {
 
   /// Element-wise phase angle (argument) of complex values.
   ///
-  /// Equivalent to NumPy's `numpy.angle`. For real arrays returns `0` for non-negative
-  /// values and `π` for negative values.
+  /// Equivalent to NumPy's `numpy.angle`. For real arrays returns `0` for positive
+  /// values, `π` for negative values, `-0.0` included, and `NaN` for `NaN`.
   ///
   /// - Returns: A real `NDArray` of phase angles in radians, in the range `(-π, π]`.
   public func angle() -> NDArray {
@@ -580,12 +580,7 @@ extension NDArray {
       return NDArray(shape: shape, data: result)
     }
 
-    // For real arrays, return atan2(0, x) = 0 or π
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      result[i] = real[i] >= 0 ? 0 : .pi
-    }
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, data: real.map { atan2(0, $0) })
   }
 
   /// Returns the complex conjugate by negating the imaginary part.
