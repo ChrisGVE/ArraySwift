@@ -86,61 +86,61 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Arithmetic Tests
 
-    func testAdd() {
+    func testAdd() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
-        let c = a.add(b)
+        let c = try a.add(b)
         XCTAssertEqual(c.real, [5, 7, 9])
     }
 
-    func testSubtract() {
+    func testSubtract() throws {
         let a = NDArray([5.0, 6.0, 7.0])
         let b = NDArray([1.0, 2.0, 3.0])
-        let c = a.subtract(b)
+        let c = try a.subtract(b)
         XCTAssertEqual(c.real, [4, 4, 4])
     }
 
-    func testMultiply() {
+    func testMultiply() throws {
         let a = NDArray([2.0, 3.0, 4.0])
         let b = NDArray([3.0, 4.0, 5.0])
-        let c = a.multiply(b)
+        let c = try a.multiply(b)
         XCTAssertEqual(c.real, [6, 12, 20])
     }
 
-    func testDivide() {
+    func testDivide() throws {
         let a = NDArray([10.0, 20.0, 30.0])
         let b = NDArray([2.0, 4.0, 5.0])
-        let c = a.divide(b)
+        let c = try a.divide(b)
         XCTAssertEqual(c.real, [5, 5, 6])
     }
 
-    func testOperators() {
+    func testOperators() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
 
-        XCTAssertEqual((a + b).real, [5, 7, 9])
-        XCTAssertEqual((b - a).real, [3, 3, 3])
-        XCTAssertEqual((a * b).real, [4, 10, 18])
+        try XCTAssertEqual((a + b).real, [5, 7, 9])
+        try XCTAssertEqual((b - a).real, [3, 3, 3])
+        try XCTAssertEqual((a * b).real, [4, 10, 18])
     }
 
-    func testScalarOperations() {
+    func testScalarOperations() throws {
         let a = NDArray([1.0, 2.0, 3.0])
 
-        XCTAssertEqual((a + 10).real, [11, 12, 13])
-        XCTAssertEqual((a * 2).real, [2, 4, 6])
-        XCTAssertEqual((10 + a).real, [11, 12, 13])
-        XCTAssertEqual((2 * a).real, [2, 4, 6])
+        try XCTAssertEqual((a + 10).real, [11, 12, 13])
+        try XCTAssertEqual((a * 2).real, [2, 4, 6])
+        try XCTAssertEqual((10 + a).real, [11, 12, 13])
+        try XCTAssertEqual((2 * a).real, [2, 4, 6])
     }
 
-    func testNegation() {
+    func testNegation() throws {
         let a = NDArray([1.0, -2.0, 3.0])
-        let b = -a
+        let b = try -a
         XCTAssertEqual(b.real, [-1, 2, -3])
     }
 
-    func testPower() {
+    func testPower() throws {
         let a = NDArray([2.0, 3.0, 4.0])
-        let b = a.power(2)
+        let b = try a.power(2)
         XCTAssertEqual(b.real, [4, 9, 16])
     }
 
@@ -197,9 +197,9 @@ final class NDArrayTests: XCTestCase {
         XCTAssertEqual(cosA.real[2], -1, accuracy: epsilon)
     }
 
-    func testTan() {
+    func testTan() throws {
         let a = NDArray([0.0, .pi / 4])
-        let b = a.tan()
+        let b = try a.tan()
         XCTAssertEqual(b.real[0], 0, accuracy: epsilon)
         XCTAssertEqual(b.real[1], 1, accuracy: epsilon)
     }
@@ -540,7 +540,7 @@ final class NDArrayTests: XCTestCase {
     func testBroadcastAdd() throws {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])  // 2x3
         let b = NDArray([10.0, 20.0, 30.0])  // 3
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.shape, [2, 3])
         XCTAssertEqual(c.real, [11, 22, 33, 14, 25, 36])
     }
@@ -583,7 +583,7 @@ final class NDArrayTests: XCTestCase {
     func testComplexAdd() throws {
         let a = try NDArray.complexArray(shape: [2], real: [1.0, 2.0], imag: [3.0, 4.0])
         let b = try NDArray.complexArray(shape: [2], real: [5.0, 6.0], imag: [7.0, 8.0])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.real, [6, 8])
         XCTAssertEqual(c.imag, [10, 12])
     }
@@ -592,7 +592,7 @@ final class NDArrayTests: XCTestCase {
         // (1+2i) * (3+4i) = 3 + 4i + 6i + 8i² = 3 + 10i - 8 = -5 + 10i
         let a = try NDArray.complexArray(shape: [1], real: [1.0], imag: [2.0])
         let b = try NDArray.complexArray(shape: [1], real: [3.0], imag: [4.0])
-        let c = a * b
+        let c = try a * b
         XCTAssertEqual(c.real[0], -5, accuracy: epsilon)
         XCTAssertEqual(c.imag![0], 10, accuracy: epsilon)
     }
@@ -825,47 +825,47 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Comparison Tests
 
-    func testComparisonOperations() {
+    func testComparisonOperations() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
         let b = NDArray([3.0, 2.0, 1.0, 4.0, 6.0])
 
         // equal
-        let eq = a.equal(b)
+        let eq = try a.equal(b)
         XCTAssertEqual(eq.real, [0, 1, 0, 1, 0])
 
         // notEqual
-        let neq = a.notEqual(b)
+        let neq = try a.notEqual(b)
         XCTAssertEqual(neq.real, [1, 0, 1, 0, 1])
 
         // less
-        let lt = a.less(b)
+        let lt = try a.less(b)
         XCTAssertEqual(lt.real, [1, 0, 0, 0, 1])
 
         // lessEqual
-        let le = a.lessEqual(b)
+        let le = try a.lessEqual(b)
         XCTAssertEqual(le.real, [1, 1, 0, 1, 1])
 
         // greater
-        let gt = a.greater(b)
+        let gt = try a.greater(b)
         XCTAssertEqual(gt.real, [0, 0, 1, 0, 0])
 
         // greaterEqual
-        let ge = a.greaterEqual(b)
+        let ge = try a.greaterEqual(b)
         XCTAssertEqual(ge.real, [0, 1, 1, 1, 0])
     }
 
-    func testScalarComparisons() {
+    func testScalarComparisons() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
 
         XCTAssertEqual(a.equal(3.0).real, [0, 0, 1, 0, 0])
         XCTAssertEqual(a.notEqual(3.0).real, [1, 1, 0, 1, 1])
-        XCTAssertEqual(a.less(3.0).real, [1, 1, 0, 0, 0])
-        XCTAssertEqual(a.lessEqual(3.0).real, [1, 1, 1, 0, 0])
-        XCTAssertEqual(a.greater(3.0).real, [0, 0, 0, 1, 1])
-        XCTAssertEqual(a.greaterEqual(3.0).real, [0, 0, 1, 1, 1])
+        try XCTAssertEqual(a.less(3.0).real, [1, 1, 0, 0, 0])
+        try XCTAssertEqual(a.lessEqual(3.0).real, [1, 1, 1, 0, 0])
+        try XCTAssertEqual(a.greater(3.0).real, [0, 0, 0, 1, 1])
+        try XCTAssertEqual(a.greaterEqual(3.0).real, [0, 0, 1, 1, 1])
     }
 
-    func testSpecialValueChecks() {
+    func testSpecialValueChecks() throws {
         let a = NDArray([1.0, Double.nan, Double.infinity, -Double.infinity, 0.0])
 
         let nan = a.isnan()
@@ -877,83 +877,83 @@ final class NDArrayTests: XCTestCase {
         let finite = a.isfinite()
         XCTAssertEqual(finite.real, [1, 0, 0, 0, 1])
 
-        let posinf = a.isposinf()
+        let posinf = try a.isposinf()
         XCTAssertEqual(posinf.real, [0, 0, 1, 0, 0])
 
-        let neginf = a.isneginf()
+        let neginf = try a.isneginf()
         XCTAssertEqual(neginf.real, [0, 0, 0, 1, 0])
     }
 
-    func testLogicalOperations() {
+    func testLogicalOperations() throws {
         let a = NDArray([1.0, 0.0, 1.0, 0.0])
         let b = NDArray([1.0, 1.0, 0.0, 0.0])
 
         // and: 1&1=1, 0&1=0, 1&0=0, 0&0=0
-        XCTAssertEqual(a.logicalAnd(b).real, [1, 0, 0, 0])
+        try XCTAssertEqual(a.logicalAnd(b).real, [1, 0, 0, 0])
 
         // or: 1|1=1, 0|1=1, 1|0=1, 0|0=0
-        XCTAssertEqual(a.logicalOr(b).real, [1, 1, 1, 0])
+        try XCTAssertEqual(a.logicalOr(b).real, [1, 1, 1, 0])
 
         // xor: 1^1=0, 0^1=1, 1^0=1, 0^0=0
-        XCTAssertEqual(a.logicalXor(b).real, [0, 1, 1, 0])
+        try XCTAssertEqual(a.logicalXor(b).real, [0, 1, 1, 0])
 
         // not
-        XCTAssertEqual(a.logicalNot().real, [0, 1, 0, 1])
+        try XCTAssertEqual(a.logicalNot().real, [0, 1, 0, 1])
     }
 
-    func testWhere() {
+    func testWhere() throws {
         let condition = NDArray([1.0, 0.0, 1.0, 0.0])
         let x = NDArray([10.0, 20.0, 30.0, 40.0])
         let y = NDArray([100.0, 200.0, 300.0, 400.0])
 
-        let result = NDArray.where(condition, x, y)
+        let result = try NDArray.where(condition, x, y)
         XCTAssertEqual(result.real, [10, 200, 30, 400])
     }
 
     // MARK: - Compound Assignment Tests
 
-    func testCompoundAssignment() {
+    func testCompoundAssignment() throws {
         // Array += Array
         var a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([10.0, 20.0, 30.0])
-        a += b
+        try a += b
         XCTAssertEqual(a.real, [11, 22, 33])
 
         // Array -= Array
         a = NDArray([10.0, 20.0, 30.0])
-        a -= b
+        try a -= b
         XCTAssertEqual(a.real, [0, 0, 0])
 
         // Array *= Array
         a = NDArray([1.0, 2.0, 3.0])
-        a *= b
+        try a *= b
         XCTAssertEqual(a.real, [10, 40, 90])
 
         // Array /= Array
         a = NDArray([10.0, 40.0, 90.0])
-        a /= b
+        try a /= b
         XCTAssertEqual(a.real, [1, 2, 3])
     }
 
-    func testCompoundAssignmentScalar() {
+    func testCompoundAssignmentScalar() throws {
         // Array += Scalar
         var a = NDArray([1.0, 2.0, 3.0])
-        a += 10.0
+        try a += 10.0
         XCTAssertEqual(a.real, [11, 12, 13])
 
         // Array -= Scalar
         a = NDArray([10.0, 20.0, 30.0])
-        a -= 5.0
+        try a -= 5.0
         XCTAssertEqual(a.real, [5, 15, 25])
 
         // Array *= Scalar
         a = NDArray([1.0, 2.0, 3.0])
-        a *= 2.0
+        try a *= 2.0
         XCTAssertEqual(a.real, [2, 4, 6])
 
         // Array /= Scalar
         a = NDArray([10.0, 20.0, 30.0])
-        a /= 10.0
+        try a /= 10.0
         XCTAssertEqual(a.real, [1, 2, 3])
     }
 
@@ -1022,17 +1022,17 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Linear Algebra Tests
 
-    func testDotProduct1D() {
+    func testDotProduct1D() throws {
         // 1D . 1D = scalar (inner product)
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
-        let result = a.dot(b)
+        let result = try a.dot(b)
         // 1*4 + 2*5 + 3*6 = 4 + 10 + 18 = 32
         XCTAssertEqual(result.shape, [1])
         XCTAssertEqual(result.real[0], 32.0, accuracy: 1e-10)
 
         // Free function
-        let result2 = dot(a, b)
+        let result2 = try dot(a, b)
         XCTAssertEqual(result2.real[0], 32.0, accuracy: 1e-10)
     }
 
@@ -1040,7 +1040,7 @@ final class NDArrayTests: XCTestCase {
         // 2D . 2D = matrix multiplication
         let a = try NDArray([[1.0, 2.0], [3.0, 4.0]])  // 2x2
         let b = try NDArray([[5.0, 6.0], [7.0, 8.0]])  // 2x2
-        let result = a.dot(b)
+        let result = try a.dot(b)
         // [[1*5+2*7, 1*6+2*8], [3*5+4*7, 3*6+4*8]]
         // [[5+14, 6+16], [15+28, 18+32]]
         // [[19, 22], [43, 50]]
@@ -1055,7 +1055,7 @@ final class NDArrayTests: XCTestCase {
         // Matrix multiplication with different shapes
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])  // 2x3
         let b = try NDArray([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])  // 3x2
-        let result = a.matmul(b)
+        let result = try a.matmul(b)
         // [[1*1+2*3+3*5, 1*2+2*4+3*6], [4*1+5*3+6*5, 4*2+5*4+6*6]]
         // [[1+6+15, 2+8+18], [4+15+30, 8+20+36]]
         // [[22, 28], [49, 64]]
@@ -1066,15 +1066,15 @@ final class NDArrayTests: XCTestCase {
         XCTAssertEqual(result.real[3], 64.0, accuracy: 1e-10)
 
         // Free function
-        let result2 = matmul(a, b)
+        let result2 = try matmul(a, b)
         XCTAssertEqual(result2.real, result.real)
     }
 
-    func testCrossProduct() {
+    func testCrossProduct() throws {
         // Cross product of 3D vectors
         let a = NDArray([1.0, 0.0, 0.0])  // x-axis unit vector
         let b = NDArray([0.0, 1.0, 0.0])  // y-axis unit vector
-        let result = a.cross(b)
+        let result = try a.cross(b)
         // x × y = z
         XCTAssertEqual(result.shape, [3])
         XCTAssertEqual(result.real[0], 0.0, accuracy: 1e-10)
@@ -1084,35 +1084,35 @@ final class NDArrayTests: XCTestCase {
         // Another cross product
         let c = NDArray([1.0, 2.0, 3.0])
         let d = NDArray([4.0, 5.0, 6.0])
-        let result2 = c.cross(d)
+        let result2 = try c.cross(d)
         // [2*6-3*5, 3*4-1*6, 1*5-2*4] = [12-15, 12-6, 5-8] = [-3, 6, -3]
         XCTAssertEqual(result2.real[0], -3.0, accuracy: 1e-10)
         XCTAssertEqual(result2.real[1], 6.0, accuracy: 1e-10)
         XCTAssertEqual(result2.real[2], -3.0, accuracy: 1e-10)
 
         // Free function
-        let result3 = cross(c, d)
+        let result3 = try cross(c, d)
         XCTAssertEqual(result3.real, result2.real)
     }
 
-    func testInnerProduct() {
+    func testInnerProduct() throws {
         // 1D inner product (same as dot for 1D)
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
-        let result = a.inner(b)
+        let result = try a.inner(b)
         XCTAssertEqual(result.shape, [1])
         XCTAssertEqual(result.real[0], 32.0, accuracy: 1e-10)
 
         // Free function
-        let result2 = inner(a, b)
+        let result2 = try inner(a, b)
         XCTAssertEqual(result2.real[0], 32.0, accuracy: 1e-10)
     }
 
-    func testOuterProduct() {
+    func testOuterProduct() throws {
         // Outer product
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0])
-        let result = a.outer(b)
+        let result = try a.outer(b)
         // [[1*4, 1*5], [2*4, 2*5], [3*4, 3*5]]
         // [[4, 5], [8, 10], [12, 15]]
         XCTAssertEqual(result.shape, [3, 2])
@@ -1124,7 +1124,7 @@ final class NDArrayTests: XCTestCase {
         XCTAssertEqual(result.real[5], 15.0, accuracy: 1e-10)
 
         // Free function
-        let result2 = outer(a, b)
+        let result2 = try outer(a, b)
         XCTAssertEqual(result2.real, result.real)
     }
 
@@ -1132,7 +1132,7 @@ final class NDArrayTests: XCTestCase {
         // 2D . 1D = matrix-vector multiplication
         let a = try NDArray([[1.0, 2.0], [3.0, 4.0]])  // 2x2
         let b = NDArray([5.0, 6.0])                 // 2
-        let result = a.dot(b)
+        let result = try a.dot(b)
         // [1*5+2*6, 3*5+4*6] = [5+12, 15+24] = [17, 39]
         XCTAssertEqual(result.shape, [2])
         XCTAssertEqual(result.real[0], 17.0, accuracy: 1e-10)
@@ -1143,7 +1143,7 @@ final class NDArrayTests: XCTestCase {
         // 1D . 2D = vector-matrix multiplication
         let a = NDArray([1.0, 2.0])                 // 2
         let b = try NDArray([[3.0, 4.0], [5.0, 6.0]])  // 2x2
-        let result = a.dot(b)
+        let result = try a.dot(b)
         // [1*3+2*5, 1*4+2*6] = [3+10, 4+12] = [13, 16]
         XCTAssertEqual(result.shape, [2])
         XCTAssertEqual(result.real[0], 13.0, accuracy: 1e-10)
@@ -1188,7 +1188,7 @@ final class NDArrayTests: XCTestCase {
     func testComplexBroadcasting() throws {
         let a = try NDArray.complexArray(shape: [2, 1], real: [1, 2], imag: [3, 4])
         let b = try NDArray.complexArray(shape: [1, 3], real: [10, 20, 30], imag: [0, 0, 0])
-        let result = a.add(b)
+        let result = try a.add(b)
         XCTAssertEqual(result.shape, [2, 3])
         XCTAssertEqual(result.real[0], 11.0, accuracy: 1e-10)
         XCTAssertEqual(result.imag![0], 3.0, accuracy: 1e-10)
@@ -1199,7 +1199,7 @@ final class NDArrayTests: XCTestCase {
     func testComplexScalarBroadcast() throws {
         let a = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [4, 5, 6])
         let scalar = try NDArray.complexArray(shape: [1], real: [10], imag: [0])
-        let result = a.multiply(scalar)
+        let result = try a.multiply(scalar)
         XCTAssertEqual(result.shape, [3])
         XCTAssertEqual(result.real[0], 10.0, accuracy: 1e-10)
         XCTAssertEqual(result.imag![0], 40.0, accuracy: 1e-10)
@@ -1210,7 +1210,7 @@ final class NDArrayTests: XCTestCase {
     func testComplexEqual() throws {
         let a = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [4, 5, 6])
         let b = try NDArray.complexArray(shape: [3], real: [1, 2, 0], imag: [4, 0, 6])
-        let eq = a.equal(b)
+        let eq = try a.equal(b)
         XCTAssertEqual(eq.real[0], 1.0)  // 1+4i == 1+4i
         XCTAssertEqual(eq.real[1], 0.0)  // 2+5i != 2+0i
         XCTAssertEqual(eq.real[2], 0.0)  // 3+6i != 0+6i
@@ -1220,7 +1220,7 @@ final class NDArrayTests: XCTestCase {
         // Complex non-zero: either part non-zero
         let a = try NDArray.complexArray(shape: [3], real: [0, 0, 1], imag: [0, 1, 0])
         let b = try NDArray.complexArray(shape: [3], real: [1, 0, 0], imag: [0, 0, 1])
-        let andResult = a.logicalAnd(b)
+        let andResult = try a.logicalAnd(b)
         XCTAssertEqual(andResult.real[0], 0.0) // (0+0i) AND (1+0i) -> false
         XCTAssertEqual(andResult.real[1], 0.0) // (0+1i) AND (0+0i) -> false
         XCTAssertEqual(andResult.real[2], 1.0) // (1+0i) AND (0+1i) -> true
@@ -1230,7 +1230,7 @@ final class NDArrayTests: XCTestCase {
         let cond = NDArray([1, 0, 1])
         let x = try NDArray.complexArray(shape: [3], real: [10, 20, 30], imag: [1, 2, 3])
         let y = try NDArray.complexArray(shape: [3], real: [40, 50, 60], imag: [4, 5, 6])
-        let result = NDArray.where(cond, x, y)
+        let result = try NDArray.where(cond, x, y)
         XCTAssertTrue(result.isComplex)
         XCTAssertEqual(result.real[0], 10.0)
         XCTAssertEqual(result.imag![0], 1.0)
@@ -1456,7 +1456,7 @@ final class NDArrayTests: XCTestCase {
     func testComplexDot1D() throws {
         let a = try NDArray.complexArray(shape: [2], real: [1, 0], imag: [0, 1])
         let b = try NDArray.complexArray(shape: [2], real: [1, 0], imag: [0, 1])
-        let result = a.dot(b)
+        let result = try a.dot(b)
         XCTAssertTrue(result.isComplex)
         // (1+0i)(1+0i) + (0+i)(0+i) = 1 + (-1) = 0
         // Using conjugate inner product: (1-0i)(1+0i) + (0-i)(0+i) = 1 + 1 = 2
@@ -1509,10 +1509,10 @@ final class NDArrayTests: XCTestCase {
     }
 
     // np.dot([1,2,3],[4,5,6]) == 32
-    func testNumpyCrossValidationDot() {
+    func testNumpyCrossValidationDot() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([4.0, 5.0, 6.0])
-        let result = a.dot(b)
+        let result = try a.dot(b)
         XCTAssertEqual(result.real[0], 32.0, accuracy: 1e-10)
     }
 

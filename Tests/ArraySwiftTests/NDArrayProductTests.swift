@@ -26,36 +26,36 @@ final class NDArrayProductTests: XCTestCase {
     // MARK: - Matrix and vector
 
     func testMatrixVectorProducts() throws {
-        assertEqual(m.dot(v3), [2], [6, 12])  // m.dot(v3)
-        assertEqual(v2.dot(m), [3], [-2, -1, 0])  // v2.dot(m)
+        try assertEqual(m.dot(v3), [2], [6, 12])  // m.dot(v3)
+        try assertEqual(v2.dot(m), [3], [-2, -1, 0])  // v2.dot(m)
         try assertEqual(int64(m).dot(int64(v3)), [2], [6, 12])
         try assertEqual(int64(v2).dot(m), [3], [-2, -1, 0])
         // np.array([1, 0]).dot(m)
         try assertEqual(NDArray(shape: [2], boolData: [true, false]).dot(m), [3], [1, 2, 3])
     }
 
-    func testComplexMatrixVectorProducts() {
-        assertEqual(z.dot(w3), [2], [-5, 10], [22, 19])  // z.dot(w3)
-        assertEqual(z.dot(v3), [2], [6, 12], [12, 6])  // z.dot(v3)
-        assertEqual(m.dot(w3), [2], [7, 16], [6, 12])  // m.dot(w3)
-        assertEqual(w2.dot(z), [3], [6, 9, 12], [3, 6, 9])  // w2.dot(z)
-        assertEqual(v2.dot(z), [3], [-2, -1, 0], [7, 8, 9])  // v2.dot(z)
-        assertEqual(w2.dot(m), [3], [9, 12, 15], [-3, -3, -3])  // w2.dot(m)
+    func testComplexMatrixVectorProducts() throws {
+        try assertEqual(z.dot(w3), [2], [-5, 10], [22, 19])  // z.dot(w3)
+        try assertEqual(z.dot(v3), [2], [6, 12], [12, 6])  // z.dot(v3)
+        try assertEqual(m.dot(w3), [2], [7, 16], [6, 12])  // m.dot(w3)
+        try assertEqual(w2.dot(z), [3], [6, 9, 12], [3, 6, 9])  // w2.dot(z)
+        try assertEqual(v2.dot(z), [3], [-2, -1, 0], [7, 8, 9])  // v2.dot(z)
+        try assertEqual(w2.dot(m), [3], [9, 12, 15], [-3, -3, -3])  // w2.dot(m)
     }
 
-    func testComplexVectorProducts() {
-        assertEqual(w3.dot(w3), [1], [-9], [14])  // w3.dot(w3)
-        assertEqual(w3.dot(v3), [1], [7], [14])  // w3.dot(v3)
-        assertEqual(w3.inner(v3), [1], [7], [14])  // np.inner(w3, v3)
+    func testComplexVectorProducts() throws {
+        try assertEqual(w3.dot(w3), [1], [-9], [14])  // w3.dot(w3)
+        try assertEqual(w3.dot(v3), [1], [7], [14])  // w3.dot(v3)
+        try assertEqual(w3.inner(v3), [1], [7], [14])  // np.inner(w3, v3)
     }
 
-    func testComplexMatrixProducts() {
+    func testComplexMatrixProducts() throws {
         // z.T @ z
-        assertEqual(
+        try assertEqual(
             z.transpose().matmul(z), [3, 3], [Double](repeating: 0, count: 9),
             [16, 26, 36, 26, 40, 54, 36, 54, 72])
         // z @ m.T
-        assertEqual(z.matmul(m.transpose()), [2, 2], [14, 32, 32, 77], [32, 77, 14, 32])
+        try assertEqual(z.matmul(m.transpose()), [2, 2], [14, 32, 32, 77], [32, 77, 14, 32])
     }
 
     /// A dimension of length 0 leaves nothing to sum, or nothing to fill.
@@ -87,10 +87,10 @@ final class NDArrayProductTests: XCTestCase {
             10, 13, 28, 31, 28, 40, 100, 112, 46, 67, 172, 193, 64, 94, 244, 274,
         ]
         let c = try NDArray(shape: [2, 3, 2], data: (0..<12).map(Double.init))
-        assertEqual(a.dot(c), [2, 2, 2, 2], expected)
+        try assertEqual(a.dot(c), [2, 2, 2, 2], expected)
         try assertEqual(int64(a).dot(int64(c)), [2, 2, 2, 2], expected)
         // a.dot(v3)
-        assertEqual(a.dot(v3), [2, 2], [4, 10, 16, 22])
+        try assertEqual(a.dot(v3), [2, 2], [4, 10, 16, 22])
     }
 
     func testHigherDimensionalInner() throws {
@@ -105,7 +105,7 @@ final class NDArrayProductTests: XCTestCase {
     func testOuterFlattensItsOperands() throws {
         // np.outer(m, v2)
         let expected: [Double] = [2, -1, 4, -2, 6, -3, 8, -4, 10, -5, 12, -6]
-        assertEqual(m.outer(v2), [6, 2], expected)
+        try assertEqual(m.outer(v2), [6, 2], expected)
         try assertEqual(int64(m).outer(int64(v2)), [6, 2], expected)
     }
 
@@ -115,9 +115,9 @@ final class NDArrayProductTests: XCTestCase {
         let dividend = try NDArray(shape: [1, 3], data: [7, -7, 7.5])
         let divisor = try NDArray(shape: [2, 1], data: [3, -3])
         // np.mod([[7, -7, 7.5]], [[3], [-3]])
-        assertEqual(dividend.floorMod(divisor), [2, 3], [1, 2, 1.5, -2, -1, -1.5])
+        try assertEqual(dividend.floorMod(divisor), [2, 3], [1, 2, 1.5, -2, -1, -1.5])
         // np.fmod([[7, -7, 7.5]], [[3], [-3]])
-        assertEqual(dividend.mod(divisor), [2, 3], [1, -1, 1.5, 1, -1, 1.5])
+        try assertEqual(dividend.mod(divisor), [2, 3], [1, -1, 1.5, 1, -1, 1.5])
     }
 
     // MARK: - Comparison with a scalar
@@ -130,20 +130,21 @@ final class NDArrayProductTests: XCTestCase {
         for a in arrays {
             assertEqual(a.equal(1), [3], [0, 1, 0])  // (np.arange(3) == 1).astype(float)
             assertEqual(a.notEqual(1), [3], [1, 0, 1])
-            assertEqual(a.less(1), [3], [1, 0, 0])
-            assertEqual(a.lessEqual(1), [3], [1, 1, 0])
-            assertEqual(a.greater(1), [3], [0, 0, 1])
-            assertEqual(a.greaterEqual(1), [3], [0, 1, 1])
+            if a.dtype == .date { continue }  // no order between dates and numbers
+            try assertEqual(a.less(1), [3], [1, 0, 0])
+            try assertEqual(a.lessEqual(1), [3], [1, 1, 0])
+            try assertEqual(a.greater(1), [3], [0, 0, 1])
+            try assertEqual(a.greaterEqual(1), [3], [0, 1, 1])
         }
         let flags = try NDArray(shape: [1, 2], boolData: [false, true])
         assertEqual(flags.equal(1), [1, 2], [0, 1])  // (np.array([[False, True]]) == 1)
-        assertEqual(flags.less(1), [1, 2], [1, 0])
+        try assertEqual(flags.less(1), [1, 2], [1, 0])
         // NaN differs from everything: (np.array([np.nan]) == np.nan), and so on
         let nan = NDArray([Double.nan])
         assertEqual(nan.equal(.nan), [1], [0])
         assertEqual(nan.notEqual(.nan), [1], [1])
-        assertEqual(nan.lessEqual(0), [1], [0])
-        assertEqual(nan.greaterEqual(0), [1], [0])
+        try assertEqual(nan.lessEqual(0), [1], [0])
+        try assertEqual(nan.greaterEqual(0), [1], [0])
     }
 
     // MARK: - Helpers

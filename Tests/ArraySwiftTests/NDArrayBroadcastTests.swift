@@ -18,9 +18,9 @@ final class NDArrayBroadcastTests: XCTestCase {
         let column = try NDArray(shape: [2, 1], data: [100, 200])
         let scalar = try NDArray(shape: [1], data: [2])
 
-        XCTAssertEqual(m.add(row).real, [11, 22, 33, 14, 25, 36])
-        XCTAssertEqual(m.add(column).real, [101, 102, 103, 204, 205, 206])
-        XCTAssertEqual(m.multiply(scalar).real, [2, 4, 6, 8, 10, 12])
+        try XCTAssertEqual(m.add(row).real, [11, 22, 33, 14, 25, 36])
+        try XCTAssertEqual(m.add(column).real, [101, 102, 103, 204, 205, 206])
+        try XCTAssertEqual(m.multiply(scalar).real, [2, 4, 6, 8, 10, 12])
     }
 
     func testNonCommutativeOperationsBroadcastEitherSide() throws {
@@ -28,18 +28,18 @@ final class NDArrayBroadcastTests: XCTestCase {
         let row = NDArray([8.0, 16.0])
         let column = try NDArray(shape: [2, 1], data: [8, 16])
 
-        XCTAssertEqual(m.subtract(row).real, [-7, -14, -4, -8])
-        XCTAssertEqual(row.subtract(m).real, [7, 14, 4, 8])
-        XCTAssertEqual(m.subtract(column).real, [-7, -6, -12, -8])
-        XCTAssertEqual(column.subtract(m).real, [7, 6, 12, 8])
-        XCTAssertEqual(m.divide(column).real, [0.125, 0.25, 0.25, 0.5])
-        XCTAssertEqual(column.divide(m).real, [8, 4, 4, 2])
+        try XCTAssertEqual(m.subtract(row).real, [-7, -14, -4, -8])
+        try XCTAssertEqual(row.subtract(m).real, [7, 14, 4, 8])
+        try XCTAssertEqual(m.subtract(column).real, [-7, -6, -12, -8])
+        try XCTAssertEqual(column.subtract(m).real, [7, 6, 12, 8])
+        try XCTAssertEqual(m.divide(column).real, [0.125, 0.25, 0.25, 0.5])
+        try XCTAssertEqual(column.divide(m).real, [8, 4, 4, 2])
     }
 
     func testBothOperandsExpand() throws {
         let a = try NDArray(shape: [2, 1, 2], data: [1, 2, 3, 4])
         let b = try NDArray(shape: [3, 1], data: [10, 20, 30])
-        let r = a.add(b)
+        let r = try a.add(b)
         XCTAssertEqual(r.shape, [2, 3, 2])
         XCTAssertEqual(r.real, [11, 12, 21, 22, 31, 32, 13, 14, 23, 24, 33, 34])
     }
@@ -52,7 +52,7 @@ final class NDArrayBroadcastTests: XCTestCase {
         for (sa, sb) in shapes {
             let a = try NDArray(shape: sa, data: (0..<sa.reduce(1, *)).map { Double($0) + 1 })
             let b = try NDArray(shape: sb, data: (0..<sb.reduce(1, *)).map { Double($0) * 100 + 7 })
-            let r = a.subtract(b)
+            let r = try a.subtract(b)
             let nd = max(sa.count, sb.count)
             let pa = Array(repeating: 1, count: nd - sa.count) + sa
             let pb = Array(repeating: 1, count: nd - sb.count) + sb
@@ -87,25 +87,25 @@ final class NDArrayBroadcastTests: XCTestCase {
     func testInt64BroadcastKeepsDtype() throws {
         let m = try NDArray(shape: [2, 2], int64Data: [1, 2, 3, 4])
         let row = try NDArray(shape: [2], int64Data: [10, 20])
-        let r = m.add(row)
+        let r = try m.add(row)
         XCTAssertEqual(r.dtype, .int64)
         XCTAssertEqual(r.int64Data, [11, 22, 13, 24])
-        XCTAssertEqual(row.subtract(m).int64Data, [9, 18, 7, 16])
+        try XCTAssertEqual(row.subtract(m).int64Data, [9, 18, 7, 16])
     }
 
     func testComparisonModAndWhereBroadcast() throws {
         let m = try NDArray(shape: [2, 2], data: [1, 5, 7, 2])
         let row = NDArray([3.0, 4.0])
-        XCTAssertEqual(m.less(row).real, [1, 0, 0, 1])
-        XCTAssertEqual(m.greaterEqual(row).real, [0, 1, 1, 0])
-        XCTAssertEqual(NDArray.where(m.less(row), m, row).real, [1, 4, 3, 2])
-        XCTAssertEqual(m.mod(row).real, [1, 1, 1, 2])
+        try XCTAssertEqual(m.less(row).real, [1, 0, 0, 1])
+        try XCTAssertEqual(m.greaterEqual(row).real, [0, 1, 1, 0])
+        try XCTAssertEqual(NDArray.where(m.less(row), m, row).real, [1, 4, 3, 2])
+        try XCTAssertEqual(m.mod(row).real, [1, 1, 1, 2])
     }
 
     func testArctan2Broadcasts() throws {
         let y = try NDArray(shape: [2, 2], data: [1, 0, -1, 2])
         let x = try NDArray(shape: [1], data: [1])
-        let r = y.arctan2(x)
+        let r = try y.arctan2(x)
         XCTAssertEqual(r.shape, [2, 2])
         for (got, want) in zip(r.real, [atan2(1.0, 1), 0, atan2(-1.0, 1), atan2(2.0, 1)]) {
             XCTAssertEqual(got, want, accuracy: 1e-15)
@@ -114,10 +114,10 @@ final class NDArrayBroadcastTests: XCTestCase {
 
     // MARK: - Power
 
-    func testRealPowerMatchesLibm() {
+    func testRealPowerMatchesLibm() throws {
         let bases: [Double] = [-2, -1, -0.5, 0, 0.5, 1, 2, 10, .infinity, .nan]
         for exponent in [-2.0, -1, 0, 0.5, 1, 2, 3, 0.1] {
-            let r = NDArray(bases).power(exponent).real
+            let r = try NDArray(bases).power(exponent).real
             for (base, got) in zip(bases, r) {
                 assertSame(got, pow(base, exponent), "\(base) ** \(exponent)")
             }
@@ -126,26 +126,26 @@ final class NDArrayBroadcastTests: XCTestCase {
 
     func testArrayPowerBroadcasts() throws {
         let base = try NDArray(shape: [2, 2], data: [1, 2, 3, 4])
-        XCTAssertEqual(base.power(NDArray([2.0, 3.0])).real, [1, 8, 9, 64])
+        try XCTAssertEqual(base.power(NDArray([2.0, 3.0])).real, [1, 8, 9, 64])
         try XCTAssertEqual(NDArray(shape: [0], data: []).power(2).size, 0)
     }
 
     /// Whole-number powers must not lose the last digit to a fast approximation.
-    func testWholeNumberPowersAreExact() {
+    func testWholeNumberPowersAreExact() throws {
         let bases = (0...200).map(Double.init)
         for exponent in 0...12 {
             let e = Double(exponent)
             let want = bases.map { pow($0, e) }
-            XCTAssertEqual(NDArray(bases).power(e).real, want, "scalar exponent \(exponent)")
+            try XCTAssertEqual(NDArray(bases).power(e).real, want, "scalar exponent \(exponent)")
             let exponents = NDArray([Double](repeating: e, count: bases.count))
-            XCTAssertEqual(NDArray(bases).power(exponents).real, want, "array exponent \(exponent)")
+            try XCTAssertEqual(NDArray(bases).power(exponents).real, want, "array exponent \(exponent)")
         }
     }
 
-    func testArrayOfFractionalPowersMatchesLibm() {
+    func testArrayOfFractionalPowersMatchesLibm() throws {
         let bases: [Double] = [0, 0.5, 1, 2, 10, -2, .infinity]
         let exponents: [Double] = [0.5, 1.5, -0.5, 0.1, 2.5, 0.5, -1.5]
-        let r = NDArray(bases).power(NDArray(exponents)).real
+        let r = try NDArray(bases).power(NDArray(exponents)).real
         for i in bases.indices {
             assertSame(r[i], pow(bases[i], exponents[i]), "\(bases[i]) ** \(exponents[i])")
         }
@@ -153,13 +153,13 @@ final class NDArrayBroadcastTests: XCTestCase {
 
     func testComplexPower() throws {
         let z = try NDArray.complexArray(shape: [1], real: [1], imag: [2])
-        assertComplex(z.power(2), -3, 4)
-        assertComplex(z.power(-1), 0.2, -0.4)
-        assertComplex(z.power(0), 1, 0)
-        assertComplex(z.power(0.5), 1.272019649514069, 0.7861513777574233)
+        try assertComplex(z.power(2), -3, 4)
+        try assertComplex(z.power(-1), 0.2, -0.4)
+        try assertComplex(z.power(0), 1, 0)
+        try assertComplex(z.power(0.5), 1.272019649514069, 0.7861513777574233)
 
         let w = try NDArray.complexArray(shape: [1], real: [1], imag: [1])
-        assertComplex(w.power(w), 0.2739572538301211, 0.5837007587586147)
+        try assertComplex(w.power(w), 0.2739572538301211, 0.5837007587586147)
         // A real base with a complex exponent promotes: 2 ** 1j
         try assertComplex(
             NDArray([2.0]).power(NDArray.complexArray(shape: [1], real: [0], imag: [1])),
@@ -168,9 +168,9 @@ final class NDArrayBroadcastTests: XCTestCase {
 
     func testComplexZeroPower() throws {
         let zero = try NDArray.complexArray(shape: [1], real: [0], imag: [0])
-        assertComplex(zero.power(0), 1, 0)
-        assertComplex(zero.power(2), 0, 0)
-        assertComplex(zero.power(0.5), 0, 0)
+        try assertComplex(zero.power(0), 1, 0)
+        try assertComplex(zero.power(2), 0, 0)
+        try assertComplex(zero.power(0.5), 0, 0)
     }
 
     // MARK: - Exact division

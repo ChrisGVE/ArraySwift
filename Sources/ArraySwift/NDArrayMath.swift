@@ -232,10 +232,13 @@ extension NDArray {
 
   /// Natural logarithm of (1 + x) for each element.
   /// For complex arrays, computes log(1 + z).
-  public func log1p() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func log1p() throws -> NDArray {
+    try refuse(.date, operation: "log1p")
     if isComplex {
       let one = NDArray.constant(shape, value: 1, dtype: .complex128)
-      return self.add(one).clog()
+      return try add(one).clog()
     }
 
     var result = real
@@ -246,11 +249,14 @@ extension NDArray {
 
   /// exp(x) - 1 for each element.
   /// For complex arrays, computes exp(z) - 1.
-  public func expm1() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func expm1() throws -> NDArray {
+    try refuse(.date, operation: "expm1")
     if isComplex {
       let expZ = self.exp()
       let one = NDArray.constant(shape, value: 1, dtype: .complex128)
-      return expZ.subtract(one)
+      return try expZ.subtract(one)
     }
 
     var result = real
@@ -318,12 +324,14 @@ extension NDArray {
   /// For complex arrays computed as `sin(z) / cos(z)`.
   ///
   /// - Returns: An `NDArray` of tangent values (preserves complex dtype).
-  public func tan() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func tan() throws -> NDArray {
+    try refuse(.date, operation: "tan")
     if isComplex {
       // tan(z) = sin(z) / cos(z)
       let s = self.sin()
       let c = self.cos()
-      return s.divide(c)
+      return try s.divide(c)
     }
 
     var result = real
@@ -382,8 +390,12 @@ extension NDArray {
   ///
   /// - Parameter other: The x (denominator) array (broadcast-compatible).
   /// - Returns: Angles in radians in the range `[-π, π]`.
-  public func arctan2(_ other: NDArray) -> NDArray {
-    broadcastArctan2(self, other)
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func arctan2(_ other: NDArray) throws -> NDArray {
+    try refuse(.complex128, .date, operation: "arctan2")
+    try other.refuse(.complex128, .date, operation: "arctan2")
+    return try broadcastArctan2(self, other)
   }
 
   // MARK: - Hyperbolic Functions
@@ -445,12 +457,14 @@ extension NDArray {
   /// For complex arrays computed as `sinh(z) / cosh(z)`.
   ///
   /// - Returns: An `NDArray` of hyperbolic tangent values (preserves complex dtype).
-  public func tanh() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func tanh() throws -> NDArray {
+    try refuse(.date, operation: "tanh")
     if isComplex {
       // tanh(z) = sinh(z) / cosh(z)
       let s = self.sinh()
       let c = self.cosh()
-      return s.divide(c)
+      return try s.divide(c)
     }
 
     var result = real
@@ -755,10 +769,14 @@ public func log2(_ array: NDArray) -> NDArray { array.log2() }
 public func log10(_ array: NDArray) -> NDArray { array.log10() }
 
 /// log(1 + x) of array elements.
-public func log1p(_ array: NDArray) -> NDArray { array.log1p() }
+///
+/// - Throws: The errors of ``NDArray/log1p()``.
+public func log1p(_ array: NDArray) throws -> NDArray { try array.log1p() }
 
 /// exp(x) - 1 of array elements.
-public func expm1(_ array: NDArray) -> NDArray { array.expm1() }
+///
+/// - Throws: The errors of ``NDArray/expm1()``.
+public func expm1(_ array: NDArray) throws -> NDArray { try array.expm1() }
 
 /// Sine of array elements.
 public func sin(_ array: NDArray) -> NDArray { array.sin() }
@@ -767,7 +785,9 @@ public func sin(_ array: NDArray) -> NDArray { array.sin() }
 public func cos(_ array: NDArray) -> NDArray { array.cos() }
 
 /// Tangent of array elements.
-public func tan(_ array: NDArray) -> NDArray { array.tan() }
+///
+/// - Throws: The errors of ``NDArray/tan()``.
+public func tan(_ array: NDArray) throws -> NDArray { try array.tan() }
 
 /// Arcsine of array elements.
 public func arcsin(_ array: NDArray) -> NDArray { array.arcsin() }
@@ -779,7 +799,9 @@ public func arccos(_ array: NDArray) -> NDArray { array.arccos() }
 public func arctan(_ array: NDArray) -> NDArray { array.arctan() }
 
 /// Arctangent of y/x.
-public func arctan2(_ y: NDArray, _ x: NDArray) -> NDArray { y.arctan2(x) }
+///
+/// - Throws: The errors of ``NDArray/arctan2(_:)``.
+public func arctan2(_ y: NDArray, _ x: NDArray) throws -> NDArray { try y.arctan2(x) }
 
 /// Hyperbolic sine of array elements.
 public func sinh(_ array: NDArray) -> NDArray { array.sinh() }
@@ -788,7 +810,9 @@ public func sinh(_ array: NDArray) -> NDArray { array.sinh() }
 public func cosh(_ array: NDArray) -> NDArray { array.cosh() }
 
 /// Hyperbolic tangent of array elements.
-public func tanh(_ array: NDArray) -> NDArray { array.tanh() }
+///
+/// - Throws: The errors of ``NDArray/tanh()``.
+public func tanh(_ array: NDArray) throws -> NDArray { try array.tanh() }
 
 /// Inverse hyperbolic sine of array elements.
 public func arcsinh(_ array: NDArray) -> NDArray { array.arcsinh() }

@@ -15,13 +15,14 @@ extension NDArray {
   // MARK: - Negation
 
   /// Negate all elements.
-  public func negated() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is `.bool` or holds dates. For
+  ///   the opposite of truth values use ``logicalNot()``.
+  public func negated() throws -> NDArray {
+    try refuse(.bool, .date, operation: "negated")
     switch storage {
     case .int64(let d):
       return NDArray(shape: shape, storage: .int64(d.map { 0 &- $0 }))
-    case .bool(let d):
-      // Negating bool treats false(0) as 0 and true(1) as -1 after int promotion
-      return NDArray(shape: shape, storage: .int64(d.map { Int64(0) &- Int64($0) }))
     case .complex128(let r, let im):
       var negR = [Double](repeating: 0, count: size)
       var negI = [Double](repeating: 0, count: size)
@@ -40,25 +41,37 @@ extension NDArray {
   /// Add two arrays element-wise.
   ///
   /// Promotes operands to their common dtype before operating. Supports
-  /// broadcasting, complex, int64, and bool arrays.
-  public func add(_ other: NDArray) -> NDArray {
-    arithmetic(.add, other)
+  /// broadcasting, complex, int64, and bool arrays. The integers added to dates are seconds.
+  ///
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.unsupportedDtype` if both arrays hold dates; `NDArrayError.dtypeMismatch`
+  ///   if one does and the other is neither `.int64` nor `.bool`.
+  public func add(_ other: NDArray) throws -> NDArray {
+    try arithmetic(.add, other)
   }
 
   /// Subtract two arrays element-wise.
   ///
   /// Promotes operands to their common dtype before operating. Supports
-  /// broadcasting, complex, int64, and bool arrays.
-  public func subtract(_ other: NDArray) -> NDArray {
-    arithmetic(.subtract, other)
+  /// broadcasting, complex, int64, and bool arrays. Dates minus dates are seconds, and so
+  /// are the integers subtracted from dates.
+  ///
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.unsupportedDtype` if both arrays are `.bool`; `NDArrayError.dtypeMismatch`
+  ///   for dates and anything but dates, or integers on the right.
+  public func subtract(_ other: NDArray) throws -> NDArray {
+    try arithmetic(.subtract, other)
   }
 
   /// Multiply two arrays element-wise.
   ///
   /// Promotes operands to their common dtype before operating. Supports
   /// broadcasting, complex, int64, and bool arrays.
-  public func multiply(_ other: NDArray) -> NDArray {
-    arithmetic(.multiply, other)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func multiply(_ other: NDArray) throws -> NDArray {
+    try arithmetic(.multiply, other)
   }
 
   /// Divide two arrays element-wise. Equivalent to NumPy's `numpy.divide`.
@@ -66,21 +79,55 @@ extension NDArray {
   /// The result is complex if either operand is, and `.float64` otherwise: two `.int64`
   /// arrays keep the fraction, and a zero divisor gives an infinity or `NaN`. For whole
   /// quotients use ``floorDivide(_:)``. Supports broadcasting.
-  public func divide(_ other: NDArray) -> NDArray {
-    arithmetic(.divide, other)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func divide(_ other: NDArray) throws -> NDArray {
+    try arithmetic(.divide, other)
   }
 
   /// Promote both operands to their common dtype and apply that dtype's kernel.
-  private func arithmetic(_ operation: ArithmeticOperation, _ other: NDArray) -> NDArray {
-    switch ArrayDType.promote(dtype, other.dtype) {
+  private func arithmetic(
+    _ operation: ArithmeticOperation, _ other: NDArray
+  ) throws -> NDArray {
+    if dtype == .date || other.dtype == .date {
+      try requireDateArithmetic(operation, other)
+      return try broadcastArithmetic(
+        operation, promoted(to: .float64), other.promoted(to: .float64))
+    }
+    if operation == .subtract && dtype == .bool && other.dtype == .bool {
+      throw NDArrayError.unsupportedDtype(operation: operation.rawValue, dtype: .bool)
+    }
+    switch ArrayDType.higher(dtype, other.dtype) {
     case .complex128:
-      return broadcastComplexArithmetic(operation, promoteToComplex(), other.promoteToComplex())
+      return try broadcastComplexArithmetic(
+        operation, promoteToComplex(), other.promoteToComplex())
     case .int64:
-      return NDArray.int64Arithmetic(
+      return try NDArray.int64Arithmetic(
         operation, promoted(to: .int64), other.promoted(to: .int64))
     default:
-      return broadcastArithmetic(
+      return try broadcastArithmetic(
         operation, promoted(to: .float64), other.promoted(to: .float64))
+    }
+  }
+
+  /// Check an operation on two arrays of which at least one holds dates.
+  ///
+  /// Two dates can be subtracted, and a date can be moved by whole seconds. Everything
+  /// else has no meaning.
+  private func requireDateArithmetic(
+    _ operation: ArithmeticOperation, _ other: NDArray
+  ) throws {
+    switch (operation, dtype, other.dtype) {
+    case (.subtract, .date, .date), (.add, .date, .int64), (.add, .date, .bool),
+      (.subtract, .date, .int64), (.subtract, .date, .bool), (.add, .int64, .date),
+      (.add, .bool, .date):
+      return
+    case (.multiply, _, _), (.divide, _, _), (.add, .date, .date):
+      throw NDArrayError.unsupportedDtype(operation: operation.rawValue, dtype: .date)
+    default:
+      throw NDArrayError.dtypeMismatch(
+        operation: operation.rawValue, lhs: dtype, rhs: other.dtype)
     }
   }
 
@@ -92,8 +139,9 @@ extension NDArray {
   ///
   /// - Parameter exponent: Scalar exponent applied to each element.
   /// - Returns: An `NDArray` of powered values, complex if `self` is complex.
-  public func power(_ exponent: Double) -> NDArray {
-    let result = power(NDArray(shape: [1], storage: .float64([exponent])))
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func power(_ exponent: Double) throws -> NDArray {
+    let result = try power(NDArray(shape: [1], storage: .float64([exponent])))
     return NDArray(shape: shape, storage: result.storage)
   }
 
@@ -103,9 +151,21 @@ extension NDArray {
   ///
   /// - Parameter other: Exponent array (broadcast-compatible).
   /// - Returns: An `NDArray` where each element is `self[i] ** other[i]`.
-  public func power(_ other: NDArray) -> NDArray {
-    guard isComplex || other.isComplex else { return broadcastPower(self, other) }
-    return broadcastComplexMap(promoteToComplex(), other.promoteToComplex(), complexPow)
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.invalidArgument` for a negative exponent if both arrays are integers,
+  ///   because the result would not be; `NDArrayError.broadcastFailure` if the shapes are
+  ///   incompatible.
+  public func power(_ other: NDArray) throws -> NDArray {
+    try refuse(.date, operation: "power")
+    try other.refuse(.date, operation: "power")
+    if dtype.isInteger, case .int64(let exponents) = other.storage, size > 0,
+      let negative = exponents.first(where: { $0 < 0 })
+    {
+      throw NDArrayError.invalidArgument(
+        operation: "power", reason: "an integer to the power \(negative) is not an integer")
+    }
+    guard isComplex || other.isComplex else { return try broadcastPower(self, other) }
+    return try broadcastComplexMap(promoteToComplex(), other.promoteToComplex(), complexPow)
   }
 
   // MARK: - Scalar Operations
@@ -113,7 +173,9 @@ extension NDArray {
   /// Add a scalar to every element. Uses vDSP for vectorised execution.
   /// - Parameter scalar: Value to add.
   /// - Returns: A new `NDArray` with the scalar added to each element.
-  public func add(_ scalar: Double) -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func add(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "add")
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_vsaddD(real, 1, &s, &result, 1, vDSP_Length(size))
@@ -123,14 +185,28 @@ extension NDArray {
   /// Subtract a scalar from every element.
   /// - Parameter scalar: Value to subtract.
   /// - Returns: A new `NDArray` with the scalar subtracted from each element.
-  public func subtract(_ scalar: Double) -> NDArray {
-    add(-scalar)
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func subtract(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "subtract")
+    return try add(-scalar)
+  }
+
+  /// `scalar - x` for every element `x`.
+  private func subtracted(from scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "subtract")
+    var result = [Double](repeating: 0, count: size)
+    var minusOne = -1.0
+    var s = scalar
+    vDSP_vsmsaD(real, 1, &minusOne, &s, &result, 1, vDSP_Length(size))
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Multiply every element by a scalar. Uses vDSP for vectorised execution.
   /// - Parameter scalar: Scaling factor.
   /// - Returns: A new `NDArray` with each element multiplied by the scalar.
-  public func multiply(_ scalar: Double) -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func multiply(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "multiply")
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_vsmulD(real, 1, &s, &result, 1, vDSP_Length(size))
@@ -140,7 +216,9 @@ extension NDArray {
   /// Divide every element by a scalar. Uses vDSP for vectorised execution.
   /// - Parameter scalar: Divisor.
   /// - Returns: A new `NDArray` with each element divided by the scalar.
-  public func divide(_ scalar: Double) -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func divide(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "divide")
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     // vDSP_vsdivD multiplies by the reciprocal, which rounds differently.
@@ -151,7 +229,9 @@ extension NDArray {
   /// Compute `scalar / x` for every element `x`. Uses vDSP for vectorised execution.
   /// - Parameter scalar: Dividend.
   /// - Returns: A new `NDArray` where each element is `scalar / element`.
-  public func scalarDivide(_ scalar: Double) -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func scalarDivide(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "scalarDivide")
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_svdivD(&s, real, 1, &result, 1, vDSP_Length(size))
@@ -178,16 +258,12 @@ extension NDArray {
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
   public func floorDivide(_ other: NDArray) throws -> NDArray {
-    for dtype in [dtype, other.dtype] where dtype == .complex128 || dtype == .date {
-      throw NDArrayError.unsupportedDtype(operation: "floorDivide", dtype: dtype)
-    }
-    guard BroadcastPlan.commonShape(shape, other.shape) != nil else {
-      throw NDArrayError.broadcastFailure(shapes: [shape, other.shape])
-    }
+    try refuse(.complex128, .date, operation: "floorDivide")
+    try other.refuse(.complex128, .date, operation: "floorDivide")
     if dtype == .float64 || other.dtype == .float64 {
-      return broadcastMap(self, other, floorQuotient)
+      return try broadcastMap(self, other, floorQuotient)
     }
-    return NDArray.int64FloorDivide(promoted(to: .int64), other.promoted(to: .int64))
+    return try NDArray.int64FloorDivide(promoted(to: .int64), other.promoted(to: .int64))
   }
 
   /// Element-wise truncating remainder (C-style `%`). Equivalent to NumPy's `numpy.fmod`.
@@ -197,8 +273,12 @@ extension NDArray {
   ///
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: A real `NDArray` of remainders.
-  public func mod(_ other: NDArray) -> NDArray {
-    broadcastMap(self, other) { $0.truncatingRemainder(dividingBy: $1) }
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func mod(_ other: NDArray) throws -> NDArray {
+    try refuse(.complex128, .date, operation: "mod")
+    try other.refuse(.complex128, .date, operation: "mod")
+    return try broadcastMap(self, other) { $0.truncatingRemainder(dividingBy: $1) }
   }
 
   /// Element-wise floor modulo (Python-style `%`). Equivalent to NumPy's `numpy.mod`.
@@ -207,8 +287,12 @@ extension NDArray {
   ///
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: A real `NDArray` of floor remainders.
-  public func floorMod(_ other: NDArray) -> NDArray {
-    broadcastMap(self, other) { dividend, divisor in
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func floorMod(_ other: NDArray) throws -> NDArray {
+    try refuse(.complex128, .date, operation: "floorMod")
+    try other.refuse(.complex128, .date, operation: "floorMod")
+    return try broadcastMap(self, other) { dividend, divisor in
       let remainder = dividend.truncatingRemainder(dividingBy: divisor)
       // Adjust for Python-style modulo
       return remainder != 0 && (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder
@@ -221,14 +305,20 @@ extension NDArray {
   /// - For 1-D arrays: inner product of vectors (complex-aware)
   /// - For 2-D arrays: matrix multiplication (complex-aware)
   /// - For N-D arrays: sum product over last axis of a and second-to-last of b
-  public func dot(_ other: NDArray) -> NDArray {
+  /// - If either has no dimensions: every element times that single value
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.shapeMismatch` if the lengths of the contracted dimensions differ.
+  public func dot(_ other: NDArray) throws -> NDArray {
+    try refuse(.date, operation: "dot")
+    try other.refuse(.date, operation: "dot")
+    if ndim == 0 || other.ndim == 0 { return try multiply(other) }
     let useComplex = isComplex || other.isComplex
     let a = useComplex ? promoteToComplex() : self
     let b = useComplex ? other.promoteToComplex() : other
 
     // 1D x 1D: inner product
     if a.ndim == 1 && b.ndim == 1 {
-      precondition(a.size == b.size, "Vectors must have same length for dot product")
+      try requireEqual(a.size, b.size, other, operation: "dot")
       if useComplex {
         return complexDot1D(a, b)
       }
@@ -239,34 +329,50 @@ extension NDArray {
 
     // 2D x 2D: matrix multiplication
     if a.ndim == 2 && b.ndim == 2 {
-      return a.matmul(b)
+      return try a.matmul(b)
     }
 
     // 2D x 1D: matrix-vector multiplication
     if a.ndim == 2 && b.ndim == 1 {
-      precondition(a.shape[1] == b.size, "Inner dimensions must match")
+      try requireEqual(a.shape[1], b.size, other, operation: "dot")
       return a.matvec(b)
     }
 
     // 1D x 2D: vector-matrix multiplication
     if a.ndim == 1 && b.ndim == 2 {
-      precondition(a.size == b.shape[0], "Inner dimensions must match")
+      try requireEqual(a.size, b.shape[0], other, operation: "dot")
       return a.vecmat(b)
     }
 
     // General N-D case
-    return a.generalDot(b)
+    return try a.generalDot(b)
+  }
+
+  /// Check that two dimensions that are summed over together have the same length.
+  private func requireEqual(
+    _ length: Int, _ otherLength: Int, _ other: NDArray, operation: String
+  ) throws {
+    guard length == otherLength else {
+      throw NDArrayError.shapeMismatch(operation: operation, shapes: [shape, other.shape])
+    }
   }
 
   /// Matrix multiplication (2D x 2D). Supports complex arrays.
-  public func matmul(_ other: NDArray) -> NDArray {
-    precondition(ndim == 2 && other.ndim == 2, "Both arrays must be 2D for matmul")
-    precondition(
-      shape[1] == other.shape[0], "Inner dimensions must match: \(shape[1]) != \(other.shape[0])")
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.invalidArgument` if either is not 2-D; `NDArrayError.shapeMismatch` if the
+  ///   first has another number of columns than the second has rows.
+  public func matmul(_ other: NDArray) throws -> NDArray {
+    try refuse(.date, operation: "matmul")
+    try other.refuse(.date, operation: "matmul")
+    try requireDimensions(2, operation: "matmul")
+    try other.requireDimensions(2, operation: "matmul")
+    try requireEqual(shape[1], other.shape[0], other, operation: "matmul")
 
     let m = shape[0]
     let k = shape[1]
     let n = other.shape[1]
+    try NDArray.checkedElementCount(of: [m, n], operation: "matmul")
 
     // vDSP stops the program for an empty matrix. A sum over nothing is zero.
     guard m > 0 && k > 0 && n > 0 else {
@@ -354,15 +460,13 @@ extension NDArray {
   }
 
   /// General N-D dot product: sum over last axis of a and second-to-last of b.
-  private func generalDot(_ other: NDArray) -> NDArray {
+  private func generalDot(_ other: NDArray) throws -> NDArray {
     // Sum over last axis of self and second-to-last axis of other
     // For now, implement a simplified version for common cases
     let aLastAxis = ndim - 1
     let bSecondLastAxis = other.ndim >= 2 ? other.ndim - 2 : 0
 
-    precondition(
-      shape[aLastAxis] == other.shape[bSecondLastAxis],
-      "Contracting dimensions must match")
+    try requireEqual(shape[aLastAxis], other.shape[bSecondLastAxis], other, operation: "dot")
 
     // Build result shape: a.shape[:-1] + b.shape[:-2] + b.shape[-1:]
     var resultShape: [Int] = []
@@ -376,6 +480,7 @@ extension NDArray {
       resultShape.append(other.shape[other.ndim - 1])
     }
     if resultShape.isEmpty { resultShape = [1] }
+    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: "dot")
 
     let k = shape[aLastAxis]  // contracting dimension
 
@@ -384,7 +489,7 @@ extension NDArray {
     let bOuterSize =
       other.ndim >= 2 ? other.shape.dropLast(2).reduce(1, *) * other.shape[other.ndim - 1] : 1
 
-    var resultData = [Double](repeating: 0, count: resultShape.reduce(1, *))
+    var resultData = [Double](repeating: 0, count: resultSize)
 
     // Simple nested loop implementation
     let aStride = k
@@ -423,8 +528,20 @@ extension NDArray {
 
   /// Compute the cross product of two 3D vectors.
   /// Returns a vector perpendicular to both inputs.
-  public func cross(_ other: NDArray) -> NDArray {
-    precondition(size == 3 && other.size == 3, "Cross product requires 3-element vectors")
+  ///
+  /// - Parameter other: Second vector. Like the first one, it has 3 elements, which lie
+  ///   along its last axis.
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates or both are `.bool`;
+  ///   `NDArrayError.shapeMismatch` if they are not two vectors of 3 elements.
+  public func cross(_ other: NDArray) throws -> NDArray {
+    try refuse(.date, operation: "cross")
+    try other.refuse(.date, operation: "cross")
+    if dtype == .bool && other.dtype == .bool {
+      throw NDArrayError.unsupportedDtype(operation: "cross", dtype: .bool)
+    }
+    guard size == 3 && other.size == 3 && shape.last == 3 && other.shape.last == 3 else {
+      throw NDArrayError.shapeMismatch(operation: "cross", shapes: [shape, other.shape])
+    }
 
     let a = real
     let b = other.real
@@ -446,18 +563,20 @@ extension NDArray {
   /// - For 1-D inputs: same as ``dot(_:)``.
   /// - For N-D inputs: contracts the last axis of both arrays, producing a result
   ///   with shape `self.shape[:-1] + other.shape[:-1]`.
+  /// - If either has no dimensions: every element times that single value.
   ///
   /// - Parameter other: Second operand. Last dimensions must match.
   /// - Returns: A new `NDArray` inner product.
-  public func inner(_ other: NDArray) -> NDArray {
-    if ndim == 1 && other.ndim == 1 {
-      return dot(other)
-    }
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.shapeMismatch` if the last dimensions differ in length.
+  public func inner(_ other: NDArray) throws -> NDArray {
+    try refuse(.date, operation: "inner")
+    try other.refuse(.date, operation: "inner")
+    if ndim == 0 || other.ndim == 0 { return try multiply(other) }
 
     // Sum over last axis of both arrays
-    precondition(
-      shape[ndim - 1] == other.shape[other.ndim - 1],
-      "Last dimensions must match for inner product")
+    try requireEqual(shape[ndim - 1], other.shape[other.ndim - 1], other, operation: "inner")
+    if ndim == 1 && other.ndim == 1 { return try dot(other) }
 
     // Build result shape
     var resultShape: [Int] = []
@@ -468,13 +587,14 @@ extension NDArray {
       resultShape.append(other.shape[i])
     }
     if resultShape.isEmpty { resultShape = [1] }
+    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: "inner")
 
     let k = shape[ndim - 1]  // contracting dimension
     let aOuterSize = shape.dropLast().reduce(1, *)
     let bOuterSize = other.shape.dropLast().reduce(1, *)
     let (aReal, bReal) = (real, other.real)
 
-    var resultData = [Double](repeating: 0, count: resultShape.reduce(1, *))
+    var resultData = [Double](repeating: 0, count: resultSize)
 
     for i in 0..<aOuterSize {
       for j in 0..<bOuterSize {
@@ -498,11 +618,18 @@ extension NDArray {
   ///
   /// - Parameter other: Second vector.
   /// - Returns: A 2-D `NDArray` of shape `[self.size, other.size]`.
-  public func outer(_ other: NDArray) -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
+  public func outer(_ other: NDArray) throws -> NDArray {
+    try refuse(.date, operation: "outer")
+    try other.refuse(.date, operation: "outer")
+    let resultSize = try NDArray.checkedElementCount(
+      of: [size, other.size], operation: "outer")
+
     // Row-major storage is already the flattened order.
     let (a, b) = (real, other.real)
 
-    var result = [Double](repeating: 0, count: a.count * b.count)
+    var result = [Double](repeating: 0, count: resultSize)
 
     for i in 0..<a.count {
       for j in 0..<b.count {
@@ -597,11 +724,15 @@ extension NDArray {
 
   /// Element-wise equality comparison.
   /// Returns NDArray with 1.0 where equal, 0.0 where not equal.
-  public func equal(_ other: NDArray) -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func equal(_ other: NDArray) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: "equal")
     guard isComplex || other.isComplex else {
-      return broadcastMap(self, other) { $0 == $1 ? 1.0 : 0.0 }
+      return try broadcastMap(self, other) { $0 == $1 ? 1.0 : 0.0 }
     }
-    return broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
+    return try broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
       $0.re == $1.re && $0.im == $1.im
     }
   }
@@ -609,37 +740,57 @@ extension NDArray {
   /// Element-wise inequality comparison.
   /// Returns NDArray with 1.0 where not equal, 0.0 where equal.
   /// For complex arrays, checks both real and imaginary parts.
-  public func notEqual(_ other: NDArray) -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func notEqual(_ other: NDArray) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: "notEqual")
     guard isComplex || other.isComplex else {
-      return broadcastMap(self, other) { $0 != $1 ? 1.0 : 0.0 }
+      return try broadcastMap(self, other) { $0 != $1 ? 1.0 : 0.0 }
     }
-    return broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
+    return try broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
       $0.re != $1.re || $0.im != $1.im
     }
   }
 
   /// Element-wise less than comparison.
   /// Returns NDArray with 1.0 where a < b, 0.0 otherwise.
-  public func less(_ other: NDArray) -> NDArray {
-    broadcastMap(self, other) { $0 < $1 ? 1.0 : 0.0 }
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func less(_ other: NDArray) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: "less")
+    return try broadcastMap(self, other) { $0 < $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise less than or equal comparison.
   /// Returns NDArray with 1.0 where a <= b, 0.0 otherwise.
-  public func lessEqual(_ other: NDArray) -> NDArray {
-    broadcastMap(self, other) { $0 <= $1 ? 1.0 : 0.0 }
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func lessEqual(_ other: NDArray) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: "lessEqual")
+    return try broadcastMap(self, other) { $0 <= $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise greater than comparison.
   /// Returns NDArray with 1.0 where a > b, 0.0 otherwise.
-  public func greater(_ other: NDArray) -> NDArray {
-    broadcastMap(self, other) { $0 > $1 ? 1.0 : 0.0 }
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func greater(_ other: NDArray) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: "greater")
+    return try broadcastMap(self, other) { $0 > $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise greater than or equal comparison.
   /// Returns NDArray with 1.0 where a >= b, 0.0 otherwise.
-  public func greaterEqual(_ other: NDArray) -> NDArray {
-    broadcastMap(self, other) { $0 >= $1 ? 1.0 : 0.0 }
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func greaterEqual(_ other: NDArray) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: "greaterEqual")
+    return try broadcastMap(self, other) { $0 >= $1 ? 1.0 : 0.0 }
   }
 
   /// Element-wise equality with scalar.
@@ -653,23 +804,35 @@ extension NDArray {
   }
 
   /// Element-wise less than with scalar.
-  public func less(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { $0 < scalar ? 1.0 : 0.0 }))
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func less(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "less")
+    return NDArray(shape: shape, storage: .float64(real.map { $0 < scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise less than or equal with scalar.
-  public func lessEqual(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { $0 <= scalar ? 1.0 : 0.0 }))
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func lessEqual(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "lessEqual")
+    return NDArray(shape: shape, storage: .float64(real.map { $0 <= scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise greater than with scalar.
-  public func greater(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { $0 > scalar ? 1.0 : 0.0 }))
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func greater(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "greater")
+    return NDArray(shape: shape, storage: .float64(real.map { $0 > scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise greater than or equal with scalar.
-  public func greaterEqual(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { $0 >= scalar ? 1.0 : 0.0 }))
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func greaterEqual(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "greaterEqual")
+    return NDArray(shape: shape, storage: .float64(real.map { $0 >= scalar ? 1.0 : 0.0 }))
   }
 
   // MARK: - Where (conditional selection)
@@ -678,30 +841,46 @@ extension NDArray {
   /// Where condition is non-zero, return x, else return y.
   /// For complex conditions, an element is non-zero if either part is non-zero.
   /// Preserves complex dtype if either x or y is complex.
-  public static func `where`(_ condition: NDArray, _ x: NDArray, _ y: NDArray) -> NDArray {
-    broadcastSelect(condition, x, y)
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of `x` and `y` holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public static func `where`(_ condition: NDArray, _ x: NDArray, _ y: NDArray) throws -> NDArray {
+    try x.requireDatesOnlyWithDates(y, operation: "where")
+    return try broadcastSelect(condition, x, y)
   }
 }
 
 // MARK: - Free Functions for Comparisons
 
 /// Element-wise equality.
-public func equal(_ a: NDArray, _ b: NDArray) -> NDArray { a.equal(b) }
+///
+/// - Throws: The errors of ``NDArray/equal(_:)``.
+public func equal(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.equal(b) }
 
 /// Element-wise inequality.
-public func notEqual(_ a: NDArray, _ b: NDArray) -> NDArray { a.notEqual(b) }
+///
+/// - Throws: The errors of ``NDArray/notEqual(_:)``.
+public func notEqual(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.notEqual(b) }
 
 /// Element-wise less than.
-public func less(_ a: NDArray, _ b: NDArray) -> NDArray { a.less(b) }
+///
+/// - Throws: The errors of ``NDArray/less(_:)``.
+public func less(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.less(b) }
 
 /// Element-wise less than or equal.
-public func lessEqual(_ a: NDArray, _ b: NDArray) -> NDArray { a.lessEqual(b) }
+///
+/// - Throws: The errors of ``NDArray/lessEqual(_:)``.
+public func lessEqual(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.lessEqual(b) }
 
 /// Element-wise greater than.
-public func greater(_ a: NDArray, _ b: NDArray) -> NDArray { a.greater(b) }
+///
+/// - Throws: The errors of ``NDArray/greater(_:)``.
+public func greater(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.greater(b) }
 
 /// Element-wise greater than or equal.
-public func greaterEqual(_ a: NDArray, _ b: NDArray) -> NDArray { a.greaterEqual(b) }
+///
+/// - Throws: The errors of ``NDArray/greaterEqual(_:)``.
+public func greaterEqual(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.greaterEqual(b) }
 
 /// Element-wise NaN check.
 public func isnan(_ array: NDArray) -> NDArray { array.isnan() }
@@ -713,141 +892,223 @@ public func isinf(_ array: NDArray) -> NDArray { array.isinf() }
 public func isfinite(_ array: NDArray) -> NDArray { array.isfinite() }
 
 /// Element-wise logical AND.
-public func logicalAnd(_ a: NDArray, _ b: NDArray) -> NDArray { a.logicalAnd(b) }
+///
+/// - Throws: The errors of ``NDArray/logicalAnd(_:)``.
+public func logicalAnd(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.logicalAnd(b) }
 
 /// Element-wise logical OR.
-public func logicalOr(_ a: NDArray, _ b: NDArray) -> NDArray { a.logicalOr(b) }
+///
+/// - Throws: The errors of ``NDArray/logicalOr(_:)``.
+public func logicalOr(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.logicalOr(b) }
 
 /// Element-wise logical XOR.
-public func logicalXor(_ a: NDArray, _ b: NDArray) -> NDArray { a.logicalXor(b) }
+///
+/// - Throws: The errors of ``NDArray/logicalXor(_:)``.
+public func logicalXor(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.logicalXor(b) }
 
 /// Element-wise logical NOT.
-public func logicalNot(_ array: NDArray) -> NDArray { array.logicalNot() }
+///
+/// - Throws: The errors of ``NDArray/logicalNot()``.
+public func logicalNot(_ array: NDArray) throws -> NDArray { try array.logicalNot() }
 
 // MARK: - Free Functions for Linear Algebra
 
 /// Dot product of two arrays.
-public func dot(_ a: NDArray, _ b: NDArray) -> NDArray { a.dot(b) }
+///
+/// - Throws: The errors of ``NDArray/dot(_:)``.
+public func dot(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.dot(b) }
 
 /// Matrix multiplication.
-public func matmul(_ a: NDArray, _ b: NDArray) -> NDArray { a.matmul(b) }
+///
+/// - Throws: The errors of ``NDArray/matmul(_:)``.
+public func matmul(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.matmul(b) }
 
 /// Cross product of two 3D vectors.
-public func cross(_ a: NDArray, _ b: NDArray) -> NDArray { a.cross(b) }
+///
+/// - Throws: The errors of ``NDArray/cross(_:)``.
+public func cross(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.cross(b) }
 
 /// Inner product of two arrays.
-public func inner(_ a: NDArray, _ b: NDArray) -> NDArray { a.inner(b) }
+///
+/// - Throws: The errors of ``NDArray/inner(_:)``.
+public func inner(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.inner(b) }
 
 /// Outer product of two arrays.
-public func outer(_ a: NDArray, _ b: NDArray) -> NDArray { a.outer(b) }
+///
+/// - Throws: The errors of ``NDArray/outer(_:)``.
+public func outer(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.outer(b) }
 
 // MARK: - Operators
 
 extension NDArray {
   /// Element-wise addition with broadcasting. Equivalent to NumPy's `+` operator.
-  public static func + (lhs: NDArray, rhs: NDArray) -> NDArray {
-    lhs.add(rhs)
+  ///
+  /// - Throws: The errors of ``add(_:)``.
+  public static func + (lhs: NDArray, rhs: NDArray) throws -> NDArray {
+    try lhs.add(rhs)
   }
 
   /// Element-wise subtraction with broadcasting. Equivalent to NumPy's `-` operator.
-  public static func - (lhs: NDArray, rhs: NDArray) -> NDArray {
-    lhs.subtract(rhs)
+  ///
+  /// - Throws: The errors of ``subtract(_:)``.
+  public static func - (lhs: NDArray, rhs: NDArray) throws -> NDArray {
+    try lhs.subtract(rhs)
   }
 
   /// Element-wise multiplication with broadcasting. Equivalent to NumPy's `*` operator.
-  public static func * (lhs: NDArray, rhs: NDArray) -> NDArray {
-    lhs.multiply(rhs)
+  ///
+  /// - Throws: The errors of ``multiply(_:)``.
+  public static func * (lhs: NDArray, rhs: NDArray) throws -> NDArray {
+    try lhs.multiply(rhs)
   }
 
   /// Element-wise division with broadcasting. Equivalent to NumPy's `/` operator.
-  public static func / (lhs: NDArray, rhs: NDArray) -> NDArray {
-    lhs.divide(rhs)
+  ///
+  /// - Throws: The errors of ``divide(_:)``.
+  public static func / (lhs: NDArray, rhs: NDArray) throws -> NDArray {
+    try lhs.divide(rhs)
   }
 
   /// Unary negation of all elements.
-  public static prefix func - (array: NDArray) -> NDArray {
-    array.negated()
+  ///
+  /// - Throws: The errors of ``negated()``.
+  public static prefix func - (array: NDArray) throws -> NDArray {
+    try array.negated()
   }
 
   /// Add a scalar to every element.
-  public static func + (lhs: NDArray, rhs: Double) -> NDArray {
-    lhs.add(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func + (lhs: NDArray, rhs: Double) throws -> NDArray {
+    try lhs.add(rhs)
   }
 
   /// Add a scalar to every element (scalar on the left).
-  public static func + (lhs: Double, rhs: NDArray) -> NDArray {
-    rhs.add(lhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func + (lhs: Double, rhs: NDArray) throws -> NDArray {
+    try rhs.add(lhs)
   }
 
   /// Subtract a scalar from every element.
-  public static func - (lhs: NDArray, rhs: Double) -> NDArray {
-    lhs.subtract(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func - (lhs: NDArray, rhs: Double) throws -> NDArray {
+    try lhs.subtract(rhs)
   }
 
   /// Subtract every element from a scalar (scalar on the left).
-  public static func - (lhs: Double, rhs: NDArray) -> NDArray {
-    rhs.negated().add(lhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func - (lhs: Double, rhs: NDArray) throws -> NDArray {
+    try rhs.subtracted(from: lhs)
   }
 
   /// Multiply every element by a scalar.
-  public static func * (lhs: NDArray, rhs: Double) -> NDArray {
-    lhs.multiply(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func * (lhs: NDArray, rhs: Double) throws -> NDArray {
+    try lhs.multiply(rhs)
   }
 
   /// Multiply every element by a scalar (scalar on the left).
-  public static func * (lhs: Double, rhs: NDArray) -> NDArray {
-    rhs.multiply(lhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func * (lhs: Double, rhs: NDArray) throws -> NDArray {
+    try rhs.multiply(lhs)
   }
 
   /// Divide every element by a scalar.
-  public static func / (lhs: NDArray, rhs: Double) -> NDArray {
-    lhs.divide(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func / (lhs: NDArray, rhs: Double) throws -> NDArray {
+    try lhs.divide(rhs)
   }
 
   /// Divide a scalar by every element (scalar on the left).
-  public static func / (lhs: Double, rhs: NDArray) -> NDArray {
-    rhs.scalarDivide(lhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func / (lhs: Double, rhs: NDArray) throws -> NDArray {
+    try rhs.scalarDivide(lhs)
   }
 
   // MARK: - Compound Assignment Operators
+  //
+  // An array on the right must leave the array on the left its shape and dtype, because
+  // the variable is declared as what it holds. Use `a = try a + b` for anything else.
 
-  /// Add `rhs` to `lhs` in place, with broadcasting.
-  public static func += (lhs: inout NDArray, rhs: NDArray) {
-    lhs = lhs.add(rhs)
+  /// Add `rhs` to `lhs` in place, with broadcasting of `rhs`.
+  ///
+  /// - Throws: The errors of ``add(_:)``; `NDArrayError.shapeMismatch` or
+  ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
+  ///   which is then unchanged.
+  public static func += (lhs: inout NDArray, rhs: NDArray) throws {
+    try lhs.replace(with: lhs + rhs, operation: "+=")
   }
 
-  /// Subtract `rhs` from `lhs` in place, with broadcasting.
-  public static func -= (lhs: inout NDArray, rhs: NDArray) {
-    lhs = lhs.subtract(rhs)
+  /// Subtract `rhs` from `lhs` in place, with broadcasting of `rhs`.
+  ///
+  /// - Throws: The errors of ``subtract(_:)``; `NDArrayError.shapeMismatch` or
+  ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
+  ///   which is then unchanged.
+  public static func -= (lhs: inout NDArray, rhs: NDArray) throws {
+    try lhs.replace(with: lhs - rhs, operation: "-=")
   }
 
-  /// Multiply `lhs` by `rhs` in place, with broadcasting.
-  public static func *= (lhs: inout NDArray, rhs: NDArray) {
-    lhs = lhs.multiply(rhs)
+  /// Multiply `lhs` by `rhs` in place, with broadcasting of `rhs`.
+  ///
+  /// - Throws: The errors of ``multiply(_:)``; `NDArrayError.shapeMismatch` or
+  ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
+  ///   which is then unchanged.
+  public static func *= (lhs: inout NDArray, rhs: NDArray) throws {
+    try lhs.replace(with: lhs * rhs, operation: "*=")
   }
 
-  /// Divide `lhs` by `rhs` in place, with broadcasting.
-  public static func /= (lhs: inout NDArray, rhs: NDArray) {
-    lhs = lhs.divide(rhs)
+  /// Divide `lhs` by `rhs` in place, with broadcasting of `rhs`.
+  ///
+  /// - Throws: The errors of ``divide(_:)``; `NDArrayError.shapeMismatch` or
+  ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
+  ///   which is then unchanged.
+  public static func /= (lhs: inout NDArray, rhs: NDArray) throws {
+    try lhs.replace(with: lhs / rhs, operation: "/=")
   }
 
   /// Add scalar `rhs` to every element of `lhs` in place.
-  public static func += (lhs: inout NDArray, rhs: Double) {
-    lhs = lhs.add(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  public static func += (lhs: inout NDArray, rhs: Double) throws {
+    lhs = try lhs.add(rhs)
   }
 
   /// Subtract scalar `rhs` from every element of `lhs` in place.
-  public static func -= (lhs: inout NDArray, rhs: Double) {
-    lhs = lhs.subtract(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  public static func -= (lhs: inout NDArray, rhs: Double) throws {
+    lhs = try lhs.subtract(rhs)
   }
 
   /// Multiply every element of `lhs` by scalar `rhs` in place.
-  public static func *= (lhs: inout NDArray, rhs: Double) {
-    lhs = lhs.multiply(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  public static func *= (lhs: inout NDArray, rhs: Double) throws {
+    lhs = try lhs.multiply(rhs)
   }
 
   /// Divide every element of `lhs` by scalar `rhs` in place.
-  public static func /= (lhs: inout NDArray, rhs: Double) {
-    lhs = lhs.divide(rhs)
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  public static func /= (lhs: inout NDArray, rhs: Double) throws {
+    lhs = try lhs.divide(rhs)
+  }
+
+  /// Store the result of an in-place operation that must not change the shape or dtype.
+  private mutating func replace(with result: NDArray, operation: String) throws {
+    guard result.shape == shape else {
+      throw NDArrayError.shapeMismatch(operation: operation, shapes: [shape, result.shape])
+    }
+    guard result.dtype == dtype else {
+      throw NDArrayError.dtypeMismatch(operation: operation, lhs: dtype, rhs: result.dtype)
+    }
+    self = result
   }
 }

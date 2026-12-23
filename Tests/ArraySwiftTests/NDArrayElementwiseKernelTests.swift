@@ -19,11 +19,11 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let row = try NDArray(shape: [1, 3], boolData: [true, true, false])
 
         // np.logical_and([[1], [0], [1]], [[1, 1, 0]]).astype(int)
-        assertBool(column.logicalAnd(row), [3, 3], [1, 1, 0, 0, 0, 0, 1, 1, 0])
+        try assertBool(column.logicalAnd(row), [3, 3], [1, 1, 0, 0, 0, 0, 1, 1, 0])
         // np.logical_or([[1], [0], [1]], [[1, 1, 0]]).astype(int)
-        assertBool(column.logicalOr(row), [3, 3], [1, 1, 1, 1, 1, 0, 1, 1, 1])
+        try assertBool(column.logicalOr(row), [3, 3], [1, 1, 1, 1, 1, 0, 1, 1, 1])
         // np.logical_xor([[1], [0], [1]], [[1, 1, 0]]).astype(int)
-        assertBool(column.logicalXor(row), [3, 3], [0, 0, 1, 1, 1, 0, 0, 0, 1])
+        try assertBool(column.logicalXor(row), [3, 3], [0, 0, 1, 1, 1, 0, 0, 0, 1])
     }
 
     func testBoolLogicalOperationsBroadcastSingleElement() throws {
@@ -31,10 +31,10 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let vector = try NDArray(shape: [3], boolData: [true, false, true])
 
         // np.logical_and([True], [True, False, True]).astype(int), and so on
-        assertBool(one.logicalAnd(vector), [3], [1, 0, 1])
-        assertBool(vector.logicalAnd(one), [3], [1, 0, 1])
-        assertBool(one.logicalOr(vector), [3], [1, 1, 1])
-        assertBool(one.logicalXor(vector), [3], [0, 1, 0])
+        try assertBool(one.logicalAnd(vector), [3], [1, 0, 1])
+        try assertBool(vector.logicalAnd(one), [3], [1, 0, 1])
+        try assertBool(one.logicalOr(vector), [3], [1, 1, 1])
+        try assertBool(one.logicalXor(vector), [3], [0, 1, 0])
     }
 
     // MARK: - int64 division
@@ -43,12 +43,13 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let a = try NDArray(shape: [4], int64Data: [7, -7, 7, -7])
         let b = try NDArray(shape: [4], int64Data: [2, 2, -2, -2])
         // np.array([7, -7, 7, -7]) / np.array([2, 2, -2, -2])
-        for result in [a / b, a.flip().flip() / b] {
+        for result in try [a / b, a.flip().flip() / b] {
             XCTAssertEqual(result.dtype, .float64)
             XCTAssertEqual(result.real, [3.5, -3.5, -3.5, 3.5])
         }
-        var inPlace = a
-        inPlace /= b
+        // The array on the left keeps its dtype, so it has to be .float64 already.
+        var inPlace = try NDArray(shape: [4], data: [7, -7, 7, -7])
+        try inPlace /= b
         XCTAssertEqual(inPlace.real, [3.5, -3.5, -3.5, 3.5])
         // np.array([-2**63, 2**63 - 1]) / -1
         let limits = try NDArray(shape: [2], int64Data: [.min, .max])
@@ -71,7 +72,7 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
             XCTAssertTrue(result.real[2].isNaN)
         }
         // 0 / np.array([7, -7, 0])
-        let quotient = (zero / a).real
+        let quotient = try (zero / a).real
         XCTAssertEqual(quotient[0], 0)
         XCTAssertEqual(quotient[1], 0)
         XCTAssertTrue(quotient[2].isNaN)
@@ -157,19 +158,19 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
 
     func testComplexArithmeticBroadcastsInThreeDimensions() throws {
         // z + w
-        assertComplex(
+        try assertComplex(
             z.add(w), [2, 3, 2], [2, 3, 1, 2, 3, 4, 4, 5, 3, 4, 5, 6],
             [4, 5, 5, 6, 1, 2, 2, 3, 3, 4, -1, 0])
         // z - w
-        assertComplex(
+        try assertComplex(
             z.subtract(w), [2, 3, 2], [0, 1, 1, 2, -1, 0, 2, 3, 3, 4, 1, 2],
             [2, 3, 1, 2, 5, 6, 0, 1, -1, 0, 3, 4])
         // z * w
-        assertComplex(
+        try assertComplex(
             z.multiply(w), [2, 3, 2], [-2, -2, -6, -8, 8, 12, 2, 2, -2, -4, 8, 12],
             [4, 6, 2, 4, 4, 4, 4, 6, 6, 8, -4, -4])
         // z / w
-        assertComplex(
+        try assertComplex(
             z.divide(w), [2, 3, 2], [2, 3, 1.5, 2, -0.5, -0.5, 2, 3, 0.5, 1, 0.5, 0.5],
             [1, 1, -0.5, -1, 1, 1.5, -1, -1, -1.5, -2, 1, 1.5])
         // np.array([[1], [2], [4]]) - z
@@ -188,22 +189,22 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let other = try NDArray.complexArray(shape: [3, 1], real: [1, 2, 0], imag: [3, 4, 0])
         // (z == np.array([[1+3j], [2+4j], [0]])).astype(float)
         let equal: [Double] = [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
-        XCTAssertEqual(z.equal(other).shape, [2, 3, 2])
-        XCTAssertEqual(z.equal(other).real, equal)
-        XCTAssertEqual(z.notEqual(other).real, equal.map { 1 - $0 })
+        try XCTAssertEqual(z.equal(other).shape, [2, 3, 2])
+        try XCTAssertEqual(z.equal(other).real, equal)
+        try XCTAssertEqual(z.notEqual(other).real, equal.map { 1 - $0 })
     }
 
     func testInt64ArithmeticBroadcastsInThreeDimensions() throws {
         let a = try NDArray(shape: [2, 1, 2], int64Data: [10, 20, 30, 40])
         let b = try NDArray(shape: [3, 1], int64Data: [1, 2, 4])
-        XCTAssertEqual(a.add(b).shape, [2, 3, 2])
+        try XCTAssertEqual(a.add(b).shape, [2, 3, 2])
         // a + b, a - b, a * b, a // b, a / b
-        XCTAssertEqual(a.add(b).int64Data, [11, 21, 12, 22, 14, 24, 31, 41, 32, 42, 34, 44])
-        XCTAssertEqual(a.subtract(b).int64Data, [9, 19, 8, 18, 6, 16, 29, 39, 28, 38, 26, 36])
-        XCTAssertEqual(a.multiply(b).int64Data, [10, 20, 20, 40, 40, 80, 30, 40, 60, 80, 120, 160])
+        try XCTAssertEqual(a.add(b).int64Data, [11, 21, 12, 22, 14, 24, 31, 41, 32, 42, 34, 44])
+        try XCTAssertEqual(a.subtract(b).int64Data, [9, 19, 8, 18, 6, 16, 29, 39, 28, 38, 26, 36])
+        try XCTAssertEqual(a.multiply(b).int64Data, [10, 20, 20, 40, 40, 80, 30, 40, 60, 80, 120, 160])
         XCTAssertEqual(
             try a.floorDivide(b).int64Data, [10, 20, 5, 10, 2, 5, 30, 40, 15, 20, 7, 10])
-        XCTAssertEqual(
+        try XCTAssertEqual(
             a.divide(b).real, [10, 20, 5, 10, 2.5, 5, 30, 40, 15, 20, 7.5, 10])
         // (b * 10) // (a // 10)
         let tens = try NDArray(shape: [3, 1], int64Data: [10, 20, 40])
@@ -219,17 +220,17 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let b = try NDArray(shape: [3, 1], int64Data: [1, 2, 0])
         let comparisons: [((NDArray, NDArray) throws -> NDArray, [Double], [Double])] = [
             // a == b, then (a == 1) == b
-            ({ $0.equal($1) }, [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1]),
+            ({ try $0.equal($1) }, [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1]),
             // a != b, then (a == 1) != b
-            ({ $0.notEqual($1) }, [0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0], [0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0]),
+            ({ try $0.notEqual($1) }, [0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0], [0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0]),
             // a < b, then (a == 1) < b
-            ({ $0.less($1) }, [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0], [0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0]),
+            ({ try $0.less($1) }, [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0], [0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0]),
             // a <= b, then (a == 1) <= b
-            ({ $0.lessEqual($1) }, [1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1], [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]),
+            ({ try $0.lessEqual($1) }, [1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1], [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]),
             // a > b, then (a == 1) > b
-            ({ $0.greater($1) }, [0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+            ({ try $0.greater($1) }, [0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
             // a >= b, then (a == 1) >= b
-            ({ $0.greaterEqual($1) }, [1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1], [1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1]),
+            ({ try $0.greaterEqual($1) }, [1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1], [1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1]),
         ]
         for (compare, integers, bools) in comparisons {
             try XCTAssertEqual(compare(a, b).shape, [2, 3, 2])
@@ -242,16 +243,16 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let p = try NDArray(shape: [2, 1, 2], boolData: [true, false, false, false])
         let q = try NDArray(shape: [3, 1], boolData: [true, false, true])
         // np.logical_and(p, q), np.logical_or(p, q), np.logical_xor(p, q)
-        assertBool(p.logicalAnd(q), [2, 3, 2], [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
-        assertBool(p.logicalOr(q), [2, 3, 2], [1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 1, 1])
-        assertBool(p.logicalXor(q), [2, 3, 2], [0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1])
+        try assertBool(p.logicalAnd(q), [2, 3, 2], [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
+        try assertBool(p.logicalOr(q), [2, 3, 2], [1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 1, 1])
+        try assertBool(p.logicalXor(q), [2, 3, 2], [0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1])
     }
 
     func testWhereBroadcastsThreeOperands() throws {
         let p = try NDArray(shape: [2, 1, 2], boolData: [true, false, false, false])
         let y = NDArray([-1.0, -2.0])
         // np.where(p, w, [-1., -2.])
-        assertComplex(
+        try assertComplex(
             NDArray.where(p, w, y), [2, 3, 2], [1, -2, 0, -2, 2, -2, -1, -2, -1, -2, -1, -2],
             [1, 0, 2, 0, -2, 0, 0, 0, 0, 0, 0, 0])
         // Only the last operand has the leading dimension:
@@ -285,7 +286,7 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                 // Bools count as 0 and 1.
                 let (ia, ib) = (a.real.map { Int64($0) }, b.real.map { Int64($0) })
                 let context = "\(a.dtype) \(shapeA), \(b.dtype) \(shapeB)"
-                let expected: [(NDArray, [Int64])] = [
+                let expected: [(NDArray, [Int64])] = try [
                     (a.add(b), pairs.map { ia[$0] &+ ib[$1] }),
                     (a.subtract(b), pairs.map { ia[$0] &- ib[$1] }),
                     (a.multiply(b), pairs.map { ia[$0] &* ib[$1] }),
@@ -298,7 +299,7 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                     XCTAssertEqual(result.shape, shape, context)
                     XCTAssertEqual(result.int64Data, values, context)
                 }
-                let quotient = a.divide(b)
+                let quotient = try a.divide(b)
                 XCTAssertEqual(quotient.shape, shape, context)
                 XCTAssertEqual(quotient.dtype, .float64, context)
                 XCTAssertEqual(quotient.real, pairs.map { a.real[$0] / b.real[$1] }, context)
@@ -311,7 +312,7 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                     let or = try pairs.map { try a.isNonZero(at: $0) || b.isNonZero(at: $1) }
                     let xor = try pairs.map { try a.isNonZero(at: $0) != b.isNonZero(at: $1) }
                     let dtype: ArrayDType = a.dtype == .bool && b.dtype == .bool ? .bool : .float64
-                    for (result, truth) in [
+                    for (result, truth) in try [
                         (a.logicalAnd(b), and), (a.logicalOr(b), or), (a.logicalXor(b), xor),
                     ] {
                         XCTAssertEqual(result.dtype, dtype, context)
@@ -326,14 +327,15 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
     /// Broadcasting gives the same bits as expanding the operands first.
     func testComplexOperationsMatchExpandedOperands() throws {
         let operations: [(String, (NDArray, NDArray) throws -> NDArray)] = [
-            ("+", { $0.add($1) }), ("-", { $0.subtract($1) }), ("*", { $0.multiply($1) }),
-            ("/", { $0.divide($1) }), ("**", { $0.power($1) }), ("==", { $0.equal($1) }),
-            ("!=", { $0.notEqual($1) }),
+            ("+", { try $0.add($1) }), ("-", { try $0.subtract($1) }), ("*", { try $0.multiply($1) }),
+            ("/", { try $0.divide($1) }), ("**", { try $0.power($1) }), ("==", { try $0.equal($1) }),
+            ("!=", { try $0.notEqual($1) }),
         ]
         for (shapeA, shapeB) in shapePairs {
             let (shape, pairs) = reference(shapeA, shapeB)
             for a in try operands(shapeA, 1) {
                 for b in try operands(shapeB, 2) where a.isComplex || b.isComplex {
+                    if a.dtype == .date || b.dtype == .date { continue }  // refused
                     let expandedA = try gather(a, pairs.map { $0.0 }, shape)
                     let expandedB = try gather(b, pairs.map { $0.1 }, shape)
                     for (name, operation) in operations {
@@ -362,10 +364,10 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                 XCTAssertEqual(result.real, expected.map { $0.0 }, "\(shapeA), \(shapeB)")
                 XCTAssertEqual(result.imag, expected.map { $0.1 }, "\(shapeA), \(shapeB)")
             }
-            assertParts(a.add(b)) { ($0 + $2, $1 + $3) }
-            assertParts(a.subtract(b)) { ($0 - $2, $1 - $3) }
-            assertParts(a.multiply(b)) { ($0 * $2 - $1 * $3, $0 * $3 + $1 * $2) }
-            assertParts(a.divide(b)) { (($0 * $2 + $1 * $3) / 2, ($1 * $2 - $0 * $3) / 2) }
+            try assertParts(a.add(b)) { ($0 + $2, $1 + $3) }
+            try assertParts(a.subtract(b)) { ($0 - $2, $1 - $3) }
+            try assertParts(a.multiply(b)) { ($0 * $2 - $1 * $3, $0 * $3 + $1 * $2) }
+            try assertParts(a.divide(b)) { (($0 * $2 + $1 * $3) / 2, ($1 * $2 - $0 * $3) / 2) }
         }
     }
 
@@ -378,12 +380,13 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                 let (shape, second) = reference(partial, shapeY)
                 for condition in try operands(shapeC, 1) {
                     for x in try operands(shapeX, 2) {
-                        for y in try operands(shapeY, 3) {
+                        for y in try operands(shapeY, 3)
+                        where (x.dtype == .date) == (y.dtype == .date) {
                             let picks = try second.map { pair in
                                 try condition.isNonZero(at: first[pair.0].0)
                                     ? x.getComplex(at: first[pair.0].1) : y.getComplex(at: pair.1)
                             }
-                            let r = NDArray.where(condition, x, y)
+                            let r = try NDArray.where(condition, x, y)
                             let context = "\(condition.dtype) \(shapeC), \(x.dtype) \(shapeX), "
                                 + "\(y.dtype) \(shapeY)"
                             let complex = x.isComplex || y.isComplex

@@ -19,11 +19,11 @@ extension NDArray {
   /// Results that do not fit in an `Int64` wrap, as in NumPy. Division gives `.float64`.
   internal static func int64Arithmetic(
     _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
-  ) -> NDArray {
+  ) throws -> NDArray {
     guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
       preconditionFailure("int64Arithmetic requires both arrays to be int64")
     }
-    let plan = BroadcastPlan(a.shape, b.shape)
+    let plan = try BroadcastPlan(a.shape, b.shape)
     let result: [Int64]
     switch operation {
     case .add: result = combine(da, db, plan) { $0 &+ $1 }
@@ -37,11 +37,11 @@ extension NDArray {
   }
 
   /// Divide two `.int64` arrays rounding toward negative infinity, with broadcasting.
-  internal static func int64FloorDivide(_ a: NDArray, _ b: NDArray) -> NDArray {
+  internal static func int64FloorDivide(_ a: NDArray, _ b: NDArray) throws -> NDArray {
     guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
       preconditionFailure("int64FloorDivide requires both arrays to be int64")
     }
-    let plan = BroadcastPlan(a.shape, b.shape)
+    let plan = try BroadcastPlan(a.shape, b.shape)
     let result: [Int64] = combine(da, db, plan) { dividend, divisor in
       // Dividing by 0, or Int64.min by -1, would stop the program.
       if divisor == 0 { return 0 }
@@ -59,41 +59,47 @@ extension NDArray {
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise (1.0 = true, 0.0 = false). Correctly handles complex arrays
   /// by treating an element as truthy if either real or imaginary part is non-zero.
-  public func logicalAnd(_ other: NDArray) -> NDArray {
-    logical(other) { $0 && $1 }
+  ///
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func logicalAnd(_ other: NDArray) throws -> NDArray {
+    try logical(other) { $0 && $1 }
   }
 
   /// Element-wise logical OR, with broadcasting.
   ///
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise. Correctly handles complex arrays.
-  public func logicalOr(_ other: NDArray) -> NDArray {
-    logical(other) { $0 || $1 }
+  ///
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func logicalOr(_ other: NDArray) throws -> NDArray {
+    try logical(other) { $0 || $1 }
   }
 
   /// Element-wise logical XOR, with broadcasting.
   ///
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise. Correctly handles complex arrays.
-  public func logicalXor(_ other: NDArray) -> NDArray {
-    logical(other) { $0 != $1 }
+  ///
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func logicalXor(_ other: NDArray) throws -> NDArray {
+    try logical(other) { $0 != $1 }
   }
 
   /// Combine the truth values of two arrays, with broadcasting.
   @inline(__always)
-  private func logical(_ other: NDArray, _ operation: (Bool, Bool) -> Bool) -> NDArray {
+  private func logical(_ other: NDArray, _ operation: (Bool, Bool) -> Bool) throws -> NDArray {
     if case .bool(let a) = storage, case .bool(let b) = other.storage {
-      let plan = BroadcastPlan(shape, other.shape)
+      let plan = try BroadcastPlan(shape, other.shape)
       return NDArray(
         shape: plan.shape,
         storage: .bool(combine(a, b, plan) { operation($0 != 0, $1 != 0) ? 1 : 0 }))
     }
     if isComplex || other.isComplex {
-      return broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
+      return try broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
         operation($0.re != 0 || $0.im != 0, $1.re != 0 || $1.im != 0)
       }
     }
-    return broadcastMap(self, other) { operation($0 != 0, $1 != 0) ? 1.0 : 0.0 }
+    return try broadcastMap(self, other) { operation($0 != 0, $1 != 0) ? 1.0 : 0.0 }
   }
 
   /// Whether each element is non-zero, in storage order. See ``isNonZero(at:)``.
@@ -109,7 +115,10 @@ extension NDArray {
   /// Element-wise logical NOT.
   ///
   /// Returns a `.bool` NDArray when `self` is `.bool`; returns `.float64` otherwise.
-  public func logicalNot() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func logicalNot() throws -> NDArray {
+    try refuse(.date, operation: "logicalNot")
     if case .bool(let da) = storage {
       return NDArray(shape: shape, storage: .bool(da.map { $0 == 0 ? UInt8(1) : UInt8(0) }))
     }
@@ -147,7 +156,10 @@ extension NDArray {
   /// Element-wise check for positive infinity.
   ///
   /// Returns a `.bool` NDArray with 1 where +inf, 0 otherwise.
-  public func isposinf() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is complex or holds dates.
+  public func isposinf() throws -> NDArray {
+    try refuse(.complex128, .date, operation: "isposinf")
     let result: [UInt8] = real.map { ($0.isInfinite && $0 > 0) ? 1 : 0 }
     return NDArray(shape: shape, storage: .bool(result))
   }
@@ -155,7 +167,10 @@ extension NDArray {
   /// Element-wise check for negative infinity.
   ///
   /// Returns a `.bool` NDArray with 1 where -inf, 0 otherwise.
-  public func isneginf() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is complex or holds dates.
+  public func isneginf() throws -> NDArray {
+    try refuse(.complex128, .date, operation: "isneginf")
     let result: [UInt8] = real.map { ($0.isInfinite && $0 < 0) ? 1 : 0 }
     return NDArray(shape: shape, storage: .bool(result))
   }
@@ -196,17 +211,18 @@ extension NDArray {
 
   /// Add another array element-wise, with dtype promotion.
   ///
-  /// This throwing variant enforces the promotion rules including date restrictions.
-  /// For non-throwing use, the `+` operator automatically promotes.
+  /// Unlike ``add(_:)``, which moves dates by a number of seconds in an integer array, this
+  /// function accepts no dates at all.
   ///
   /// - Parameter other: Array to add.
   /// - Returns: A new NDArray with the promoted dtype.
-  /// - Throws: `NDArrayError.dtypeMismatch` if date is mixed with an incompatible dtype.
+  /// - Throws: `NDArrayError.dtypeMismatch` if either array holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
   public func addArray(_ other: NDArray) throws -> NDArray {
     if dtype == .date || other.dtype == .date {
       throw NDArrayError.dtypeMismatch(operation: "addArray", lhs: dtype, rhs: other.dtype)
     }
-    return add(other)
+    return try add(other)
   }
 }
 

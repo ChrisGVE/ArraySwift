@@ -61,16 +61,23 @@ public enum ArrayDType: String, CaseIterable, Sendable {
 
   /// Promote two dtypes to their common type following NumPy promotion rules.
   ///
-  /// Hierarchy: bool < int64 < float64 < complex128. The `date` dtype does not
-  /// participate in general promotion; use ``promoteOrNil(_:_:)`` when date may
-  /// be involved.
+  /// Hierarchy: bool < int64 < float64 < complex128. A `date` only goes with itself; use
+  /// ``promoteOrNil(_:_:)`` for the dtypes that arithmetic accepts.
   ///
   /// - Parameters:
   ///   - lhs: First dtype.
   ///   - rhs: Second dtype.
   /// - Returns: The promoted dtype.
-  public static func promote(_ lhs: ArrayDType, _ rhs: ArrayDType) -> ArrayDType {
-    if lhs == rhs { return lhs }
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of them is `.date`.
+  public static func promote(_ lhs: ArrayDType, _ rhs: ArrayDType) throws -> ArrayDType {
+    guard (lhs == .date) == (rhs == .date) else {
+      throw NDArrayError.dtypeMismatch(operation: "promote", lhs: lhs, rhs: rhs)
+    }
+    return higher(lhs, rhs)
+  }
+
+  /// The later one of two dtypes in the hierarchy. Neither or both must be `.date`.
+  internal static func higher(_ lhs: ArrayDType, _ rhs: ArrayDType) -> ArrayDType {
     // Rank: bool=0, int64=1, float64=2, complex128=3
     let rank: (ArrayDType) -> Int = { dt in
       switch dt {
@@ -92,7 +99,7 @@ public enum ArrayDType: String, CaseIterable, Sendable {
       // date+date is handled explicitly (subtraction → float64); all other combos are errors
       return nil
     }
-    return promote(lhs, rhs)
+    return higher(lhs, rhs)
   }
 }
 
@@ -157,7 +164,8 @@ public enum NDArrayError: Error, CustomStringConvertible {
   case insufficientSize(operation: String, size: Int, requirement: String)
   /// Two dtypes cannot be combined in the requested operation
   case dtypeMismatch(operation: String, lhs: ArrayDType, rhs: ArrayDType)
-  /// An argument has a value that the requested operation cannot work with
+  /// An argument has a value that the requested operation cannot work with, or the result
+  /// would not fit in memory
   case invalidArgument(operation: String, reason: String)
   /// An index lies outside the positions `-size..<size`
   case indexOutOfBounds(index: Int, size: Int)
