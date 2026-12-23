@@ -236,8 +236,9 @@ extension NDArray {
   /// Equivalent to `numpy.argmax` when applied without an axis.
   ///
   /// - Returns: A shape-[1] `.int64` NDArray containing the index.
-  public func argmaxArray() -> NDArray {
-    let idx = argmax()
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func argmaxArray() throws -> NDArray {
+    let idx = try argmax()
     return NDArray(shape: [1], storage: .int64([Int64(idx)]))
   }
 
@@ -247,8 +248,9 @@ extension NDArray {
   /// Equivalent to `numpy.argmin` when applied without an axis.
   ///
   /// - Returns: A shape-[1] `.int64` NDArray containing the index.
-  public func argminArray() -> NDArray {
-    let idx = argmin()
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func argminArray() throws -> NDArray {
+    let idx = try argmin()
     return NDArray(shape: [1], storage: .int64([Int64(idx)]))
   }
 

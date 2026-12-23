@@ -80,7 +80,7 @@ final class NDArrayTests: XCTestCase {
         let arr = try NDArray.randn([1000])
         XCTAssertEqual(arr.size, 1000)
         // Check mean is approximately 0
-        let mean = arr.mean()
+        let mean = try arr.mean()
         XCTAssertEqual(mean, 0, accuracy: 0.2)
     }
 
@@ -231,9 +231,9 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Reduction Tests
 
-    func testSum() {
+    func testSum() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        XCTAssertEqual(a.sum(), 10)
+        try XCTAssertEqual(a.sum(), 10)
     }
 
     func testSumAxis() throws {
@@ -248,77 +248,77 @@ final class NDArrayTests: XCTestCase {
         XCTAssertEqual(sumAxis1.real, [6, 15])
     }
 
-    func testProd() {
+    func testProd() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        XCTAssertEqual(a.prod(), 24)
+        try XCTAssertEqual(a.prod(), 24)
     }
 
-    func testMean() {
+    func testMean() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
-        XCTAssertEqual(a.mean(), 3)
+        try XCTAssertEqual(a.mean(), 3)
     }
 
-    func testVariance() {
+    func testVariance() throws {
         let a = NDArray([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0])
-        XCTAssertEqual(a.variance(), 4, accuracy: epsilon)
+        try XCTAssertEqual(a.variance(), 4, accuracy: epsilon)
     }
 
-    func testStd() {
+    func testStd() throws {
         let a = NDArray([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0])
-        XCTAssertEqual(a.std(), 2, accuracy: epsilon)
+        try XCTAssertEqual(a.std(), 2, accuracy: epsilon)
     }
 
-    func testMin() {
+    func testMin() throws {
         let a = NDArray([3.0, 1.0, 4.0, 1.0, 5.0])
-        XCTAssertEqual(a.min(), 1)
+        try XCTAssertEqual(a.min(), 1)
     }
 
-    func testMax() {
+    func testMax() throws {
         let a = NDArray([3.0, 1.0, 4.0, 1.0, 5.0])
-        XCTAssertEqual(a.max(), 5)
+        try XCTAssertEqual(a.max(), 5)
     }
 
-    func testArgmin() {
+    func testArgmin() throws {
         let a = NDArray([3.0, 1.0, 4.0, 1.0, 5.0])
-        XCTAssertEqual(a.argmin(), 1)
+        try XCTAssertEqual(a.argmin(), 1)
     }
 
-    func testArgmax() {
+    func testArgmax() throws {
         let a = NDArray([3.0, 1.0, 4.0, 5.0, 2.0])
-        XCTAssertEqual(a.argmax(), 3)
+        try XCTAssertEqual(a.argmax(), 3)
     }
 
-    func testCumsum() {
+    func testCumsum() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        let b = a.cumsum()
+        let b = try a.cumsum()
         XCTAssertEqual(b.real, [1, 3, 6, 10])
     }
 
-    func testCumprod() {
+    func testCumprod() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        let b = a.cumprod()
+        let b = try a.cumprod()
         XCTAssertEqual(b.real, [1, 2, 6, 24])
     }
 
-    func testDiff() {
+    func testDiff() throws {
         let a = NDArray([1.0, 3.0, 6.0, 10.0])
-        let b = a.diff()
+        let b = try a.diff()
         XCTAssertEqual(b.real, [2, 3, 4])
     }
 
-    func testMedian() {
+    func testMedian() throws {
         let a = NDArray([1.0, 3.0, 2.0])
-        XCTAssertEqual(a.median(), 2)
+        try XCTAssertEqual(a.median(), 2)
 
         let b = NDArray([1.0, 2.0, 3.0, 4.0])
-        XCTAssertEqual(b.median(), 2.5)
+        try XCTAssertEqual(b.median(), 2.5)
     }
 
     func testPercentile() throws {
         let a = try NDArray.linspace(start: 0, stop: 100, num: 101)
-        XCTAssertEqual(a.percentile(50), 50, accuracy: epsilon)
-        XCTAssertEqual(a.percentile(25), 25, accuracy: epsilon)
-        XCTAssertEqual(a.percentile(75), 75, accuracy: epsilon)
+        try XCTAssertEqual(a.percentile(50), 50, accuracy: epsilon)
+        try XCTAssertEqual(a.percentile(25), 25, accuracy: epsilon)
+        try XCTAssertEqual(a.percentile(75), 75, accuracy: epsilon)
     }
 
     func testAll() {
@@ -602,10 +602,10 @@ final class NDArrayTests: XCTestCase {
     func testFreeFunctions() throws {
         let a = NDArray([1.0, 2.0, 3.0])
 
-        XCTAssertEqual(ArraySwift.sum(a), 6)
-        XCTAssertEqual(ArraySwift.mean(a), 2)
-        XCTAssertEqual(ArraySwift.min(a), 1)
-        XCTAssertEqual(ArraySwift.max(a), 3)
+        try XCTAssertEqual(ArraySwift.sum(a), 6)
+        try XCTAssertEqual(ArraySwift.mean(a), 2)
+        try XCTAssertEqual(ArraySwift.min(a), 1)
+        try XCTAssertEqual(ArraySwift.max(a), 3)
 
         let b = try ArraySwift.sqrt(NDArray([4.0, 9.0, 16.0]))
         XCTAssertEqual(b.real, [2, 3, 4])
@@ -636,19 +636,19 @@ final class NDArrayTests: XCTestCase {
     func testComplexReductions() throws {
         // Test complex sum
         let a = try NDArray.complexArray(shape: [3], real: [1.0, 2.0, 3.0], imag: [4.0, 5.0, 6.0])
-        let sumResult = a.complexSum()
+        let sumResult = try a.complexSum()
         XCTAssertEqual(sumResult.real, 6.0, accuracy: epsilon)
         XCTAssertEqual(sumResult.imag, 15.0, accuracy: epsilon)
 
         // Test complex prod: (1+4i)(2+5i)(3+6i)
         // (1+4i)(2+5i) = 2 + 5i + 8i + 20i² = 2 + 13i - 20 = -18 + 13i
         // (-18+13i)(3+6i) = -54 - 108i + 39i + 78i² = -54 - 69i - 78 = -132 - 69i
-        let prodResult = a.complexProd()
+        let prodResult = try a.complexProd()
         XCTAssertEqual(prodResult.real, -132.0, accuracy: epsilon)
         XCTAssertEqual(prodResult.imag, -69.0, accuracy: epsilon)
 
         // Test complex mean
-        let meanResult = a.complexMean()
+        let meanResult = try a.complexMean()
         XCTAssertEqual(meanResult.real, 2.0, accuracy: epsilon)
         XCTAssertEqual(meanResult.imag, 5.0, accuracy: epsilon)
 
@@ -658,17 +658,17 @@ final class NDArrayTests: XCTestCase {
         // |2+5i - 2-5i|² = |0|² = 0
         // |3+6i - 2-5i|² = |1+i|² = 1 + 1 = 2
         // variance = (2 + 0 + 2) / 3 = 4/3
-        let variance = a.variance()
+        let variance = try a.variance()
         XCTAssertEqual(variance, 4.0/3.0, accuracy: epsilon)
 
         // Test complex cumsum
-        let cumsum = a.cumsum()
+        let cumsum = try a.cumsum()
         XCTAssertTrue(cumsum.isComplex)
         XCTAssertEqual(cumsum.real, [1, 3, 6])
         XCTAssertEqual(cumsum.imag, [4, 9, 15])
 
         // Test complex cumprod
-        let cumprod = a.cumprod()
+        let cumprod = try a.cumprod()
         XCTAssertTrue(cumprod.isComplex)
         XCTAssertEqual(cumprod.real[0], 1.0, accuracy: epsilon)  // (1+4i)
         XCTAssertEqual(cumprod.imag![0], 4.0, accuracy: epsilon)
@@ -678,7 +678,7 @@ final class NDArrayTests: XCTestCase {
         XCTAssertEqual(cumprod.imag![2], -69.0, accuracy: epsilon)
 
         // Test complex diff
-        let diff = a.diff()
+        let diff = try a.diff()
         XCTAssertTrue(diff.isComplex)
         XCTAssertEqual(diff.real, [1, 1])  // 2-1, 3-2
         XCTAssertEqual(diff.imag, [1, 1])  // 5-4, 6-5
@@ -1294,32 +1294,33 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Allclose
 
-    func testAllclose() {
+    func testAllclose() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let b = NDArray([1.0, 2.0, 3.0])
-        XCTAssertTrue(NDArray.allclose(a, b))
+        try XCTAssertTrue(NDArray.allclose(a, b))
 
         let c = NDArray([1.0, 2.0, 3.1])
-        XCTAssertFalse(NDArray.allclose(a, c))
+        try XCTAssertFalse(NDArray.allclose(a, c))
 
         // Within tolerance
         let d = NDArray([1.0, 2.0, 3.0 + 1e-9])
-        XCTAssertTrue(NDArray.allclose(a, d))
+        try XCTAssertTrue(NDArray.allclose(a, d))
     }
 
     func testAllcloseComplex() throws {
         let a = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 4])
         let b = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 4])
-        XCTAssertTrue(NDArray.allclose(a, b))
+        try XCTAssertTrue(NDArray.allclose(a, b))
 
         let c = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 5])
-        XCTAssertFalse(NDArray.allclose(a, c))
+        try XCTAssertFalse(NDArray.allclose(a, c))
     }
 
-    func testAllcloseShapeMismatch() {
+    func testAllcloseShapeMismatch() throws {
         let a = NDArray([1, 2, 3])
         let b = NDArray([1, 2])
-        XCTAssertFalse(NDArray.allclose(a, b))
+        // numpy.allclose raises: the shapes cannot be broadcast together.
+        XCTAssertThrowsError(try NDArray.allclose(a, b))
     }
 
     // MARK: - Meshgrid Indexing
@@ -1380,13 +1381,13 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - Variance/Std Stability
 
-    func testVarianceDdofValidation() {
+    func testVarianceDdofValidation() throws {
         let a = NDArray([1, 2, 3])
         // ddof=0 and ddof=1 should work
-        let _ = a.variance(ddof: 0)
-        let _ = a.variance(ddof: 1)
+        let _ = try a.variance(ddof: 0)
+        let _ = try a.variance(ddof: 1)
         // ddof=2 should work (size=3, ddof=2 means dividing by 1)
-        let _ = a.variance(ddof: 2)
+        let _ = try a.variance(ddof: 2)
     }
 
     // MARK: - Complex Utility Methods
@@ -1418,15 +1419,15 @@ final class NDArrayTests: XCTestCase {
 
     // MARK: - NaN/Inf Propagation
 
-    func testNaNPropagation() {
+    func testNaNPropagation() throws {
         let a = NDArray([1.0, .nan, 3.0])
-        let result = a.sum()
+        let result = try a.sum()
         XCTAssertTrue(result.isNaN)
     }
 
-    func testInfPropagation() {
+    func testInfPropagation() throws {
         let a = NDArray([1.0, .infinity, 3.0])
-        XCTAssertEqual(a.sum(), .infinity)
+        try XCTAssertEqual(a.sum(), .infinity)
     }
 
     // MARK: - NDArrayError Enum
@@ -1495,16 +1496,16 @@ final class NDArrayTests: XCTestCase {
     }
 
     // np.var([1,2,3,4,5], ddof=1) == 2.5
-    func testNumpyCrossValidationVarianceDdof1() {
+    func testNumpyCrossValidationVarianceDdof1() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
-        let result = a.variance(ddof: 1)
+        let result = try a.variance(ddof: 1)
         XCTAssertEqual(result, 2.5, accuracy: 1e-10)
     }
 
     // np.std([1,2,3,4,5]) == sqrt(2) ~= 1.4142135623730951
-    func testNumpyCrossValidationStd() {
+    func testNumpyCrossValidationStd() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
-        let result = a.std()
+        let result = try a.std()
         XCTAssertEqual(result, Darwin.sqrt(2.0), accuracy: 1e-10)
     }
 
@@ -1551,7 +1552,7 @@ final class NDArrayTests: XCTestCase {
     // np.sum([1+2j, 3+4j]) == 4+6j
     func testNumpyCrossValidationComplexSum() throws {
         let a = try NDArray.complexArray(shape: [2], real: [1.0, 3.0], imag: [2.0, 4.0])
-        let result = a.complexSum()
+        let result = try a.complexSum()
         XCTAssertEqual(result.real, 4.0, accuracy: 1e-10)
         XCTAssertEqual(result.imag, 6.0, accuracy: 1e-10)
     }

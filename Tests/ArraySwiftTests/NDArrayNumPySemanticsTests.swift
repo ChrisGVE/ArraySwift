@@ -152,7 +152,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
 
     // MARK: - allclose
 
-    func testAllcloseWithNaNAndInfinity() {
+    func testAllcloseWithNaNAndInfinity() throws {
         let inf = Double.infinity
         let cases: [(Double, Double, Bool)] = [
             // numpy.allclose(a, b)
@@ -161,9 +161,9 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
             (1, inf, false), (inf, 1, false),
         ]
         for (a, b, want) in cases {
-            XCTAssertEqual(NDArray.allclose(NDArray([a]), NDArray([b])), want, "\(a) and \(b)")
+            try XCTAssertEqual(NDArray.allclose(NDArray([a]), NDArray([b])), want, "\(a) and \(b)")
             // One pair that is not close decides for the whole array.
-            XCTAssertEqual(
+            try XCTAssertEqual(
                 NDArray.allclose(NDArray([0, a, 5]), NDArray([0, b, 5])), want, "\(a) and \(b)")
         }
     }
@@ -172,8 +172,8 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         // numpy.allclose(100, 110, rtol=0.095, atol=0) and with the operands exchanged
         let a = NDArray([100.0])
         let b = NDArray([110.0])
-        XCTAssertTrue(NDArray.allclose(a, b, rtol: 0.095, atol: 0))
-        XCTAssertFalse(NDArray.allclose(b, a, rtol: 0.095, atol: 0))
+        try XCTAssertTrue(NDArray.allclose(a, b, rtol: 0.095, atol: 0))
+        try XCTAssertFalse(NDArray.allclose(b, a, rtol: 0.095, atol: 0))
         // numpy.allclose([1, 2], [1.5, 2], atol=0.5)
         try XCTAssertTrue(
             allclose(NDArray(shape: [2], int64Data: [1, 2]), NDArray([1.5, 2]), atol: 0.5))
@@ -235,19 +235,19 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
 
     // MARK: - median, percentile, quantile
 
-    func testQuantilesOfDataWithNaN() {
+    func testQuantilesOfDataWithNaN() throws {
         // Sorting leaves a NaN wherever it stood, so its position must not matter.
         for data in [[Double.nan, 1, 2, 3], [1, .nan, 2], [1, 2, 3, .nan], [.nan]] {
             let a = NDArray(data)
             // numpy.median(data), numpy.percentile(data, q), numpy.quantile(data, q)
-            XCTAssertTrue(a.median().isNaN, "\(data)")
+            try XCTAssertTrue(a.median().isNaN, "\(data)")
             for q in [0.0, 25, 50, 100] {
-                XCTAssertTrue(a.percentile(q).isNaN, "percentile \(q) of \(data)")
-                XCTAssertTrue(a.quantile(q / 100).isNaN, "quantile \(q / 100) of \(data)")
+                try XCTAssertTrue(a.percentile(q).isNaN, "percentile \(q) of \(data)")
+                try XCTAssertTrue(a.quantile(q / 100).isNaN, "quantile \(q / 100) of \(data)")
             }
         }
         // numpy.median([1, 2, numpy.inf]): an infinity is an ordinary value
-        XCTAssertEqual(NDArray([.infinity, 1, 2]).median(), 2)
+        try XCTAssertEqual(NDArray([.infinity, 1, 2]).median(), 2)
     }
 
     // MARK: - Helpers

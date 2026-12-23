@@ -157,14 +157,14 @@ final class NDArrayDTypeTests: XCTestCase {
 
     func testArgmaxArrayReturnsInt64() throws {
         let arr = try NDArray(shape: [5], data: [3.0, 1.0, 4.0, 1.0, 5.0])
-        let idx = arr.argmaxArray()
+        let idx = try arr.argmaxArray()
         XCTAssertEqual(idx.dtype, .int64)
         XCTAssertEqual(idx.int64Data, [4])
     }
 
     func testArgminArrayReturnsInt64() throws {
         let arr = try NDArray(shape: [5], data: [3.0, 1.0, 4.0, 0.5, 5.0])
-        let idx = arr.argminArray()
+        let idx = try arr.argminArray()
         XCTAssertEqual(idx.dtype, .int64)
         XCTAssertEqual(idx.int64Data, [3])
     }

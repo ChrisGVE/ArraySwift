@@ -128,14 +128,14 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testVarianceOfEmptyArrayIsNaN() throws {
         let empty = try NDArray(shape: [0], data: [])
-        XCTAssertTrue(empty.variance().isNaN)
-        XCTAssertTrue(empty.std().isNaN)
+        try XCTAssertTrue(empty.variance().isNaN)
+        try XCTAssertTrue(empty.std().isNaN)
     }
 
     func testSumAndProdOfEmptyArray() throws {
         let empty = try NDArray(shape: [0], data: [])
-        XCTAssertEqual(empty.sum(), 0)
-        XCTAssertEqual(empty.prod(), 1)
+        try XCTAssertEqual(empty.sum(), 0)
+        try XCTAssertEqual(empty.prod(), 1)
     }
 
     // MARK: - Axis handling
