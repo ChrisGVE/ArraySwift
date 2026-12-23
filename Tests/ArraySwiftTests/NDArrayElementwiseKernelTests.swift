@@ -39,15 +39,113 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
 
     // MARK: - int64 division
 
-    /// The one quotient that does not fit in an Int64 wraps, like the other operations.
-    func testInt64DivisionOverflowWraps() {
-        let a = NDArray(shape: [4], int64Data: [.min, .min, .max, -7])
-        // np.array([-2**63, -2**63, 2**63 - 1, -7]) // -1
+    func testInt64DivisionKeepsTheFraction() {
+        let a = NDArray(shape: [4], int64Data: [7, -7, 7, -7])
+        let b = NDArray(shape: [4], int64Data: [2, 2, -2, -2])
+        // np.array([7, -7, 7, -7]) / np.array([2, 2, -2, -2])
+        for result in [a / b, a.flip().flip() / b] {
+            XCTAssertEqual(result.dtype, .float64)
+            XCTAssertEqual(result.real, [3.5, -3.5, -3.5, 3.5])
+        }
+        var inPlace = a
+        inPlace /= b
+        XCTAssertEqual(inPlace.real, [3.5, -3.5, -3.5, 3.5])
+        // np.array([-2**63, 2**63 - 1]) / -1
+        let limits = NDArray(shape: [2], int64Data: [.min, .max])
         XCTAssertEqual(
-            a.divide(NDArray(shape: [4], int64Data: [-1, -1, -1, -1])).int64Data,
-            [.min, .min, -.max, 7])
+            (limits / NDArray(shape: [1], int64Data: [-1])).real, [0x1p63, -0x1p63])
+        // np.array([3, 4]) / np.array([True, False])
+        let byBool = NDArray(shape: [2], int64Data: [3, 4])
+            / NDArray(shape: [2], boolData: [true, false])
+        XCTAssertEqual(byBool.real, [3, .infinity])
+    }
+
+    /// A zero divisor gives what float64 gives, for each kind of run.
+    func testInt64DivisionByZero() {
+        let a = NDArray(shape: [3], int64Data: [7, -7, 0])
+        let zero = NDArray(shape: [1], int64Data: [0])
+        // np.array([7, -7, 0]) / 0
+        for result in [a / zero, a / NDArray(shape: [3], int64Data: [0, 0, 0])] {
+            XCTAssertEqual(result.real[0], .infinity)
+            XCTAssertEqual(result.real[1], -.infinity)
+            XCTAssertTrue(result.real[2].isNaN)
+        }
+        // 0 / np.array([7, -7, 0])
+        let quotient = (zero / a).real
+        XCTAssertEqual(quotient[0], 0)
+        XCTAssertEqual(quotient[1], 0)
+        XCTAssertTrue(quotient[2].isNaN)
+    }
+
+    // MARK: - Floor division
+
+    func testFloorDivideInt64() throws {
+        let a = NDArray(shape: [6], int64Data: [7, -7, 7, -7, 6, -6])
+        let b = NDArray(shape: [6], int64Data: [2, 2, -2, -2, 3, 3])
+        // np.array([7, -7, 7, -7, 6, -6]) // np.array([2, 2, -2, -2, 3, 3])
+        XCTAssertEqual(try a.floorDivide(b).int64Data, [3, -4, -4, 3, 2, -2])
+        // np.array([7, -7, 0]) // 0
         XCTAssertEqual(
-            a.divide(NDArray(shape: [1], int64Data: [-1])).int64Data, [.min, .min, -.max, 7])
+            try NDArray(shape: [3], int64Data: [7, -7, 0])
+                .floorDivide(NDArray(shape: [1], int64Data: [0])).int64Data, [0, 0, 0])
+        // np.array([-2**63, -2**63, 2**63 - 1]) // np.array([-1, 2, -1])
+        XCTAssertEqual(
+            try NDArray(shape: [3], int64Data: [.min, .min, .max])
+                .floorDivide(NDArray(shape: [3], int64Data: [-1, 2, -1])).int64Data,
+            [.min, -4_611_686_018_427_387_904, -.max])
+    }
+
+    /// NumPy gives int8 for two bool arrays; int64 is the only integer dtype here.
+    func testFloorDivideBool() throws {
+        let a = NDArray(shape: [3], boolData: [true, false, true])
+        let b = NDArray(shape: [3], boolData: [true, true, false])
+        XCTAssertEqual(try a.floorDivide(b).int64Data, [1, 0, 0])
+        XCTAssertEqual(
+            try a.floorDivide(NDArray(shape: [1], int64Data: [-1])).int64Data, [-1, 0, -1])
+    }
+
+    func testFloorDivideFloat64() throws {
+        let (inf, nan) = (Double.infinity, Double.nan)
+        let a = [7, -7, 7, -7, 1, 0, -0.0, 1, -1, 0, inf, -inf, 1, -1, nan, 1, 0.3, .leastNonzeroMagnitude, 1e308]
+        let b = [2, 2, -2, -2, 0.1, 3, 3, 0, 0, 0, 2, 2, inf, inf, 1, nan, 0.1, 1, 1e-10]
+        // np.array(a) // np.array(b)
+        let expected = [
+            3, -4, -4, 3, 9, 0, -0.0, inf, -inf, nan, nan, nan, 0, -1, nan, nan, 2, 0, inf,
+        ]
+        let result = try NDArray(a).floorDivide(NDArray(b))
+        XCTAssertEqual(result.dtype, .float64)
+        for (i, (value, wanted)) in zip(result.real, expected).enumerated() {
+            XCTAssertTrue(
+                wanted.isNaN
+                    ? value.isNaN : value == wanted && value.sign == wanted.sign,
+                "\(a[i]) // \(b[i]) gave \(value), not \(wanted)")
+        }
+        // np.array([7, -7]) // np.array([2.])
+        let mixed = try NDArray(shape: [2], int64Data: [7, -7]).floorDivide(NDArray([2.0]))
+        XCTAssertEqual(mixed.dtype, .float64)
+        XCTAssertEqual(mixed.real, [3, -4])
+    }
+
+    func testFloorDivideRefusals() {
+        let real = NDArray([1.0, 2.0])
+        let refused: [(NDArray, ArrayDType)] = [
+            (NDArray.complexArray(shape: [2], real: [1, 2], imag: [1, 0]), .complex128),
+            (NDArray(shape: [2], storage: .date([0, 1])), .date),
+        ]
+        for (array, dtype) in refused {
+            for operation in [{ try array.floorDivide(real) }, { try real.floorDivide(array) }] {
+                XCTAssertThrowsError(try operation()) { error in
+                    guard case NDArrayError.unsupportedDtype("floorDivide", dtype) = error else {
+                        return XCTFail("\(error)")
+                    }
+                }
+            }
+        }
+        XCTAssertThrowsError(try real.floorDivide(NDArray([1.0, 2.0, 3.0]))) { error in
+            guard case NDArrayError.broadcastFailure(shapes: [[2], [3]]) = error else {
+                return XCTFail("\(error)")
+            }
+        }
     }
 
     // MARK: - Three dimensions, against NumPy
@@ -95,19 +193,23 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         XCTAssertEqual(z.notEqual(other).real, equal.map { 1 - $0 })
     }
 
-    func testInt64ArithmeticBroadcastsInThreeDimensions() {
+    func testInt64ArithmeticBroadcastsInThreeDimensions() throws {
         let a = NDArray(shape: [2, 1, 2], int64Data: [10, 20, 30, 40])
         let b = NDArray(shape: [3, 1], int64Data: [1, 2, 4])
         XCTAssertEqual(a.add(b).shape, [2, 3, 2])
-        // a + b, a - b, a * b, a // b
+        // a + b, a - b, a * b, a // b, a / b
         XCTAssertEqual(a.add(b).int64Data, [11, 21, 12, 22, 14, 24, 31, 41, 32, 42, 34, 44])
         XCTAssertEqual(a.subtract(b).int64Data, [9, 19, 8, 18, 6, 16, 29, 39, 28, 38, 26, 36])
         XCTAssertEqual(a.multiply(b).int64Data, [10, 20, 20, 40, 40, 80, 30, 40, 60, 80, 120, 160])
-        XCTAssertEqual(a.divide(b).int64Data, [10, 20, 5, 10, 2, 5, 30, 40, 15, 20, 7, 10])
+        XCTAssertEqual(
+            try a.floorDivide(b).int64Data, [10, 20, 5, 10, 2, 5, 30, 40, 15, 20, 7, 10])
+        XCTAssertEqual(
+            a.divide(b).real, [10, 20, 5, 10, 2.5, 5, 30, 40, 15, 20, 7.5, 10])
         // (b * 10) // (a // 10)
         let tens = NDArray(shape: [3, 1], int64Data: [10, 20, 40])
         let units = NDArray(shape: [2, 1, 2], int64Data: [1, 2, 3, 4])
-        XCTAssertEqual(tens.divide(units).int64Data, [10, 5, 20, 10, 40, 20, 3, 2, 6, 5, 13, 10])
+        XCTAssertEqual(
+            try tens.floorDivide(units).int64Data, [10, 5, 20, 10, 40, 20, 3, 2, 6, 5, 13, 10])
     }
 
     func testComparisonsOfIntegersAndBoolsInThreeDimensions() {
@@ -173,29 +275,33 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         ([2, 1, 3, 1], [4, 1, 5]), ([0, 3], [3]), ([1, 3], [0, 1]),
     ]
 
-    func testInt64AndLogicalOperationsMatchReference() {
+    func testInt64AndLogicalOperationsMatchReference() throws {
         for (shapeA, shapeB) in shapePairs {
             let (shape, pairs) = reference(shapeA, shapeB)
             for (a, b) in [
                 (integers(shapeA, 7), integers(shapeB, 3)), (flags(shapeA, 3), integers(shapeB, 5)),
                 (integers(shapeA, 5), flags(shapeB, 1)),
             ] {
-                // Bools count as 0 and 1; a zero divisor would stop the program.
-                let divisor = b.dtype == .int64 ? b : NDArray(
-                    shape: shapeB, boolData: [Bool](repeating: true, count: b.size))
+                // Bools count as 0 and 1.
                 let (ia, ib) = (a.real.map { Int64($0) }, b.real.map { Int64($0) })
-                let id = divisor.real.map { Int64($0) }
                 let context = "\(a.dtype) \(shapeA), \(b.dtype) \(shapeB)"
                 let expected: [(NDArray, [Int64])] = [
                     (a.add(b), pairs.map { ia[$0] &+ ib[$1] }),
                     (a.subtract(b), pairs.map { ia[$0] &- ib[$1] }),
                     (a.multiply(b), pairs.map { ia[$0] &* ib[$1] }),
-                    (a.divide(divisor), pairs.map { ia[$0] / id[$1] }),
+                    (
+                        try a.floorDivide(b),
+                        pairs.map { ib[$1] == 0 ? 0 : Int64((a.real[$0] / b.real[$1]).rounded(.down)) }
+                    ),
                 ]
                 for (result, values) in expected {
                     XCTAssertEqual(result.shape, shape, context)
                     XCTAssertEqual(result.int64Data, values, context)
                 }
+                let quotient = a.divide(b)
+                XCTAssertEqual(quotient.shape, shape, context)
+                XCTAssertEqual(quotient.dtype, .float64, context)
+                XCTAssertEqual(quotient.real, pairs.map { a.real[$0] / b.real[$1] }, context)
             }
 
             for a in operands(shapeA, 1) {

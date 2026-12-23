@@ -16,7 +16,7 @@ extension NDArray {
 
   /// Apply an arithmetic operation to two `.int64` arrays, with broadcasting.
   ///
-  /// Results that do not fit in an `Int64` wrap, as in NumPy. Division truncates.
+  /// Results that do not fit in an `Int64` wrap, as in NumPy. Division gives `.float64`.
   internal static func int64Arithmetic(
     _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
   ) -> NDArray {
@@ -30,8 +30,24 @@ extension NDArray {
     case .subtract: result = combine(da, db, plan) { $0 &- $1 }
     case .multiply: result = combine(da, db, plan) { $0 &* $1 }
     case .divide:
-      // Int64.min / -1 would trap; negating gives the same quotient, and wraps.
-      result = combine(da, db, plan) { $1 == -1 ? 0 &- $0 : $0 / $1 }
+      return NDArray(
+        shape: plan.shape, data: combine(da, db, plan) { Double($0) / Double($1) })
+    }
+    return NDArray(shape: plan.shape, int64Data: result)
+  }
+
+  /// Divide two `.int64` arrays rounding toward negative infinity, with broadcasting.
+  internal static func int64FloorDivide(_ a: NDArray, _ b: NDArray) -> NDArray {
+    guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
+      preconditionFailure("int64FloorDivide requires both arrays to be int64")
+    }
+    let plan = BroadcastPlan(a.shape, b.shape)
+    let result: [Int64] = combine(da, db, plan) { dividend, divisor in
+      // Dividing by 0, or Int64.min by -1, would stop the program.
+      if divisor == 0 { return 0 }
+      if divisor == -1 { return 0 &- dividend }
+      let (quotient, remainder) = dividend.quotientAndRemainder(dividingBy: divisor)
+      return remainder != 0 && (remainder < 0) != (divisor < 0) ? quotient - 1 : quotient
     }
     return NDArray(shape: plan.shape, int64Data: result)
   }

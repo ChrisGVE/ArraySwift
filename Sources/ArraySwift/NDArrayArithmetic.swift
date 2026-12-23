@@ -61,10 +61,11 @@ extension NDArray {
     arithmetic(.multiply, other)
   }
 
-  /// Divide two arrays element-wise.
+  /// Divide two arrays element-wise. Equivalent to NumPy's `numpy.divide`.
   ///
-  /// Promotes operands to their common dtype before operating. Supports
-  /// broadcasting, complex, int64, and bool arrays.
+  /// The result is complex if either operand is, and `.float64` otherwise: two `.int64`
+  /// arrays keep the fraction, and a zero divisor gives an infinity or `NaN`. For whole
+  /// quotients use ``floorDivide(_:)``. Supports broadcasting.
   public func divide(_ other: NDArray) -> NDArray {
     arithmetic(.divide, other)
   }
@@ -156,7 +157,37 @@ extension NDArray {
     return NDArray(shape: shape, data: result)
   }
 
-  // MARK: - Modulo Operations
+  // MARK: - Floor Division and Modulo Operations
+
+  /// Element-wise quotient rounded toward negative infinity. Equivalent to NumPy's
+  /// `numpy.floor_divide` and Python's `//`, which starts a comment in Swift.
+  ///
+  /// Two `.int64` or `.bool` arrays give `.int64`, where a zero divisor gives 0 and the
+  /// one quotient that does not fit, `Int64.min` by -1, wraps. Any other pair gives
+  /// `.float64`, where a zero divisor gives an infinity or `NaN`.
+  ///
+  /// ```swift
+  /// let a = NDArray(shape: [2], int64Data: [7, -7])
+  /// let b = NDArray(shape: [1], int64Data: [2])
+  /// try a.floorDivide(b)  // [3, -4]
+  /// ```
+  ///
+  /// - Parameter other: Divisor array (broadcast-compatible).
+  /// - Returns: An `NDArray` of whole quotients.
+  /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  public func floorDivide(_ other: NDArray) throws -> NDArray {
+    for dtype in [dtype, other.dtype] where dtype == .complex128 || dtype == .date {
+      throw NDArrayError.unsupportedDtype(operation: "floorDivide", dtype: dtype)
+    }
+    guard BroadcastPlan.commonShape(shape, other.shape) != nil else {
+      throw NDArrayError.broadcastFailure(shapes: [shape, other.shape])
+    }
+    if dtype == .float64 || other.dtype == .float64 {
+      return broadcastMap(self, other, floorQuotient)
+    }
+    return NDArray.int64FloorDivide(promoted(to: .int64), other.promoted(to: .int64))
+  }
 
   /// Element-wise truncating remainder (C-style `%`). Equivalent to NumPy's `numpy.fmod`.
   ///

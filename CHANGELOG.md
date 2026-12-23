@@ -21,9 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Broadcasting two int64 arrays of different shapes no longer crashes
 - `copy`, `transpose`, `swapaxes`, `moveaxis`, `concatenate`, `stack`, `split`, `tile`,
   `repeat`, `flip`, `roll` and `diag` keep the dtype of int64, bool and date arrays instead
-  of returning `.float64`; joining bool with int64 gives int64. **This can change results:**
-  `/` between two int64 arrays drops the fraction, so `a.flip() / b` with int64 operands,
-  which gave `3.5` for 7 and 2, now gives `3`, and stops the program for a zero divisor
+  of returning `.float64`; joining bool with int64 gives int64
+- `/` between two int64 arrays gives `.float64` and keeps the fraction, as in NumPy: 7 / 2
+  is `3.5`, and a zero divisor gives an infinity or `NaN` instead of stopping the program.
+  **This changes results** for code that relied on whole quotients: use `floorDivide`,
+  which rounds down (-7 by 2 gives -4) where `/` dropped the fraction
 - `split` returns one piece more than there are indices, following Python slices: pieces
   can be empty, and negative or too large indices work
 - `eye` and `identity` return the requested dtype for int64 and bool
@@ -40,11 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tile` with a count of 0 gives an empty axis, and `roll` accepts an empty axis
 - `logicalAnd`, `logicalOr` and `logicalXor` broadcast two bool arrays. They returned a
   wrong result for shapes such as `[2, 3]` and `[3, 2]`, which now stop the program
-- `Int64.min / -1` wraps instead of stopping the program
 - `matmul` accepts matrices with a dimension of length 0
 
 ### Added
 - `power` supports complex bases and exponents, on the principal branch
+- `floorDivide(_:)`, NumPy's `//`: int64 for int64 and bool arrays, `.float64` otherwise.
+  It throws for complex and date arrays, and for shapes that do not broadcast
 
 ### Changed
 - Broadcasting reads operands with strides instead of expanding them first, for real

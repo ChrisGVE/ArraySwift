@@ -55,7 +55,13 @@ internal struct BroadcastPlan {
   ///
   /// Without a third operand `shapeC` is empty, which behaves like a single element.
   init(_ shapeA: [Int], _ shapeB: [Int], _ shapeC: [Int] = []) {
-    shape = Self.commonShape(Self.commonShape(shapeA, shapeB), shapeC)
+    guard let shapeAB = Self.commonShape(shapeA, shapeB),
+      let shape = Self.commonShape(shapeAB, shapeC)
+    else {
+      let shapes = shapeC.isEmpty ? [shapeA, shapeB] : [shapeA, shapeB, shapeC]
+      preconditionFailure(NDArrayError.broadcastFailure(shapes: shapes).description)
+    }
+    self.shape = shape
     size = shape.reduce(1, *)
 
     // Walk from the innermost dimension outwards, tracking each operand's own stride.
@@ -86,16 +92,14 @@ internal struct BroadcastPlan {
   }
 
   /// The shape two operands broadcast to. Traps when the shapes are incompatible.
-  private static func commonShape(_ shapeA: [Int], _ shapeB: [Int]) -> [Int] {
+  static func commonShape(_ shapeA: [Int], _ shapeB: [Int]) -> [Int]? {
     if shapeA == shapeB { return shapeA }
     let (longer, shorter) = shapeA.count >= shapeB.count ? (shapeA, shapeB) : (shapeB, shapeA)
     // Shapes align at their last dimension; the shorter one has 1s in front.
     let offset = longer.count - shorter.count
     var result = longer
     for (d, length) in shorter.enumerated() where length != longer[offset + d] {
-      precondition(
-        length == 1 || longer[offset + d] == 1,
-        "Cannot broadcast shapes \(shapeA) and \(shapeB)")
+      guard length == 1 || longer[offset + d] == 1 else { return nil }
       if longer[offset + d] == 1 { result[offset + d] = length }
     }
     return result
@@ -249,6 +253,22 @@ internal func broadcastMap(
 ) -> NDArray {
   let plan = BroadcastPlan(a.shape, b.shape)
   return NDArray(shape: plan.shape, data: combine(a.real, b.real, plan, operation))
+}
+
+/// The quotient rounded toward negative infinity, computed as NumPy does.
+///
+/// Rounding `dividend / divisor` directly is wrong when that division rounds up to a
+/// whole number: 1 // 0.1 is 9, because 0.1 is stored slightly above one tenth.
+internal func floorQuotient(_ dividend: Double, _ divisor: Double) -> Double {
+  if divisor == 0 { return dividend / divisor }
+  let remainder = dividend.truncatingRemainder(dividingBy: divisor)
+  var quotient = (dividend - remainder) / divisor
+  if remainder != 0 && (remainder < 0) != (divisor < 0) { quotient -= 1 }
+  // A zero takes the sign of the exact quotient.
+  if quotient == 0 { return Double(signOf: dividend / divisor, magnitudeOf: 0) }
+  // The quotient is whole except for the rounding of the division above.
+  let whole = quotient.rounded(.down)
+  return quotient - whole > 0.5 ? whole + 1 : whole
 }
 
 /// Build a `.float64` result by filling one run at a time.
