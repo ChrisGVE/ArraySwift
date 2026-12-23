@@ -20,7 +20,9 @@ extension NDArray {
   /// the imaginary part. Equivalent to NumPy's `numpy.sum`.
   ///
   /// - Returns: The scalar sum of all real elements.
-  public func sum() -> Double {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func sum() throws -> Double {
+    try refuse(.date, operation: "sum")
     var result: Double = 0
     vDSP_sveD(real, 1, &result, vDSP_Length(size))
     return result
@@ -31,7 +33,9 @@ extension NDArray {
   /// For real arrays the imaginary component is always `0`.
   ///
   /// - Returns: A tuple `(real:, imag:)` of summed components.
-  public func complexSum() -> (real: Double, imag: Double) {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func complexSum() throws -> (real: Double, imag: Double) {
+    try refuse(.date, operation: "complexSum")
     var realSum: Double = 0
     vDSP_sveD(real, 1, &realSum, vDSP_Length(size))
 
@@ -49,8 +53,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce. The result has one fewer dimension.
   /// - Returns: An `NDArray` with the specified axis reduced.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func sum(axis: Int) throws -> NDArray {
+    try refuse(.date, operation: "sum")
     let real = self.real
     if isComplex {
       let imagPart = imag!
@@ -77,7 +83,9 @@ extension NDArray {
   /// the imaginary part. Equivalent to NumPy's `numpy.prod`. Returns `1` for empty arrays.
   ///
   /// - Returns: The scalar product of all real elements.
-  public func prod() -> Double {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func prod() throws -> Double {
+    try refuse(.date, operation: "prod")
     guard size > 0 else { return 1 }
     let real = self.real
     var result = real[0]
@@ -92,7 +100,9 @@ extension NDArray {
   /// Returns `(1, 0)` for empty arrays. For real arrays the imaginary component is `0`.
   ///
   /// - Returns: A tuple `(real:, imag:)` of the complex product.
-  public func complexProd() -> (real: Double, imag: Double) {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func complexProd() throws -> (real: Double, imag: Double) {
+    try refuse(.date, operation: "complexProd")
     guard size > 0 else { return (1, 0) }
 
     if isComplex, let imagPart = imag {
@@ -110,15 +120,17 @@ extension NDArray {
       }
       return (resultReal, resultImag)
     }
-    return (prod(), 0)
+    return (try prod(), 0)
   }
 
   /// Multiply elements along `axis`, collapsing that dimension.
   /// Equivalent to NumPy's `numpy.prod(axis:)`. Supports complex arrays and negative indexing.
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func prod(axis: Int) throws -> NDArray {
+    try refuse(.date, operation: "prod")
     let real = self.real
     if isComplex {
       let imagPart = imag!
@@ -153,7 +165,9 @@ extension NDArray {
   /// the imaginary part.
   ///
   /// - Returns: The scalar mean of all real elements, or `NaN` if the array is empty.
-  public func mean() -> Double {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func mean() throws -> Double {
+    try refuse(.date, operation: "mean")
     guard size > 0 else { return .nan }
     var result: Double = 0
     vDSP_meanvD(real, 1, &result, vDSP_Length(size))
@@ -165,8 +179,10 @@ extension NDArray {
   /// For real arrays the imaginary component is `0`.
   ///
   /// - Returns: A tuple `(real:, imag:)` of mean components.
-  public func complexMean() -> (real: Double, imag: Double) {
-    let s = complexSum()
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func complexMean() throws -> (real: Double, imag: Double) {
+    try refuse(.date, operation: "complexMean")
+    let s = try complexSum()
     return (s.real / Double(size), s.imag / Double(size))
   }
 
@@ -174,8 +190,10 @@ extension NDArray {
   /// Equivalent to NumPy's `numpy.mean(axis:)`. Supports complex arrays and negative indexing.
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func mean(axis: Int) throws -> NDArray {
+    try refuse(.date, operation: "mean")
     let real = self.real
     if isComplex {
       let imagPart = imag!
@@ -204,17 +222,17 @@ extension NDArray {
   /// first (via vDSP where applicable), then squared deviations are accumulated.
   ///
   /// - Parameter ddof: Delta degrees of freedom (default 0 for population variance).
-  ///   Must be non-negative and strictly less than the number of elements.
+  ///   The divisor is the number of elements minus `ddof`, but never less than 0, so a
+  ///   `ddof` that is too large gives infinity, or `NaN` if all elements are equal.
   /// - Returns: The variance, or `NaN` if the array is empty.
-  public func variance(ddof: Int = 0) -> Double {
-    precondition(ddof >= 0, "ddof must be non-negative")
-    guard size > 0 else { return .nan }
-    precondition(ddof < size, "ddof (\(ddof)) must be less than array size (\(size))")
-
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func variance(ddof: Int = 0) throws -> Double {
+    try refuse(.date, operation: "variance")
+    let divisor = NDArray.degreesOfFreedom(size, ddof: ddof)
     let real = self.real
     if isComplex, let imagPart = imag {
       // Pass 1: compute complex mean via vDSP
-      let meanVal = complexMean()
+      let meanVal = try complexMean()
       // Pass 2: accumulate squared deviations from mean
       var sumSq: Double = 0
       for i in 0..<size {
@@ -222,18 +240,25 @@ extension NDArray {
         let diffImag = imagPart[i] - meanVal.imag
         sumSq += diffReal * diffReal + diffImag * diffImag
       }
-      return sumSq / Double(size - ddof)
+      return sumSq / divisor
     }
 
     // Pass 1: compute mean via vDSP
-    let m = mean()
+    let m = try mean()
     // Pass 2: accumulate squared deviations from mean
     var sumSq: Double = 0
     for i in 0..<size {
       let diff = real[i] - m
       sumSq += diff * diff
     }
-    return sumSq / Double(size - ddof)
+    return sumSq / divisor
+  }
+
+  /// What the squared deviations of `count` elements are divided by.
+  ///
+  /// As in NumPy it stops at 0, where the quotient is infinity or `NaN`.
+  private static func degreesOfFreedom(_ count: Int, ddof: Int) -> Double {
+    Swift.max(Double(count) - Double(ddof), 0)
   }
 
   /// Variance along an axis.
@@ -245,15 +270,12 @@ extension NDArray {
   /// - Parameters:
   ///   - axis: Axis along which to compute variance.
   ///   - ddof: Delta degrees of freedom (default 0 for population variance).
-  ///     Must be non-negative and strictly less than the slice length along `axis`.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  ///     The divisor is the length of `axis` minus `ddof`, but never less than 0.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func variance(axis: Int, ddof: Int = 0) throws -> NDArray {
-    precondition(ddof >= 0, "ddof must be non-negative")
-    let normalizedAxis = try normalizeAxis(axis)
-    let axisLen = shape[normalizedAxis]
-    precondition(
-      ddof < axisLen,
-      "ddof (\(ddof)) must be less than axis length (\(axisLen))")
+    try refuse(.date, operation: "variance")
+    let divisor = try NDArray.degreesOfFreedom(shape[normalizeAxis(axis)], ddof: ddof)
 
     let real = self.real
     if isComplex {
@@ -277,7 +299,7 @@ extension NDArray {
           let diffImag = imagPart[idx] - meanImag
           sumSq += diffReal * diffReal + diffImag * diffImag
         }
-        return sumSq / Double(count - ddof)
+        return sumSq / divisor
       }
     }
     return try reduceAlongAxis(axis: axis) { base, axisStride, count in
@@ -291,15 +313,18 @@ extension NDArray {
         let diff = real[base + i * axisStride] - m
         sumSq += diff * diff
       }
-      return sumSq / Double(count - ddof)
+      return sumSq / divisor
     }
   }
 
   /// Standard deviation of all elements.
   /// For complex arrays, returns sqrt of variance (real result).
-  /// - Parameter ddof: Delta degrees of freedom (default 0 for population std)
-  public func std(ddof: Int = 0) -> Double {
-    Darwin.sqrt(variance(ddof: ddof))
+  /// - Parameter ddof: Delta degrees of freedom (default 0 for population std). See
+  ///   ``variance(ddof:)`` for values that are too large.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func std(ddof: Int = 0) throws -> Double {
+    try refuse(.date, operation: "std")
+    return Darwin.sqrt(try variance(ddof: ddof))
   }
 
   /// Standard deviation along `axis`. Equivalent to NumPy's `numpy.std(axis:ddof:)`.
@@ -308,21 +333,30 @@ extension NDArray {
   ///   - axis: Axis to reduce.
   ///   - ddof: Delta degrees of freedom (default `0` for population std).
   /// - Returns: An `NDArray` of standard deviations with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func std(axis: Int, ddof: Int = 0) throws -> NDArray {
+    try refuse(.date, operation: "std")
     let v = try variance(axis: axis, ddof: ddof)
     return try v.sqrt()
   }
 
   // MARK: - Min and Max
 
+  /// Check that there is something to choose the smallest or largest of.
+  private func requireElements(_ count: Int, operation: String) throws {
+    guard count > 0 else {
+      throw NDArrayError.insufficientSize(
+        operation: operation, size: count, requirement: "size > 0")
+    }
+  }
+
   /// Minimum value across all elements. Equivalent to NumPy's `numpy.min`.
   ///
-  /// The array must not be empty.
-  ///
   /// - Returns: The smallest real element value, or `NaN` if the array contains `NaN`.
-  public func min() -> Double {
-    precondition(size > 0, "min() requires a non-empty array")
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func min() throws -> Double {
+    try requireElements(size, operation: "min")
     let values = real
     if containsNaN(values) { return .nan }  // vDSP skips NaN.
     var result: Double = 0
@@ -336,8 +370,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0.
   public func min(axis: Int) throws -> NDArray {
+    try requireElements(shape[normalizeAxis(axis)], operation: "min")
     let real = self.real
     return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = real[base]
@@ -351,11 +387,10 @@ extension NDArray {
 
   /// Maximum value across all elements. Equivalent to NumPy's `numpy.max`.
   ///
-  /// The array must not be empty.
-  ///
   /// - Returns: The largest real element value, or `NaN` if the array contains `NaN`.
-  public func max() -> Double {
-    precondition(size > 0, "max() requires a non-empty array")
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func max() throws -> Double {
+    try requireElements(size, operation: "max")
     let values = real
     if containsNaN(values) { return .nan }  // vDSP skips NaN.
     var result: Double = 0
@@ -369,8 +404,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0.
   public func max(axis: Int) throws -> NDArray {
+    try requireElements(shape[normalizeAxis(axis)], operation: "max")
     let real = self.real
     return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = real[base]
@@ -384,11 +421,10 @@ extension NDArray {
 
   /// Flat index of the minimum value. Equivalent to NumPy's `numpy.argmin`.
   ///
-  /// The array must not be empty.
-  ///
   /// - Returns: The zero-based flat index of the smallest element, or of the first `NaN`.
-  public func argmin() -> Int {
-    precondition(size > 0, "argmin() requires a non-empty array")
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func argmin() throws -> Int {
+    try requireElements(size, operation: "argmin")
     let values = real
     // vDSP skips NaN.
     if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
@@ -400,11 +436,10 @@ extension NDArray {
 
   /// Flat index of the maximum value. Equivalent to NumPy's `numpy.argmax`.
   ///
-  /// The array must not be empty.
-  ///
   /// - Returns: The zero-based flat index of the largest element, or of the first `NaN`.
-  public func argmax() -> Int {
-    precondition(size > 0, "argmax() requires a non-empty array")
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func argmax() throws -> Int {
+    try requireElements(size, operation: "argmax")
     let values = real
     // vDSP skips NaN.
     if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
@@ -416,8 +451,12 @@ extension NDArray {
 
   /// Peak-to-peak range (`max - min`) of all elements. Equivalent to NumPy's `numpy.ptp`.
   /// - Returns: The difference between the largest and smallest real element values.
-  public func ptp() -> Double {
-    max() - min()
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is `.bool`;
+  ///   `NDArrayError.insufficientSize` if the array is empty.
+  public func ptp() throws -> Double {
+    try refuse(.bool, operation: "ptp")
+    try requireElements(size, operation: "ptp")
+    return try max() - min()
   }
 
   /// Peak-to-peak (max - min) along an axis.
@@ -429,9 +468,13 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis along which to compute the range (supports negative indexing).
   /// - Returns: Array with `axis` dimension removed, containing the peak-to-peak values.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0; `NDArrayError.unsupportedDtype` if
+  ///   the array is `.bool`.
   public func ptp(axis: Int) throws -> NDArray {
+    try refuse(.bool, operation: "ptp")
     let ax = try normalizeAxis(axis)
+    try requireElements(shape[ax], operation: "ptp")
     let real = self.real
     if isComplex {
       let imagPart = imag!
@@ -480,7 +523,9 @@ extension NDArray {
   /// Supports complex arrays. Use ``cumsum(axis:)`` to preserve the original shape.
   ///
   /// - Returns: A 1-D `NDArray` of running sums.
-  public func cumsum() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func cumsum() throws -> NDArray {
+    try refuse(.date, operation: "cumsum")
     let real = self.real
     if isComplex, let imagPart = imag {
       var resultReal = [Double](repeating: 0, count: size)
@@ -510,7 +555,9 @@ extension NDArray {
   /// Supports complex arrays. Use ``cumprod(axis:)`` to preserve the original shape.
   ///
   /// - Returns: A 1-D `NDArray` of running products.
-  public func cumprod() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func cumprod() throws -> NDArray {
+    try refuse(.date, operation: "cumprod")
     let real = self.real
     if isComplex, let imagPart = imag {
       var resultReal = [Double](repeating: 0, count: size)
@@ -547,8 +594,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
   /// - Returns: Array with the same shape as `self`.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func cumsum(axis: Int) throws -> NDArray {
+    try refuse(.date, operation: "cumsum")
     var resultReal = real
     var resultImag = imag
     forEachAccumulationStep(axis: try normalizeAxis(axis)) { i, previous in
@@ -569,8 +618,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
   /// - Returns: Array with the same shape as `self`.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func cumprod(axis: Int) throws -> NDArray {
+    try refuse(.date, operation: "cumprod")
     var resultReal = real
     var resultImag = imag
     forEachAccumulationStep(axis: try normalizeAxis(axis)) { i, previous in
@@ -619,9 +670,13 @@ extension NDArray {
   /// - Parameters:
   ///   - n: Order of differences (default 1).
   ///   - axis: Axis along which to compute differences (supports negative indexing).
-  /// - Returns: Array whose `axis` dimension is `shape[axis] - n`.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Returns: Array whose `axis` dimension is `shape[axis] - n`, or 0 if that is negative.
+  ///   For `n = 0` this is the array itself.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if `n` is negative.
   public func diff(n: Int = 1, axis: Int) throws -> NDArray {
+    try NDArray.requireOrder(n)
+    if n == 0 { return self }
     let ax = try normalizeAxis(axis)
     guard shape[ax] > n else {
       var zeroShape = shape
@@ -692,8 +747,17 @@ extension NDArray {
   /// computes `a[1:] - a[:-1]`; for `n = 2` the operation is applied twice, etc.
   ///
   /// - Parameter n: Order of differences (default `1`).
-  /// - Returns: A 1-D `NDArray` of length `max(0, size - n)`.
-  public func diff(n: Int = 1) -> NDArray {
+  /// - Returns: A 1-D `NDArray` of length `max(0, size - n)`. For `n = 0` this is the
+  ///   flattened array.
+  /// - Throws: `NDArrayError.invalidArgument` if `n` is negative, or if the array has no
+  ///   dimensions.
+  public func diff(n: Int = 1) throws -> NDArray {
+    try NDArray.requireOrder(n)
+    if n == 0 { return flatten() }
+    guard ndim > 0 else {
+      throw NDArrayError.invalidArgument(
+        operation: "diff", reason: "a single number has no neighbours")
+    }
     guard size > n else {
       if isComplex {
         return NDArray(shape: [0], storage: .complex128(real: [], imag: []))
@@ -728,6 +792,14 @@ extension NDArray {
     }
 
     return NDArray(shape: [current.count], storage: .float64(current))
+  }
+
+  /// Check the order of a difference.
+  private static func requireOrder(_ n: Int) throws {
+    guard n >= 0 else {
+      throw NDArrayError.invalidArgument(
+        operation: "diff", reason: "the order must not be negative, but is \(n)")
+    }
   }
 
   // MARK: - Boolean Reductions
@@ -794,8 +866,8 @@ extension NDArray {
   /// or when `b` is finite and `|a - b| <= atol + rtol * |b|`. For complex elements `| |`
   /// is the modulus. `NaN` is close to nothing, and an infinity only to itself.
   ///
-  /// Unlike NumPy, this function does not broadcast: arrays of different shapes are
-  /// never close.
+  /// Unlike NumPy, this function does not broadcast: arrays of different shapes are never
+  /// close, also where NumPy would repeat one of them.
   ///
   /// - Parameters:
   ///   - a: First array.
@@ -803,12 +875,19 @@ extension NDArray {
   ///   - rtol: Relative tolerance (default `1e-5`).
   ///   - atol: Absolute tolerance (default `1e-8`).
   /// - Returns: `true` when all element-wise differences are within tolerance.
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.unsupportedDtype` if either array holds dates.
   public static func allclose(
     _ a: NDArray,
     _ b: NDArray,
     rtol: Double = 1e-5,
     atol: Double = 1e-8
-  ) -> Bool {
+  ) throws -> Bool {
+    try a.refuse(.date, operation: "allclose")
+    try b.refuse(.date, operation: "allclose")
+    guard BroadcastPlan.commonShape(a.shape, b.shape) != nil else {
+      throw NDArrayError.broadcastFailure(shapes: [a.shape, b.shape])
+    }
     guard a.shape == b.shape else { return false }
     let (aReal, aImag) = (a.real, a.imag)
     let (bReal, bImag) = (b.real, b.imag)
@@ -833,7 +912,9 @@ extension NDArray {
   /// interpolation for even-sized arrays.
   ///
   /// - Returns: The median real value, or `NaN` if the array is empty or contains `NaN`.
-  public func median() -> Double {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func median() throws -> Double {
+    try refuse(.date, operation: "median")
     let values = real
     // NaN has no place in an order, so sorting data that contains it means nothing.
     if containsNaN(values) { return .nan }
@@ -852,31 +933,48 @@ extension NDArray {
   /// Equivalent to NumPy's `numpy.percentile` with the default linear interpolation method.
   ///
   /// - Parameter q: Percentile in the range `[0, 100]`.
-  /// - Returns: The interpolated value at the `q`-th percentile, or `NaN` if the array is
-  ///   empty or contains `NaN`.
-  public func percentile(_ q: Double) -> Double {
-    guard size > 0 else { return .nan }
+  /// - Returns: The interpolated value at the `q`-th percentile, or `NaN` if the array
+  ///   contains `NaN`.
+  /// - Throws: `NDArrayError.invalidArgument` if `q` is outside its range or `NaN`;
+  ///   `NDArrayError.insufficientSize` if the array is empty;
+  ///   `NDArrayError.unsupportedDtype` if it is complex or `.bool`.
+  public func percentile(_ q: Double) throws -> Double {
+    try percentile(q, upTo: 100, operation: "percentile")
+  }
+
+  /// Value at the given quantile using linear interpolation.
+  ///
+  /// Equivalent to NumPy's `numpy.quantile`, which is ``percentile(_:)`` on a scale from 0
+  /// to 1.
+  ///
+  /// - Parameter q: Quantile in the range `[0, 1]`.
+  /// - Returns: The interpolated value at the `q`-th quantile, or `NaN` if the array
+  ///   contains `NaN`.
+  /// - Throws: `NDArrayError.invalidArgument` if `q` is outside its range or `NaN`;
+  ///   `NDArrayError.insufficientSize` if the array is empty;
+  ///   `NDArrayError.unsupportedDtype` if it is complex or `.bool`.
+  public func quantile(_ q: Double) throws -> Double {
+    try percentile(q, upTo: 1, operation: "quantile")
+  }
+
+  /// The value at `q` on a scale that ends at `scale`.
+  private func percentile(_ q: Double, upTo scale: Double, operation: String) throws -> Double {
+    try refuse(.complex128, .bool, operation: operation)
+    guard q >= 0 && q <= scale else {
+      throw NDArrayError.invalidArgument(
+        operation: operation, reason: "\(q) is not between 0 and \(Int(scale))")
+    }
+    try requireElements(size, operation: operation)
     let values = real
     let sorted = values.sorted()
-    let idx = (q / 100) * Double(size - 1)
+    let percent = q * (100 / scale)
+    let idx = (percent / 100) * Double(size - 1)
     let lower = Int(idx)
     let upper = Swift.min(lower + 1, size - 1)
     let frac = idx - Double(lower)
     let result = sorted[lower] * (1 - frac) + sorted[upper] * frac
     // NaN has no place in an order, so sorting data that contains it means nothing.
     return containsNaN(values) ? .nan : result
-  }
-
-  /// Value at the given quantile using linear interpolation.
-  ///
-  /// Equivalent to NumPy's `numpy.quantile`. Delegates to ``percentile(_:)`` after
-  /// scaling `q` from `[0, 1]` to `[0, 100]`.
-  ///
-  /// - Parameter q: Quantile in the range `[0, 1]`.
-  /// - Returns: The interpolated value at the `q`-th quantile, or `NaN` if the array is
-  ///   empty or contains `NaN`.
-  public func quantile(_ q: Double) -> Double {
-    percentile(q * 100)
   }
 
   /// Whether any value is `NaN`.
@@ -1048,74 +1146,100 @@ extension NDArray {
 // MARK: - Free Functions (NumPy-style API)
 
 /// Sum of array elements.
-public func sum(_ array: NDArray) -> Double { array.sum() }
+///
+/// - Throws: The errors of ``NDArray/sum()``.
+public func sum(_ array: NDArray) throws -> Double { try array.sum() }
 
 /// Sum along axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/sum(axis:)``.
 public func sum(_ array: NDArray, axis: Int) throws -> NDArray { try array.sum(axis: axis) }
 
 /// Product of array elements.
-public func prod(_ array: NDArray) -> Double { array.prod() }
+///
+/// - Throws: The errors of ``NDArray/prod()``.
+public func prod(_ array: NDArray) throws -> Double { try array.prod() }
 
 /// Product along axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/prod(axis:)``.
 public func prod(_ array: NDArray, axis: Int) throws -> NDArray { try array.prod(axis: axis) }
 
 /// Mean of array elements.
-public func mean(_ array: NDArray) -> Double { array.mean() }
+///
+/// - Throws: The errors of ``NDArray/mean()``.
+public func mean(_ array: NDArray) throws -> Double { try array.mean() }
 
 /// Mean along axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/mean(axis:)``.
 public func mean(_ array: NDArray, axis: Int) throws -> NDArray { try array.mean(axis: axis) }
 
 /// Variance of array elements.
-public func variance(_ array: NDArray, ddof: Int = 0) -> Double { array.variance(ddof: ddof) }
+///
+/// - Throws: The errors of ``NDArray/variance(ddof:)``.
+public func variance(_ array: NDArray, ddof: Int = 0) throws -> Double {
+  try array.variance(ddof: ddof)
+}
 
 /// Standard deviation of array elements.
-public func std(_ array: NDArray, ddof: Int = 0) -> Double { array.std(ddof: ddof) }
+///
+/// - Throws: The errors of ``NDArray/std(ddof:)``.
+public func std(_ array: NDArray, ddof: Int = 0) throws -> Double { try array.std(ddof: ddof) }
 
 /// Minimum of array elements.
-public func min(_ array: NDArray) -> Double { array.min() }
+///
+/// - Throws: The errors of ``NDArray/min()``.
+public func min(_ array: NDArray) throws -> Double { try array.min() }
 
 /// Maximum of array elements.
-public func max(_ array: NDArray) -> Double { array.max() }
+///
+/// - Throws: The errors of ``NDArray/max()``.
+public func max(_ array: NDArray) throws -> Double { try array.max() }
 
 /// Index of minimum.
-public func argmin(_ array: NDArray) -> Int { array.argmin() }
+///
+/// - Throws: The errors of ``NDArray/argmin()``.
+public func argmin(_ array: NDArray) throws -> Int { try array.argmin() }
 
 /// Index of maximum.
-public func argmax(_ array: NDArray) -> Int { array.argmax() }
+///
+/// - Throws: The errors of ``NDArray/argmax()``.
+public func argmax(_ array: NDArray) throws -> Int { try array.argmax() }
 
 /// Peak-to-peak (max - min) along an axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/ptp(axis:)``.
 public func ptp(_ array: NDArray, axis: Int) throws -> NDArray { try array.ptp(axis: axis) }
 
 /// Cumulative sum.
-public func cumsum(_ array: NDArray) -> NDArray { array.cumsum() }
+///
+/// - Throws: The errors of ``NDArray/cumsum()``.
+public func cumsum(_ array: NDArray) throws -> NDArray { try array.cumsum() }
 
 /// Cumulative sum along an axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/cumsum(axis:)``.
 public func cumsum(_ array: NDArray, axis: Int) throws -> NDArray { try array.cumsum(axis: axis) }
 
 /// Cumulative product.
-public func cumprod(_ array: NDArray) -> NDArray { array.cumprod() }
+///
+/// - Throws: The errors of ``NDArray/cumprod()``.
+public func cumprod(_ array: NDArray) throws -> NDArray { try array.cumprod() }
 
 /// Cumulative product along an axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/cumprod(axis:)``.
 public func cumprod(_ array: NDArray, axis: Int) throws -> NDArray { try array.cumprod(axis: axis) }
 
 /// Differences between consecutive elements.
-public func diff(_ array: NDArray, n: Int = 1) -> NDArray { array.diff(n: n) }
+///
+/// - Throws: The errors of ``NDArray/diff(n:)``.
+public func diff(_ array: NDArray, n: Int = 1) throws -> NDArray { try array.diff(n: n) }
 
 /// Differences along an axis.
 ///
-/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+/// - Throws: The errors of ``NDArray/diff(n:axis:)``.
 public func diff(_ array: NDArray, n: Int = 1, axis: Int) throws -> NDArray {
   try array.diff(n: n, axis: axis)
 }
@@ -1127,13 +1251,19 @@ public func all(_ array: NDArray) -> Bool { array.all() }
 public func any(_ array: NDArray) -> Bool { array.any() }
 
 /// Median value.
-public func median(_ array: NDArray) -> Double { array.median() }
+///
+/// - Throws: The errors of ``NDArray/median()``.
+public func median(_ array: NDArray) throws -> Double { try array.median() }
 
 /// Percentile value.
-public func percentile(_ array: NDArray, _ q: Double) -> Double { array.percentile(q) }
+///
+/// - Throws: The errors of ``NDArray/percentile(_:)``.
+public func percentile(_ array: NDArray, _ q: Double) throws -> Double { try array.percentile(q) }
 
 /// Quantile value.
-public func quantile(_ array: NDArray, _ q: Double) -> Double { array.quantile(q) }
+///
+/// - Throws: The errors of ``NDArray/quantile(_:)``.
+public func quantile(_ array: NDArray, _ q: Double) throws -> Double { try array.quantile(q) }
 
 /// Returns true if two arrays are element-wise equal within given tolerances.
 ///
@@ -1141,8 +1271,8 @@ public func quantile(_ array: NDArray, _ q: Double) -> Double { array.quantile(q
 /// or when `b` is finite and `|a - b| <= atol + rtol * |b|`. For complex elements `| |`
 /// is the modulus. `NaN` is close to nothing, and an infinity only to itself.
 ///
-/// Unlike NumPy, this function does not broadcast: arrays of different shapes are
-/// never close.
+/// Unlike NumPy, this function does not broadcast: arrays of different shapes are never
+/// close, also where NumPy would repeat one of them.
 ///
 /// - Parameters:
 ///   - a: First array.
@@ -1150,13 +1280,14 @@ public func quantile(_ array: NDArray, _ q: Double) -> Double { array.quantile(q
 ///   - rtol: Relative tolerance (default `1e-5`).
 ///   - atol: Absolute tolerance (default `1e-8`).
 /// - Returns: `true` when all element-wise differences are within tolerance.
+/// - Throws: The errors of ``NDArray/allclose(_:_:rtol:atol:)``.
 public func allclose(
   _ a: NDArray,
   _ b: NDArray,
   rtol: Double = 1e-5,
   atol: Double = 1e-8
-) -> Bool {
-  NDArray.allclose(a, b, rtol: rtol, atol: atol)
+) throws -> Bool {
+  try NDArray.allclose(a, b, rtol: rtol, atol: atol)
 }
 
 // MARK: - Keepdims Support
@@ -1168,39 +1299,74 @@ extension NDArray {
   private func withKeepdims(_ result: NDArray, axis: Int) throws -> NDArray {
     var newShape = shape
     newShape[try normalizeAxis(axis)] = 1
-    return result.reshape(newShape)
+    return NDArray(shape: newShape, storage: result.storage)
   }
 
+  /// ``sum(axis:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``sum(axis:)``.
   public func sum(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try sum(axis: axis)
     return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
+  /// ``prod(axis:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``prod(axis:)``.
   public func prod(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try prod(axis: axis)
     return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
+  /// ``mean(axis:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``mean(axis:)``.
   public func mean(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try mean(axis: axis)
     return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
+  /// ``variance(axis:ddof:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``variance(axis:ddof:)``.
   public func variance(axis: Int, ddof: Int = 0, keepdims: Bool) throws -> NDArray {
     let result = try variance(axis: axis, ddof: ddof)
     return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
+  /// ``std(axis:ddof:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``std(axis:ddof:)``.
   public func std(axis: Int, ddof: Int = 0, keepdims: Bool) throws -> NDArray {
     let result = try std(axis: axis, ddof: ddof)
     return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
+  /// ``min(axis:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``min(axis:)``.
   public func min(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try min(axis: axis)
     return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
+  /// ``max(axis:)`` with the choice to keep the reduced axis.
+  ///
+  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///   broadcasts against this array.
+  /// - Throws: The errors of ``max(axis:)``.
   public func max(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try max(axis: axis)
     return keepdims ? try withKeepdims(result, axis: axis) : result

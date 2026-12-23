@@ -62,7 +62,7 @@ final class NDArrayReductionTests: XCTestCase {
         try XCTAssertEqual(a.ptp(axis: 1).real, [2.0, 4.0, 5.0, 1.0, 1.0, 3.0])
         try XCTAssertEqual(a.ptp(axis: -1).real, [5.0, 14.0, 11.0, 13.0])
         try XCTAssertEqual(a.ptp(axis: 0).shape, [2, 3])
-        XCTAssertEqual(a.ptp(), 17.0)
+        try XCTAssertEqual(a.ptp(), 17.0)
     }
 
     func testAllAndAnyAlongAnAxis() throws {
@@ -108,12 +108,12 @@ final class NDArrayReductionTests: XCTestCase {
         try assertClose(c.variance(axis: 1).real, [5.388888888888888, 5.222222222222222], "variance")
         try assertClose(c.std(axis: 1).real, [2.321398046197353, 2.2852182001336816], "std")
         // c.var(), c.std(ddof=1), c.prod(), c.mean()
-        XCTAssertEqual(c.variance(), 6.090277777777778, accuracy: 1e-14)
-        XCTAssertEqual(c.std(ddof: 1), 2.7033929298815096, accuracy: 1e-14)
-        XCTAssertEqual(c.complexProd().real, -82.5, accuracy: 1e-12)
-        XCTAssertEqual(c.complexProd().imag, -32.5, accuracy: 1e-12)
-        XCTAssertEqual(c.complexMean().real, 0.5833333333333333, accuracy: 1e-15)
-        XCTAssertEqual(c.complexMean().imag, 0.16666666666666666, accuracy: 1e-15)
+        try XCTAssertEqual(c.variance(), 6.090277777777778, accuracy: 1e-14)
+        try XCTAssertEqual(c.std(ddof: 1), 2.7033929298815096, accuracy: 1e-14)
+        try XCTAssertEqual(c.complexProd().real, -82.5, accuracy: 1e-12)
+        try XCTAssertEqual(c.complexProd().imag, -32.5, accuracy: 1e-12)
+        try XCTAssertEqual(c.complexMean().real, 0.5833333333333333, accuracy: 1e-15)
+        try XCTAssertEqual(c.complexMean().imag, 0.16666666666666666, accuracy: 1e-15)
         try XCTAssertEqual(c.sum(axis: 1, keepdims: true).shape, [2, 1])
         try XCTAssertEqual(c.sum(axis: 1, keepdims: true).dtype, .complex128)
     }
@@ -128,14 +128,14 @@ final class NDArrayReductionTests: XCTestCase {
         try XCTAssertEqual(NDArray([[1.0, 2.0]]).sum(axis: 1, keepdims: true).shape, [1, 1])
     }
 
-    func testQuantile() {
+    func testQuantile() throws {
         let a = NDArray([4.0, 1, 3, 2, 10])
         // numpy.quantile([4, 1, 3, 2, 10], [0, 0.25, 0.3, 0.5, 1])
-        assertClose([0, 0.25, 0.3, 0.5, 1].map { a.quantile($0) }, [1, 2, 2.2, 3, 10], "quantile")
+        try assertClose([0, 0.25, 0.3, 0.5, 1].map { try a.quantile($0) }, [1, 2, 2.2, 3, 10], "quantile")
         // numpy.percentile([4, 1, 3, 2, 10], [0, 100])
-        XCTAssertEqual(a.percentile(0), 1)
-        XCTAssertEqual(a.percentile(100), 10)
-        XCTAssertEqual(quantile(a, 0.5), a.median())
+        try XCTAssertEqual(a.percentile(0), 1)
+        try XCTAssertEqual(a.percentile(100), 10)
+        try XCTAssertEqual(quantile(a, 0.5), a.median())
     }
 
     // MARK: - NaN
@@ -150,24 +150,24 @@ final class NDArrayReductionTests: XCTestCase {
         try assertClose(a.ptp(axis: 1).real, [.nan, 3], "ptp")
         for data in [[Double.nan, 1, 2], [1, .nan, 2], [1, 2, .nan]] {
             // numpy.min(data), numpy.max(data), numpy.ptp(data)
-            XCTAssertTrue(NDArray(data).min().isNaN, "min of \(data)")
-            XCTAssertTrue(NDArray(data).max().isNaN, "max of \(data)")
-            XCTAssertTrue(NDArray(data).ptp().isNaN, "ptp of \(data)")
+            try XCTAssertTrue(NDArray(data).min().isNaN, "min of \(data)")
+            try XCTAssertTrue(NDArray(data).max().isNaN, "max of \(data)")
+            try XCTAssertTrue(NDArray(data).ptp().isNaN, "ptp of \(data)")
             // numpy.argmin(data), numpy.argmax(data): the position of the first NaN
-            XCTAssertEqual(NDArray(data).argmin(), data.firstIndex { $0.isNaN })
-            XCTAssertEqual(NDArray(data).argmax(), data.firstIndex { $0.isNaN })
+            try XCTAssertEqual(NDArray(data).argmin(), data.firstIndex { $0.isNaN })
+            try XCTAssertEqual(NDArray(data).argmax(), data.firstIndex { $0.isNaN })
         }
     }
 
     /// Opposite infinities add up to NaN, but are ordinary values for an order.
-    func testExtremaWithOppositeInfinities() {
+    func testExtremaWithOppositeInfinities() throws {
         let a = NDArray([2, .infinity, 1, -.infinity, 3])
         // a = numpy.array([2, inf, 1, -inf, 3]); a.min(), a.max(), a.argmin(), a.argmax(), median
-        XCTAssertEqual(a.min(), -.infinity)
-        XCTAssertEqual(a.max(), .infinity)
-        XCTAssertEqual(a.argmin(), 3)
-        XCTAssertEqual(a.argmax(), 1)
-        XCTAssertEqual(a.median(), 2)
+        try XCTAssertEqual(a.min(), -.infinity)
+        try XCTAssertEqual(a.max(), .infinity)
+        try XCTAssertEqual(a.argmin(), 3)
+        try XCTAssertEqual(a.argmax(), 1)
+        try XCTAssertEqual(a.median(), 2)
     }
 
     // MARK: - int64 and bool input
@@ -181,13 +181,13 @@ final class NDArrayReductionTests: XCTestCase {
             NDArray(shape: shape, boolData: values.map { $0 > 0 }),
         ]
         let scalars: [(String, (NDArray) throws -> Double)] = [
-            ("sum", { $0.sum() }), ("prod", { $0.prod() }), ("mean", { $0.mean() }),
-            ("variance", { $0.variance() }), ("std", { $0.std(ddof: 1) }),
-            ("min", { $0.min() }), ("max", { $0.max() }), ("ptp", { $0.ptp() }),
-            ("argmin", { Double($0.argmin()) }), ("argmax", { Double($0.argmax()) }),
-            ("median", { $0.median() }), ("percentile", { $0.percentile(33) }),
+            ("sum", { try $0.sum() }), ("prod", { try $0.prod() }), ("mean", { try $0.mean() }),
+            ("variance", { try $0.variance() }), ("std", { try $0.std(ddof: 1) }),
+            ("min", { try $0.min() }), ("max", { try $0.max() }), ("ptp", { try $0.ptp() }),
+            ("argmin", { try Double($0.argmin()) }), ("argmax", { try Double($0.argmax()) }),
+            ("median", { try $0.median() }), ("percentile", { try $0.percentile(33) }),
             ("all", { $0.all() ? 1 : 0 }), ("any", { $0.any() ? 1 : 0 }),
-            ("complexProd", { $0.complexProd().real }),
+            ("complexProd", { try $0.complexProd().real }),
         ]
         let arrays: [(String, AxisFunction)] = [
             ("sum", { try $0.sum(axis: $1) }), ("prod", { try $0.prod(axis: $1) }),
@@ -196,16 +196,17 @@ final class NDArrayReductionTests: XCTestCase {
             ("max", { try $0.max(axis: $1) }), ("ptp", { try $0.ptp(axis: $1) }),
             ("all", { try $0.all(axis: $1) }), ("any", { try $0.any(axis: $1) }),
             ("cumsum", { try $0.cumsum(axis: $1) }), ("cumprod", { try $0.cumprod(axis: $1) }),
-            ("diff", { try $0.diff(axis: $1) }), ("flat cumsum", { a, _ in a.cumsum() }),
-            ("flat cumprod", { a, _ in a.cumprod() }), ("flat diff", { a, _ in a.diff(n: 2) }),
+            ("diff", { try $0.diff(axis: $1) }), ("flat cumsum", { a, _ in try a.cumsum() }),
+            ("flat cumprod", { a, _ in try a.cumprod() }), ("flat diff", { a, _ in try a.diff(n: 2) }),
         ]
+        let needDistances = ["ptp", "percentile"]  // which truth values do not have
         for a in sources {
             let float = try NDArray(shape: shape, data: a.real)
-            for (name, function) in scalars {
+            for (name, function) in scalars where a.dtype != .bool || !needDistances.contains(name) {
                 try XCTAssertEqual(
                     function(a).bitPattern, function(float).bitPattern, "\(name) of \(a.dtype)")
             }
-            for (name, function) in arrays {
+            for (name, function) in arrays where a.dtype != .bool || !needDistances.contains(name) {
                 for axis in 0..<3 {
                     let (got, want) = try (function(a, axis), function(float, axis))
                     XCTAssertEqual(got.shape, want.shape, "\(name) of \(a.dtype) on \(axis)")
@@ -214,7 +215,7 @@ final class NDArrayReductionTests: XCTestCase {
                         "\(name) of \(a.dtype) on \(axis)")
                 }
             }
-            XCTAssertTrue(NDArray.allclose(a, float, rtol: 0, atol: 0))
+            try XCTAssertTrue(NDArray.allclose(a, float, rtol: 0, atol: 0))
         }
     }
 
