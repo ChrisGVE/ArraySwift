@@ -205,9 +205,9 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
 
     // MARK: - sign
 
-    func testSignOfRealSpecialValues() {
+    func testSignOfRealSpecialValues() throws {
         // numpy.sign([-numpy.inf, -3, -0.0, 0, 5e-324, numpy.inf, numpy.nan])
-        let r = NDArray(
+        let r = try NDArray(
             [-Double.infinity, -3, -0.0, 0, .leastNonzeroMagnitude, .infinity, .nan]
         ).sign().real
         XCTAssertEqual(Array(r.prefix(6)), [-1, -1, 0, 0, 1, 1])

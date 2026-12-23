@@ -160,7 +160,7 @@ final class NDArrayEdgeCaseTests: XCTestCase {
     func testComplexArctanhKeepsImaginaryPart() throws {
         // numpy.arctanh([0.5+0.5j, 0+1j])
         let z = try NDArray.complexArray(shape: [2], real: [0.5, 0], imag: [0.5, 1])
-        let r = z.arctanh()
+        let r = try z.arctanh()
         XCTAssertEqual(r.dtype, .complex128)
         assertClose(r.real, [0.40235947810852507, 0])
         assertClose(r.imag ?? [], [0.5535743588970452, Double.pi / 4])

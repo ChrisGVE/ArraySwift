@@ -20,7 +20,9 @@ extension NDArray {
   /// returning a real (`float64`) array.
   ///
   /// - Returns: An `NDArray` of absolute values (always real).
-  public func abs() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func abs() throws -> NDArray {
+    try refuse(.date, operation: "abs")
     if isComplex, let imagPart = imag {
       var result = [Double](repeating: 0, count: size)
       real.withUnsafeBufferPointer { realBuf in
@@ -49,15 +51,14 @@ extension NDArray {
   /// when a complex result is needed for a real input.
   ///
   /// - Returns: An `NDArray` of square root values.
-  public func sqrt() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func sqrt() throws -> NDArray {
+    try refuse(.date, operation: "sqrt")
     if isComplex {
-      return csqrt()
+      return try csqrt()
     }
 
-    var result = real
-    var count = Int32(size)
-    vvsqrt(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvsqrt)
   }
 
   /// Element-wise square (x²). Equivalent to NumPy's `numpy.square`.
@@ -65,7 +66,9 @@ extension NDArray {
   /// For complex arrays uses the identity `(a + bi)² = (a² - b²) + 2abi`.
   ///
   /// - Returns: An `NDArray` of squared values (preserves complex dtype).
-  public func square() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func square() throws -> NDArray {
+    try refuse(.date, operation: "square")
     if isComplex, let imagPart = imag {
       let real = self.real
       // (a + bi)² = a² - b² + 2abi
@@ -96,7 +99,9 @@ extension NDArray {
   ///   give `NaN` in both parts, as does a `NaN` beside a finite part.
   ///
   /// - Returns: An `NDArray` of sign values (preserves complex dtype).
-  public func sign() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is `.bool` or holds dates.
+  public func sign() throws -> NDArray {
+    try refuse(.bool, .date, operation: "sign")
     if isComplex, let imagPart = imag {
       // sign(z) = z / |z| (normalized to unit circle, 0 if z = 0)
       let real = self.real
@@ -137,7 +142,9 @@ extension NDArray {
   /// For complex arrays uses Euler's formula: `exp(a + bi) = exp(a) * (cos(b) + i*sin(b))`.
   ///
   /// - Returns: An `NDArray` of exponential values (preserves complex dtype).
-  public func exp() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func exp() throws -> NDArray {
+    try refuse(.date, operation: "exp")
     if isComplex, let imagPart = imag {
       let real = self.real
       // exp(a + bi) = exp(a) * (cos(b) + i*sin(b))
@@ -153,10 +160,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvexp(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvexp)
   }
 
   /// Element-wise natural logarithm. Equivalent to NumPy's `numpy.log`.
@@ -164,7 +168,9 @@ extension NDArray {
   /// For complex arrays uses `log(z) = log|z| + i * arg(z)`.
   ///
   /// - Returns: An `NDArray` of logarithm values (preserves complex dtype).
-  public func log() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func log() throws -> NDArray {
+    try refuse(.date, operation: "log")
     if isComplex, let imagPart = imag {
       let real = self.real
       // log(a + bi) = log(|z|) + i*arg(z)
@@ -180,17 +186,17 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvlog(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvlog)
   }
 
   /// Base-2 logarithm of each element.
   /// For complex arrays, computes log(z) / log(2).
-  public func log2() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func log2() throws -> NDArray {
+    try refuse(.date, operation: "log2")
     if isComplex {
-      let logZ = self.clog()
+      let logZ = try clog()
       let (logReal, logImag) = (logZ.real, logZ.imag!)
       let ln2 = Darwin.log(2.0)
       var resultReal = [Double](repeating: 0, count: size)
@@ -202,17 +208,17 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvlog2(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvlog2)
   }
 
   /// Base-10 logarithm of each element.
   /// For complex arrays, computes log(z) / log(10).
-  public func log10() -> NDArray {
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func log10() throws -> NDArray {
+    try refuse(.date, operation: "log10")
     if isComplex {
-      let logZ = self.clog()
+      let logZ = try clog()
       let (logReal, logImag) = (logZ.real, logZ.imag!)
       let ln10 = Darwin.log(10.0)
       var resultReal = [Double](repeating: 0, count: size)
@@ -224,10 +230,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvlog10(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvlog10)
   }
 
   /// Natural logarithm of (1 + x) for each element.
@@ -241,10 +244,7 @@ extension NDArray {
       return try add(one).clog()
     }
 
-    var result = real
-    var count = Int32(size)
-    vvlog1p(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvlog1p)
   }
 
   /// exp(x) - 1 for each element.
@@ -254,15 +254,12 @@ extension NDArray {
   public func expm1() throws -> NDArray {
     try refuse(.date, operation: "expm1")
     if isComplex {
-      let expZ = self.exp()
+      let expZ = try exp()
       let one = NDArray.constant(shape, value: 1, dtype: .complex128)
       return try expZ.subtract(one)
     }
 
-    var result = real
-    var count = Int32(size)
-    vvexpm1(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvexpm1)
   }
 
   // MARK: - Trigonometric Functions
@@ -272,7 +269,9 @@ extension NDArray {
   /// For complex arrays uses `sin(a + bi) = sin(a)cosh(b) + i*cos(a)sinh(b)`.
   ///
   /// - Returns: An `NDArray` of sine values (preserves complex dtype).
-  public func sin() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func sin() throws -> NDArray {
+    try refuse(.date, operation: "sin")
     if isComplex, let imagPart = imag {
       let real = self.real
       // sin(a + bi) = sin(a)cosh(b) + i*cos(a)sinh(b)
@@ -287,10 +286,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvsin(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvsin)
   }
 
   /// Element-wise cosine (in radians). Equivalent to NumPy's `numpy.cos`.
@@ -298,7 +294,9 @@ extension NDArray {
   /// For complex arrays uses `cos(a + bi) = cos(a)cosh(b) - i*sin(a)sinh(b)`.
   ///
   /// - Returns: An `NDArray` of cosine values (preserves complex dtype).
-  public func cos() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func cos() throws -> NDArray {
+    try refuse(.date, operation: "cos")
     if isComplex, let imagPart = imag {
       let real = self.real
       // cos(a + bi) = cos(a)cosh(b) - i*sin(a)sinh(b)
@@ -313,10 +311,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvcos(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvcos)
   }
 
   /// Element-wise tangent (in radians). Equivalent to NumPy's `numpy.tan`.
@@ -329,15 +324,12 @@ extension NDArray {
     try refuse(.date, operation: "tan")
     if isComplex {
       // tan(z) = sin(z) / cos(z)
-      let s = self.sin()
-      let c = self.cos()
+      let s = try sin()
+      let c = try cos()
       return try s.divide(c)
     }
 
-    var result = real
-    var count = Int32(size)
-    vvtan(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvtan)
   }
 
   /// Element-wise inverse sine. Equivalent to NumPy's `numpy.arcsin`.
@@ -346,13 +338,12 @@ extension NDArray {
   /// principal value.
   ///
   /// - Returns: Angles in radians (preserves complex dtype).
-  public func arcsin() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func arcsin() throws -> NDArray {
+    try refuse(.date, operation: "arcsin")
     if isComplex { return mapComplex(complexArcsin) }
 
-    var result = real
-    var count = Int32(size)
-    vvasin(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvasin)
   }
 
   /// Element-wise inverse cosine. Equivalent to NumPy's `numpy.arccos`.
@@ -361,13 +352,12 @@ extension NDArray {
   /// principal value.
   ///
   /// - Returns: Angles in radians (preserves complex dtype).
-  public func arccos() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func arccos() throws -> NDArray {
+    try refuse(.date, operation: "arccos")
     if isComplex { return mapComplex(complexArccos) }
 
-    var result = real
-    var count = Int32(size)
-    vvacos(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvacos)
   }
 
   /// Element-wise inverse tangent. Equivalent to NumPy's `numpy.arctan`.
@@ -375,13 +365,12 @@ extension NDArray {
   /// Complex arrays give the principal value.
   ///
   /// - Returns: Angles in radians (preserves complex dtype).
-  public func arctan() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func arctan() throws -> NDArray {
+    try refuse(.date, operation: "arctan")
     if isComplex { return mapComplex(complexArctan) }
 
-    var result = real
-    var count = Int32(size)
-    vvatan(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvatan)
   }
 
   /// Element-wise four-quadrant arctangent of `self / other` (y/x).
@@ -405,7 +394,9 @@ extension NDArray {
   /// For complex arrays uses `sinh(a + bi) = sinh(a)cos(b) + i*cosh(a)sin(b)`.
   ///
   /// - Returns: An `NDArray` of hyperbolic sine values (preserves complex dtype).
-  public func sinh() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func sinh() throws -> NDArray {
+    try refuse(.date, operation: "sinh")
     if isComplex, let imagPart = imag {
       let real = self.real
       // sinh(a + bi) = sinh(a)cos(b) + i*cosh(a)sin(b)
@@ -420,10 +411,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvsinh(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvsinh)
   }
 
   /// Element-wise hyperbolic cosine. Equivalent to NumPy's `numpy.cosh`.
@@ -431,7 +419,9 @@ extension NDArray {
   /// For complex arrays uses `cosh(a + bi) = cosh(a)cos(b) + i*sinh(a)sin(b)`.
   ///
   /// - Returns: An `NDArray` of hyperbolic cosine values (preserves complex dtype).
-  public func cosh() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func cosh() throws -> NDArray {
+    try refuse(.date, operation: "cosh")
     if isComplex, let imagPart = imag {
       let real = self.real
       // cosh(a + bi) = cosh(a)cos(b) + i*sinh(a)sin(b)
@@ -446,10 +436,7 @@ extension NDArray {
       return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: resultImag))
     }
 
-    var result = real
-    var count = Int32(size)
-    vvcosh(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvcosh)
   }
 
   /// Element-wise hyperbolic tangent. Equivalent to NumPy's `numpy.tanh`.
@@ -462,15 +449,12 @@ extension NDArray {
     try refuse(.date, operation: "tanh")
     if isComplex {
       // tanh(z) = sinh(z) / cosh(z)
-      let s = self.sinh()
-      let c = self.cosh()
+      let s = try sinh()
+      let c = try cosh()
       return try s.divide(c)
     }
 
-    var result = real
-    var count = Int32(size)
-    vvtanh(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvtanh)
   }
 
   /// Element-wise inverse hyperbolic sine. Equivalent to NumPy's `numpy.arcsinh`.
@@ -478,13 +462,12 @@ extension NDArray {
   /// Complex arrays give the principal value.
   ///
   /// - Returns: An `NDArray` of the inverse values (preserves complex dtype).
-  public func arcsinh() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func arcsinh() throws -> NDArray {
+    try refuse(.date, operation: "arcsinh")
     if isComplex { return mapComplex(complexArcsinh) }
 
-    var result = real
-    var count = Int32(size)
-    vvasinh(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvasinh)
   }
 
   /// Element-wise inverse hyperbolic cosine. Equivalent to NumPy's `numpy.arccosh`.
@@ -493,13 +476,12 @@ extension NDArray {
   /// value, whose real part is never negative.
   ///
   /// - Returns: An `NDArray` of the inverse values (preserves complex dtype).
-  public func arccosh() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func arccosh() throws -> NDArray {
+    try refuse(.date, operation: "arccosh")
     if isComplex { return mapComplex(complexArccosh) }
 
-    var result = real
-    var count = Int32(size)
-    vvacosh(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvacosh)
   }
 
   /// Element-wise inverse hyperbolic tangent. Equivalent to NumPy's `numpy.arctanh`.
@@ -508,48 +490,46 @@ extension NDArray {
   /// them give `NaN`. Complex arrays give the principal value.
   ///
   /// - Returns: An `NDArray` of the inverse values (preserves complex dtype).
-  public func arctanh() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func arctanh() throws -> NDArray {
+    try refuse(.date, operation: "arctanh")
     if isComplex { return mapComplex(complexArctanh) }
 
-    var result = real
-    var count = Int32(size)
-    vvatanh(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+    return mapWithVForce(vvatanh)
   }
 
   // MARK: - Rounding Functions
 
   /// Element-wise floor (round toward negative infinity). Equivalent to NumPy's `numpy.floor`.
   /// - Returns: A real `NDArray` of floor values.
-  public func floor() -> NDArray {
-    var result = real
-    var count = Int32(size)
-    vvfloor(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is complex or holds dates.
+  public func floor() throws -> NDArray {
+    try refuse(.complex128, .date, operation: "floor")
+    return mapWithVForce(vvfloor)
   }
 
   /// Element-wise ceiling (round toward positive infinity). Equivalent to NumPy's `numpy.ceil`.
   /// - Returns: A real `NDArray` of ceiling values.
-  public func ceil() -> NDArray {
-    var result = real
-    var count = Int32(size)
-    vvceil(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is complex or holds dates.
+  public func ceil() throws -> NDArray {
+    try refuse(.complex128, .date, operation: "ceil")
+    return mapWithVForce(vvceil)
   }
 
   /// Element-wise rounding to the nearest integer (ties to even). Equivalent to NumPy's `numpy.round`.
   /// - Returns: A real `NDArray` of rounded values.
-  public func round() -> NDArray {
-    var result = real
-    var count = Int32(size)
-    vvnint(&result, real, &count)
-    return NDArray(shape: shape, storage: .float64(result))
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func round() throws -> NDArray {
+    try refuse(.date, operation: "round")
+    return mapWithVForce(vvnint)
   }
 
   /// Element-wise truncation toward zero. Equivalent to NumPy's `numpy.trunc`.
   /// - Returns: A real `NDArray` of truncated values.
-  public func trunc() -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { Darwin.trunc($0) }))
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is complex or holds dates.
+  public func trunc() throws -> NDArray {
+    try refuse(.complex128, .date, operation: "trunc")
+    return NDArray(shape: shape, storage: .float64(real.map { Darwin.trunc($0) }))
   }
 
   // MARK: - Clipping
@@ -561,8 +541,16 @@ extension NDArray {
   /// - Parameters:
   ///   - min: Lower bound; values below this are set to `min`.
   ///   - max: Upper bound; values above this are set to `max`.
-  /// - Returns: A real `NDArray` with values clamped to `[min, max]`.
-  public func clip(min: Double, max: Double) -> NDArray {
+  /// - Returns: A real `NDArray` with values clamped to `[min, max]`. If `min` is greater
+  ///   than `max`, every element becomes `max`, and if either is `NaN`, `NaN`.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func clip(min: Double, max: Double) throws -> NDArray {
+    try refuse(.date, operation: "clip")
+    guard min <= max else {
+      // With bounds in the wrong order the upper one wins, and a NaN bound takes all.
+      let bound = min.isNaN ? min : max
+      return NDArray(shape: shape, storage: .float64(real.map { $0.isNaN ? $0 : bound }))
+    }
     var result = [Double](repeating: 0, count: size)
     var low = min
     var high = max
@@ -578,7 +566,9 @@ extension NDArray {
   /// values, `π` for negative values, `-0.0` included, and `NaN` for `NaN`.
   ///
   /// - Returns: A real `NDArray` of phase angles in radians, in the range `(-π, π]`.
-  public func angle() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func angle() throws -> NDArray {
+    try refuse(.date, operation: "angle")
     if isComplex, let imagPart = imag {
       var result = [Double](repeating: 0, count: size)
       real.withUnsafeBufferPointer { realBuf in
@@ -604,7 +594,9 @@ extension NDArray {
   /// Uses vDSP for vectorized negation.
   ///
   /// - Returns: A complex128 array with the conjugated values, or a copy for real arrays.
-  public func conjugate() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func conjugate() throws -> NDArray {
+    try refuse(.date, operation: "conjugate")
     guard isComplex, let imagPart = imag else { return self }
 
     var resultImag = [Double](repeating: 0, count: size)
@@ -641,8 +633,10 @@ extension NDArray {
   /// Computed as `sqrt(r) * (cos(θ/2) + i*sin(θ/2))` where `r = |z|` and `θ = arg(z)`.
   ///
   /// - Returns: A `.complex128` `NDArray` of complex square roots.
-  public func csqrt() -> NDArray {
-    mapComplex(complexSquareRoot)
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func csqrt() throws -> NDArray {
+    try refuse(.date, operation: "csqrt")
+    return mapComplex(complexSquareRoot)
   }
 
   /// Element-wise complex natural logarithm.
@@ -651,7 +645,9 @@ extension NDArray {
   /// Computed as `log(r) + i*arg(z)` where `r = |z|` and `arg(z)` is the phase angle.
   ///
   /// - Returns: A `.complex128` `NDArray` of complex logarithm values.
-  public func clog() -> NDArray {
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func clog() throws -> NDArray {
+    try refuse(.date, operation: "clog")
     var resultReal = [Double](repeating: 0, count: size)
     var resultImag = [Double](repeating: 0, count: size)
 
@@ -668,9 +664,24 @@ extension NDArray {
   }
 }
 
-// MARK: - Complex Elements
+// MARK: - Applying Functions to Elements
 
 extension NDArray {
+
+  /// Apply a vForce function to the real value of every element.
+  private func mapWithVForce(
+    _ function: (UnsafeMutablePointer<Double>, UnsafePointer<Double>, UnsafePointer<Int32>) -> Void
+  ) -> NDArray {
+    let result = [Double](unsafeUninitializedCapacity: size) { out, initialized in
+      real.withUnsafeBufferPointer { values in
+        inVForcePieces(of: values.count) {
+          function(out.baseAddress! + $0, values.baseAddress! + $0, &$1)
+        }
+      }
+      initialized = size
+    }
+    return NDArray(shape: shape, storage: .float64(result))
+  }
 
   /// Apply a function of one complex number to every element. Real arrays count as
   /// complex ones with a zero imaginary part.
@@ -745,28 +756,44 @@ private func complexArctan(_ re: Double, _ im: Double) -> (re: Double, im: Doubl
 // MARK: - Free Functions (NumPy-style API)
 
 /// Absolute value of array elements.
-public func abs(_ array: NDArray) -> NDArray { array.abs() }
+///
+/// - Throws: The errors of ``NDArray/abs()``.
+public func abs(_ array: NDArray) throws -> NDArray { try array.abs() }
 
 /// Square root of array elements.
-public func sqrt(_ array: NDArray) -> NDArray { array.sqrt() }
+///
+/// - Throws: The errors of ``NDArray/sqrt()``.
+public func sqrt(_ array: NDArray) throws -> NDArray { try array.sqrt() }
 
 /// Square of array elements.
-public func square(_ array: NDArray) -> NDArray { array.square() }
+///
+/// - Throws: The errors of ``NDArray/square()``.
+public func square(_ array: NDArray) throws -> NDArray { try array.square() }
 
 /// Sign of array elements.
-public func sign(_ array: NDArray) -> NDArray { array.sign() }
+///
+/// - Throws: The errors of ``NDArray/sign()``.
+public func sign(_ array: NDArray) throws -> NDArray { try array.sign() }
 
 /// Exponential of array elements.
-public func exp(_ array: NDArray) -> NDArray { array.exp() }
+///
+/// - Throws: The errors of ``NDArray/exp()``.
+public func exp(_ array: NDArray) throws -> NDArray { try array.exp() }
 
 /// Natural logarithm of array elements.
-public func log(_ array: NDArray) -> NDArray { array.log() }
+///
+/// - Throws: The errors of ``NDArray/log()``.
+public func log(_ array: NDArray) throws -> NDArray { try array.log() }
 
 /// Base-2 logarithm of array elements.
-public func log2(_ array: NDArray) -> NDArray { array.log2() }
+///
+/// - Throws: The errors of ``NDArray/log2()``.
+public func log2(_ array: NDArray) throws -> NDArray { try array.log2() }
 
 /// Base-10 logarithm of array elements.
-public func log10(_ array: NDArray) -> NDArray { array.log10() }
+///
+/// - Throws: The errors of ``NDArray/log10()``.
+public func log10(_ array: NDArray) throws -> NDArray { try array.log10() }
 
 /// log(1 + x) of array elements.
 ///
@@ -779,10 +806,14 @@ public func log1p(_ array: NDArray) throws -> NDArray { try array.log1p() }
 public func expm1(_ array: NDArray) throws -> NDArray { try array.expm1() }
 
 /// Sine of array elements.
-public func sin(_ array: NDArray) -> NDArray { array.sin() }
+///
+/// - Throws: The errors of ``NDArray/sin()``.
+public func sin(_ array: NDArray) throws -> NDArray { try array.sin() }
 
 /// Cosine of array elements.
-public func cos(_ array: NDArray) -> NDArray { array.cos() }
+///
+/// - Throws: The errors of ``NDArray/cos()``.
+public func cos(_ array: NDArray) throws -> NDArray { try array.cos() }
 
 /// Tangent of array elements.
 ///
@@ -790,13 +821,19 @@ public func cos(_ array: NDArray) -> NDArray { array.cos() }
 public func tan(_ array: NDArray) throws -> NDArray { try array.tan() }
 
 /// Arcsine of array elements.
-public func arcsin(_ array: NDArray) -> NDArray { array.arcsin() }
+///
+/// - Throws: The errors of ``NDArray/arcsin()``.
+public func arcsin(_ array: NDArray) throws -> NDArray { try array.arcsin() }
 
 /// Arccosine of array elements.
-public func arccos(_ array: NDArray) -> NDArray { array.arccos() }
+///
+/// - Throws: The errors of ``NDArray/arccos()``.
+public func arccos(_ array: NDArray) throws -> NDArray { try array.arccos() }
 
 /// Arctangent of array elements.
-public func arctan(_ array: NDArray) -> NDArray { array.arctan() }
+///
+/// - Throws: The errors of ``NDArray/arctan()``.
+public func arctan(_ array: NDArray) throws -> NDArray { try array.arctan() }
 
 /// Arctangent of y/x.
 ///
@@ -804,10 +841,14 @@ public func arctan(_ array: NDArray) -> NDArray { array.arctan() }
 public func arctan2(_ y: NDArray, _ x: NDArray) throws -> NDArray { try y.arctan2(x) }
 
 /// Hyperbolic sine of array elements.
-public func sinh(_ array: NDArray) -> NDArray { array.sinh() }
+///
+/// - Throws: The errors of ``NDArray/sinh()``.
+public func sinh(_ array: NDArray) throws -> NDArray { try array.sinh() }
 
 /// Hyperbolic cosine of array elements.
-public func cosh(_ array: NDArray) -> NDArray { array.cosh() }
+///
+/// - Throws: The errors of ``NDArray/cosh()``.
+public func cosh(_ array: NDArray) throws -> NDArray { try array.cosh() }
 
 /// Hyperbolic tangent of array elements.
 ///
@@ -815,33 +856,53 @@ public func cosh(_ array: NDArray) -> NDArray { array.cosh() }
 public func tanh(_ array: NDArray) throws -> NDArray { try array.tanh() }
 
 /// Inverse hyperbolic sine of array elements.
-public func arcsinh(_ array: NDArray) -> NDArray { array.arcsinh() }
+///
+/// - Throws: The errors of ``NDArray/arcsinh()``.
+public func arcsinh(_ array: NDArray) throws -> NDArray { try array.arcsinh() }
 
 /// Inverse hyperbolic cosine of array elements.
-public func arccosh(_ array: NDArray) -> NDArray { array.arccosh() }
+///
+/// - Throws: The errors of ``NDArray/arccosh()``.
+public func arccosh(_ array: NDArray) throws -> NDArray { try array.arccosh() }
 
 /// Inverse hyperbolic tangent of array elements.
-public func arctanh(_ array: NDArray) -> NDArray { array.arctanh() }
+///
+/// - Throws: The errors of ``NDArray/arctanh()``.
+public func arctanh(_ array: NDArray) throws -> NDArray { try array.arctanh() }
 
 /// Floor of array elements.
-public func floor(_ array: NDArray) -> NDArray { array.floor() }
+///
+/// - Throws: The errors of ``NDArray/floor()``.
+public func floor(_ array: NDArray) throws -> NDArray { try array.floor() }
 
 /// Ceiling of array elements.
-public func ceil(_ array: NDArray) -> NDArray { array.ceil() }
+///
+/// - Throws: The errors of ``NDArray/ceil()``.
+public func ceil(_ array: NDArray) throws -> NDArray { try array.ceil() }
 
 /// Round array elements.
-public func round(_ array: NDArray) -> NDArray { array.round() }
+///
+/// - Throws: The errors of ``NDArray/round()``.
+public func round(_ array: NDArray) throws -> NDArray { try array.round() }
 
 /// Truncate array elements.
-public func trunc(_ array: NDArray) -> NDArray { array.trunc() }
+///
+/// - Throws: The errors of ``NDArray/trunc()``.
+public func trunc(_ array: NDArray) throws -> NDArray { try array.trunc() }
 
 /// Clip array values to range.
-public func clip(_ array: NDArray, min: Double, max: Double) -> NDArray {
-  array.clip(min: min, max: max)
+///
+/// - Throws: The errors of ``NDArray/clip(min:max:)``.
+public func clip(_ array: NDArray, min: Double, max: Double) throws -> NDArray {
+  try array.clip(min: min, max: max)
 }
 
 /// Phase angle of complex array.
-public func angle(_ array: NDArray) -> NDArray { array.angle() }
+///
+/// - Throws: The errors of ``NDArray/angle()``.
+public func angle(_ array: NDArray) throws -> NDArray { try array.angle() }
 
 /// Complex conjugate.
-public func conj(_ array: NDArray) -> NDArray { array.conjugate() }
+///
+/// - Throws: The errors of ``NDArray/conjugate()``.
+public func conj(_ array: NDArray) throws -> NDArray { try array.conjugate() }
