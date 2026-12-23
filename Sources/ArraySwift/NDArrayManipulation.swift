@@ -252,31 +252,32 @@ extension NDArray {
 
   /// Split the array into multiple sub-arrays at the given indices along an axis.
   ///
-  /// Equivalent to NumPy's `numpy.split`. `indices` marks the starting positions of
-  /// each slice; the final slice extends to the end of the axis.
+  /// Equivalent to NumPy's `numpy.split` with a list of indices. The indices are the
+  /// boundaries between pieces, so there is always one piece more than there are
+  /// indices: `[2, 5]` gives the positions `0..<2`, `2..<5`, and `5` to the end.
+  ///
+  /// Each piece follows the rules of a Python slice. A negative index counts from the
+  /// end, an index past the end stops there, and a piece that would end before it
+  /// starts is empty.
   ///
   /// - Parameters:
-  ///   - indices: Sorted list of split points along `axis`.
+  ///   - indices: Boundaries along `axis`, normally in increasing order.
   ///   - axis: Axis along which to split (default `0`). Supports negative indexing.
-  /// - Returns: Array of sub-arrays partitioned at the given indices.
+  /// - Returns: `indices.count + 1` sub-arrays of the same dtype.
   public func split(indices: [Int], axis: Int = 0) -> [NDArray] {
     let normalizedAxis = axis < 0 ? ndim + axis : axis
+    let axisSize = shape[normalizedAxis]
     let strides = self.strides
-    var results: [NDArray] = []
 
-    var prevIdx = 0
-    for idx in indices + [shape[normalizedAxis]] {
-      if idx > prevIdx {
-        let sliceSize = idx - prevIdx
-        var sliceShape = shape
-        sliceShape[normalizedAxis] = sliceSize
-        results.append(
-          gathered(shape: sliceShape, start: prevIdx * strides[normalizedAxis], strides: strides))
-      }
-      prevIdx = idx
+    let boundaries = indices.map { index in
+      Swift.max(0, Swift.min(index < 0 ? index + axisSize : index, axisSize))
     }
-
-    return results
+    return zip([0] + boundaries, boundaries + [axisSize]).map { start, end in
+      var pieceShape = shape
+      pieceShape[normalizedAxis] = Swift.max(0, end - start)
+      return gathered(
+        shape: pieceShape, start: start * strides[normalizedAxis], strides: strides)
+    }
   }
 
   // MARK: - Tiling and Repeating
@@ -285,7 +286,8 @@ extension NDArray {
   ///
   /// Equivalent to NumPy's `numpy.tile`. When `reps` is shorter than `ndim`, it is
   /// left-padded with ones. When it is longer, the array is expanded with leading
-  /// size-1 dimensions first.
+  /// size-1 dimensions first. A count of 0 gives an empty axis; a negative count is
+  /// ignored, where NumPy raises an error.
   ///
   /// - Parameter reps: Number of times to repeat along each axis.
   /// - Returns: A new tiled `NDArray`.
@@ -301,7 +303,7 @@ extension NDArray {
     var walkStrides: [Int] = []
     var resultShape: [Int] = []
     for axis in 0..<rank {
-      let repetitions = Swift.max(1, paddedReps[axis])
+      let repetitions = paddedReps[axis] < 0 ? 1 : paddedReps[axis]
       walkShape += [repetitions, padded.shape[axis]]
       walkStrides += [0, strides[axis]]
       resultShape.append(repetitions * padded.shape[axis])
@@ -367,6 +369,7 @@ extension NDArray {
     guard let ax = axis else { return flatten().roll(shift, axis: 0).reshape(shape) }
     let normalizedAxis = ax < 0 ? ndim + ax : ax
     let axisSize = shape[normalizedAxis]
+    guard axisSize > 0 else { return self }
     let normalizedShift = ((shift % axisSize) + axisSize) % axisSize
 
     if normalizedShift == 0 { return self }
