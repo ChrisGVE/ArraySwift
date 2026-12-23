@@ -210,20 +210,33 @@ extension NDArray {
 
   /// Create a 1-D array of `num` values with geometric spacing between `start` and `stop`.
   ///
-  /// Equivalent to NumPy's `numpy.geomspace`. Both `start` and `stop` must be positive.
-  /// The ratio between consecutive values is constant: `(stop / start)^(1 / (num - 1))`.
+  /// Equivalent to NumPy's `numpy.geomspace`. The ratio between consecutive values is
+  /// constant: `(stop / start)^(1 / (num - 1))`. The first and last values are exactly
+  /// `start` and `stop`.
+  ///
+  /// Both bounds must have the same sign. A zero bound, or bounds of opposite sign,
+  /// give an empty array. NumPy raises an error for a zero bound and returns `NaN`
+  /// between bounds of opposite sign.
   ///
   /// - Parameters:
-  ///   - start: First value (must be positive).
-  ///   - stop: Last value (must be positive).
+  ///   - start: First value (must not be zero).
+  ///   - stop: Last value (must have the same sign as `start`).
   ///   - num: Number of samples (default `50`).
-  /// - Returns: A 1-D `NDArray` of `num` geometrically spaced real values,
-  ///   or an empty array when either `start` or `stop` is non-positive.
+  /// - Returns: A 1-D `NDArray` of `num` geometrically spaced real values, or an empty
+  ///   array when the bounds do not have the same sign.
   public static func geomspace(start: Double, stop: Double, num: Int = 50) -> NDArray {
-    guard start > 0 && stop > 0 else {
+    guard (start > 0 && stop > 0) || (start < 0 && stop < 0) else {
       return NDArray(shape: [0], data: [])
     }
-    return logspace(start: Darwin.log10(start), stop: Darwin.log10(stop), num: num)
+    var values = logspace(
+      start: Darwin.log10(Swift.abs(start)), stop: Darwin.log10(Swift.abs(stop)), num: num
+    ).real
+    if start < 0 { values = values.map { -$0 } }
+
+    // The exponents are rounded, so the powers can miss the bounds by a few digits.
+    if num > 0 { values[0] = start }
+    if num > 1 { values[num - 1] = stop }
+    return NDArray(shape: [values.count], data: values)
   }
 
   // MARK: - Identity and Diagonal

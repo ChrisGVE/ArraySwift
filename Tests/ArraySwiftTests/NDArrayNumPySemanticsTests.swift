@@ -71,4 +71,51 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         // numpy.roll(numpy.ones((2, 0)), 1, axis=1).shape == (2, 0)
         XCTAssertEqual(NDArray(shape: [2, 0], data: []).roll(1, axis: 1).shape, [2, 0])
     }
+
+    // MARK: - geomspace
+
+    func testGeomspaceWithNegativeBounds() {
+        // numpy.geomspace(-1, -1000, 4)
+        let r = NDArray.geomspace(start: -1, stop: -1000, num: 4)
+        assertClose(r.real, [-1, -10, -100, -1000])
+    }
+
+    func testGeomspaceEndsExactly() {
+        // The logarithm of a bound is rounded, so 10 to that power can miss the bound.
+        for (start, stop) in [(3.0, 7.0), (0.1, 0.7), (-0.3, -11.0), (7.0, 1e-3), (1e-300, 1e300)] {
+            for num in [2, 5, 50] {
+                let r = NDArray.geomspace(start: start, stop: stop, num: num).real
+                XCTAssertEqual(r.count, num)
+                XCTAssertEqual(r.first, start, "\(start) to \(stop), \(num) values")
+                XCTAssertEqual(r.last, stop, "\(start) to \(stop), \(num) values")
+            }
+            // numpy.geomspace(start, stop, 1) is [start]
+            XCTAssertEqual(NDArray.geomspace(start: start, stop: stop, num: 1).real, [start])
+        }
+        // numpy.geomspace(3, 7, 5)
+        assertClose(
+            NDArray.geomspace(start: 3, stop: 7, num: 5).real,
+            [3, 3.707792751067341, 4.58257569495584, 5.663746980991548, 7])
+        XCTAssertEqual(NDArray.geomspace(start: 1, stop: 10, num: 0).shape, [0])
+    }
+
+    /// Unchanged until the library has a rule for reporting misuse; NumPy raises an error
+    /// for a zero bound and gives NaN between bounds of opposite sign.
+    func testGeomspaceWithoutARealAnswerIsEmpty() {
+        for (start, stop) in [(0.0, 1.0), (1.0, 0.0), (-1.0, 1.0), (1.0, -1.0)] {
+            XCTAssertEqual(NDArray.geomspace(start: start, stop: stop, num: 4).shape, [0])
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func assertClose(
+        _ actual: [Double], _ expected: [Double],
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertEqual(actual.count, expected.count, file: file, line: line)
+        for (x, y) in zip(actual, expected) {
+            XCTAssertEqual(x, y, accuracy: 1e-13 * max(1, abs(y)), file: file, line: line)
+        }
+    }
 }
