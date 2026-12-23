@@ -55,6 +55,9 @@ extension NDArray {
   }
 
   /// Fill an array of a shape that is known to be valid.
+  ///
+  /// Inlined, so that the compiler sees a value of 0 and clears the memory in one call.
+  @inline(__always)
   internal static func constant(_ shape: [Int], value: Double, dtype: ArrayDType) -> NDArray {
     let count = shape.reduce(1, *)
     let storage: ArrayStorage
