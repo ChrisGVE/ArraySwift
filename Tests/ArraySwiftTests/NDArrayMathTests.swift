@@ -99,6 +99,40 @@ final class NDArrayMathTests: XCTestCase {
             [0, .pi, -.pi], "angle on the cut")
     }
 
+    /// An int64 or bool array gives, bit for bit, what its values give as float64.
+    func testFunctionsOfIntegersMatchFloat64() {
+        let functions: [(String, Function)] = [
+            ("abs", { $0.abs() }), ("sqrt", { $0.sqrt() }), ("square", { $0.square() }),
+            ("sign", { $0.sign() }), ("exp", { $0.exp() }), ("log", { $0.log() }),
+            ("log2", { $0.log2() }), ("log10", { $0.log10() }), ("log1p", { $0.log1p() }),
+            ("expm1", { $0.expm1() }), ("sin", { $0.sin() }), ("cos", { $0.cos() }),
+            ("tan", { $0.tan() }), ("arcsin", { $0.arcsin() }), ("arccos", { $0.arccos() }),
+            ("arctan", { $0.arctan() }), ("sinh", { $0.sinh() }), ("cosh", { $0.cosh() }),
+            ("tanh", { $0.tanh() }), ("arcsinh", { $0.arcsinh() }), ("arccosh", { $0.arccosh() }),
+            ("arctanh", { $0.arctanh() }), ("floor", { $0.floor() }), ("ceil", { $0.ceil() }),
+            ("round", { $0.round() }), ("trunc", { $0.trunc() }), ("angle", { $0.angle() }),
+            ("csqrt", { $0.csqrt() }), ("clog", { $0.clog() }), ("realPart", { $0.realPart() }),
+            ("imagPart", { $0.imagPart() }),
+            ("clip", { $0.clip(min: -1, max: 2) }), ("arctan2", { $0.arctan2(NDArray([2.0])) }),
+        ]
+        let values: [Int64] = [-3, -1, 0, 1, 2, 7, 1 << 40]
+        for a in [
+            NDArray(shape: [7], int64Data: values), NDArray(shape: [7], boolData: values.map { $0 > 0 }),
+        ] {
+            let float = NDArray(a.real)
+            for (name, function) in functions {
+                let (got, want) = (function(a), function(float))
+                XCTAssertEqual(got.dtype, want.dtype, "\(name) of \(a.dtype)")
+                XCTAssertEqual(
+                    got.real.map { $0.bitPattern }, want.real.map { $0.bitPattern },
+                    "\(name) of \(a.dtype)")
+                XCTAssertEqual(
+                    got.imag?.map { $0.bitPattern }, want.imag?.map { $0.bitPattern },
+                    "\(name) of \(a.dtype)")
+            }
+        }
+    }
+
     // MARK: - Complex input
 
     /// One point in the first, one in the second, and one in the third quadrant.
