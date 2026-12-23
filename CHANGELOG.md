@@ -19,6 +19,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cumsum(axis:)` and `cumprod(axis:)` no longer crash along an axis of length 0
 - FFT falls back to the direct transform for lengths that vDSP refuses
 - Broadcasting two int64 arrays of different shapes no longer crashes
+- `copy`, `transpose`, `swapaxes`, `moveaxis`, `concatenate`, `stack`, `split`, `tile`,
+  `repeat`, `flip`, `roll` and `diag` keep the dtype of int64, bool and date arrays instead
+  of returning `.float64`; joining bool with int64 gives int64. **This can change results:**
+  `/` between two int64 arrays drops the fraction, so `a.flip() / b` with int64 operands,
+  which gave `3.5` for 7 and 2, now gives `3`, and stops the program for a zero divisor
+- `split` returns one piece more than there are indices, following Python slices: pieces
+  can be empty, and negative or too large indices work
+- `eye` and `identity` return the requested dtype for int64 and bool
+- `arange` no longer ends with a false `0` for some fractional steps
+- `geomspace` accepts two negative bounds, and returns both bounds exactly
+- `allclose` compares complex values by modulus, and no longer accepts `NaN`, opposite
+  infinities, or a number against infinity
+- `sign`, `median`, `percentile`, `quantile`, `min`, `max`, `ptp` and `angle` return `NaN`
+  for data that contains it; `argmin` and `argmax` give the position of the first one
+- `sign` of a complex value with one infinite part gives the unit on that axis
+- Complex `arccosh` returns the principal value in the left half-plane, and the other
+  complex inverse functions are correct on their branch cuts
+- `keepdims` on a one-dimensional array gives shape `[1]`, not `[1, 1]`
+- `tile` with a count of 0 gives an empty axis, and `roll` accepts an empty axis
+- `logicalAnd`, `logicalOr` and `logicalXor` broadcast two bool arrays. They returned a
+  wrong result for shapes such as `[2, 3]` and `[3, 2]`, which now stop the program
+- `Int64.min / -1` wraps instead of stopping the program
+- `matmul` accepts matrices with a dimension of length 0
 
 ### Added
 - `power` supports complex bases and exponents, on the principal branch
@@ -30,7 +53,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `power` uses vForce for fractional exponents, about 8 times faster; whole-number
   exponents keep their exact results
 - `cumsum(axis:)` and `cumprod(axis:)` make a single pass over the array
-- Writing one element of a float64 array no longer copies the whole array
+- Writing one element no longer copies the whole array, for any dtype, and reading one
+  element of an int64 or bool array no longer converts the whole array
+- Complex and int64 arithmetic, logical operations, complex comparisons and `where` also
+  broadcast without expanding their operands
+- `transpose`, `concatenate` and `tile` copy blocks of memory and are at least 30 times
+  faster for a 500 by 500 array
+- Reductions, math functions and products on int64 and bool arrays take linear instead of
+  quadratic time
+- `fft2`, `ifft2`, `fftn` and `ifftn` build one vDSP setup per axis
+- `max()` and `min()` check for `NaN` first, which about doubles their time
 
 ## [0.2.0] - 2026-05-29
 

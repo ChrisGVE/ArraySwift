@@ -77,6 +77,7 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 4. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
 5. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
 6. **No negative step slicing**: Only forward ranges are supported.
+7. **Integer division**: `/` between two `int64` arrays drops the fraction and returns `int64`; NumPy returns `float64`. A zero divisor stops the program. To keep the fraction, divide by a `Double`, or build one operand as `.float64` from its `real` values.
 
 ## Not Implemented
 
