@@ -12,24 +12,24 @@ final class NDArrayIndexingTests: XCTestCase {
 
     // MARK: - Negative-index normalisation (element subscript)
 
-    func testNegativeIndexSingleElement() {
+    func testNegativeIndexSingleElement() throws {
         let a = NDArray([10.0, 20.0, 30.0, 40.0, 50.0])
-        XCTAssertEqual(a[-1], 50.0)
-        XCTAssertEqual(a[-2], 40.0)
-        XCTAssertEqual(a[-5], 10.0)
+        try XCTAssertEqual(a[-1], 50.0)
+        try XCTAssertEqual(a[-2], 40.0)
+        try XCTAssertEqual(a[-5], 10.0)
     }
 
-    func testNegativeIndexSet() {
+    func testNegativeIndexSet() throws {
         var a = NDArray([1.0, 2.0, 3.0])
-        a[-1] = 99.0
-        XCTAssertEqual(a[2], 99.0)
+        try a.set(99.0, at: -1)
+        try XCTAssertEqual(a[2], 99.0)
     }
 
     func testNegativeIndex2D() throws {
         let m = try NDArray(shape: [2, 3], data: [1, 2, 3, 4, 5, 6])
-        XCTAssertEqual(m[-1, -1], 6.0)
-        XCTAssertEqual(m[-2, -1], 3.0)
-        XCTAssertEqual(m[-1, 0], 4.0)
+        try XCTAssertEqual(m[-1, -1], 6.0)
+        try XCTAssertEqual(m[-2, -1], 3.0)
+        try XCTAssertEqual(m[-1, 0], 4.0)
     }
 
     func testNormaliseIndexHelper() throws {

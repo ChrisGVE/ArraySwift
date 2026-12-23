@@ -26,17 +26,17 @@ final class NDArrayElementAccessTests: XCTestCase {
     /// Writing one element must not copy the array: the buffers keep their address.
     func testElementWritesDoNotCopyTheBuffers() throws {
         let writes: [(String, (inout NDArray) throws -> Void)] = [
-            ("[i]", { $0[4] = 1 }),
-            ("[r, c]", { $0[1, 1] = 0 }),
-            ("[[...]]", { $0[[1, 2]] = 1 }),
+            ("[i]", { try $0.set(1, at: 4) }),
+            ("[r, c]", { try $0.set(0, at: 1, 1) }),
+            ("[[...]]", { try $0.set(1, at: [1, 2]) }),
             ("setReal", { try $0.setReal(at: 2, value: 1) }),
             ("setComplex", { try $0.setComplex(at: 3, re: 1, im: 2) }),
-            ("[complex: i]", { $0[complex: 3] = (real: 0, imag: 1) }),
-            ("[complex: r, c]", { $0[complex: 1, 0] = (real: 1, imag: 0) }),
+            ("[complex: i]", { try $0.setComplex(at: 3, re: 0, im: 1) }),
+            ("[complex: r, c]", { try $0.setComplex(at: 1, 0, re: 1, im: 0) }),
         ]
         for sample in samples {
             var a = sample
-            a[0] = 1  // `a` shares its buffers with `sample` until the first write
+            try a.set(1, at: 0)  // `a` shares its buffers with `sample` until the first write
             let before = bufferAddresses(a)
             // Only a complex array can store a complex element.
             for (name, write) in writes where a.isComplex || !name.contains("omplex") {
@@ -53,7 +53,7 @@ final class NDArrayElementAccessTests: XCTestCase {
             let original = sample.real
             let originalImag = sample.imag
             var a = sample
-            a[0] = 0
+            try a.set(0, at: 0)
             try a.setReal(at: 1, value: 1)
             if a.isComplex { try a.setComplex(at: 2, re: 0, im: 9) }
             XCTAssertEqual(sample.real, original, "\(sample.dtype)")
@@ -65,8 +65,8 @@ final class NDArrayElementAccessTests: XCTestCase {
         var a = try NDArray.complexArray(shape: [2, 2], real: [1, 2, 3, 4], imag: [5, 6, 7, 8])
         try a.setComplex(at: 0, re: -1, im: -5)
         try a.setReal(at: -1, value: -4)
-        a[complex: 0, 1] = (real: -2, imag: -6)
-        a[complex: 2] = (real: -3, imag: -7)
+        try a.setComplex(at: 0, 1, re: -2, im: -6)
+        try a.setComplex(at: 2, re: -3, im: -7)
         XCTAssertEqual(a.real, [-1, -2, -3, -4])
         XCTAssertEqual(a.imag, [-5, -6, -7, 8])
     }
@@ -78,25 +78,25 @@ final class NDArrayElementAccessTests: XCTestCase {
         for a in try samples + samples.map({ try $0.reshape([1, 2, 3]) }) {
             let (re, im) = (a.real, a.imag ?? [Double](repeating: 0, count: a.size))
             for i in 0..<a.size {
-                XCTAssertEqual(a[i], re[i], "\(a.dtype)")
-                XCTAssertEqual(a[i - a.size], re[i], "\(a.dtype)")
+                try XCTAssertEqual(a[i], re[i], "\(a.dtype)")
+                try XCTAssertEqual(a[i - a.size], re[i], "\(a.dtype)")
                 try XCTAssertEqual(a.getReal(at: i), re[i], "\(a.dtype)")
                 try XCTAssertEqual(a.getComplex(at: i).re, re[i], "\(a.dtype)")
                 try XCTAssertEqual(a.getComplex(at: i).im, im[i], "\(a.dtype)")
-                XCTAssertEqual(a[complex: i].real, re[i], "\(a.dtype)")
-                XCTAssertEqual(a[complex: i].imag, im[i], "\(a.dtype)")
+                try XCTAssertEqual(a[complex: i].real, re[i], "\(a.dtype)")
+                try XCTAssertEqual(a[complex: i].imag, im[i], "\(a.dtype)")
 
                 let (row, col) = (i / 3, i % 3)
                 if a.ndim == 2 {
-                    XCTAssertEqual(a[row, col], re[i], "\(a.dtype)")
-                    XCTAssertEqual(a[row - 2, col - 3], re[i], "\(a.dtype)")
-                    XCTAssertEqual(a[[row - 2, col]], re[i], "\(a.dtype)")
-                    XCTAssertEqual(a[complex: row, col].real, re[i], "\(a.dtype)")
-                    XCTAssertEqual(a[complex: row, col].imag, im[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[row, col], re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[row - 2, col - 3], re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[[row - 2, col]], re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[complex: row, col].real, re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[complex: row, col].imag, im[i], "\(a.dtype)")
                 } else {
-                    XCTAssertEqual(a[0, row, col], re[i], "\(a.dtype)")
-                    XCTAssertEqual(a[-1, row - 2, col - 3], re[i], "\(a.dtype)")
-                    XCTAssertEqual(a[[0, row, col - 3]], re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[0, row, col], re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[-1, row - 2, col - 3], re[i], "\(a.dtype)")
+                    try XCTAssertEqual(a[[0, row, col - 3]], re[i], "\(a.dtype)")
                 }
             }
         }
@@ -117,11 +117,11 @@ final class NDArrayElementAccessTests: XCTestCase {
 
     func testThreeDimensionalSubscriptOrder() throws {
         var a = try NDArray.zeros([2, 3, 4])
-        for i in 0..<24 { a[i] = Double(i) }
+        for i in 0..<24 { try a.set(Double(i), at: i) }
         // np.arange(24).reshape(2, 3, 4)[1, 2, 3], [1, 0, 2], [0, -1, 1], [-1, -2, -3]
-        XCTAssertEqual([a[1, 2, 3], a[1, 0, 2], a[0, -1, 1], a[-1, -2, -3]], [23, 14, 9, 17])
-        a[1, -1, 0] = -1
-        XCTAssertEqual(a[20], -1)
+        try XCTAssertEqual([a[1, 2, 3], a[1, 0, 2], a[0, -1, 1], a[-1, -2, -3]], [23, 14, 9, 17])
+        try a.set(-1, at: 1, -1, 0)
+        try XCTAssertEqual(a[20], -1)
     }
 
     // MARK: - Storage layouts
@@ -140,8 +140,8 @@ final class NDArrayElementAccessTests: XCTestCase {
 
     func testInterleavedSingleElement() throws {
         let a = try NDArray.fromInterleaved(shape: [1], interleaved: [3, 4])
-        XCTAssertEqual(a[complex: 0].real, 3)
-        XCTAssertEqual(a[complex: 0].imag, 4)
+        try XCTAssertEqual(a[complex: 0].real, 3)
+        try XCTAssertEqual(a[complex: 0].imag, 4)
         XCTAssertEqual(a.toInterleaved(), [3, 4])
     }
 

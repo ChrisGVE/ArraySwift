@@ -122,25 +122,27 @@ extension NDArray {
   }
 
   /// The flat index of an element of a 2-D array. Both indices may be negative.
-  internal func position(_ row: Int, _ col: Int) throws -> Int {
-    try requireDimensions(2, operation: "[row, column]")
+  @inline(__always)
+  internal func position(_ row: Int, _ col: Int, operation: String) throws -> Int {
+    try requireDimensions(2, operation: operation)
     let r = try normalizeIndex(row, size: shape[0])
     return try r * shape[1] + normalizeIndex(col, size: shape[1])
   }
 
   /// The flat index of an element of a 3-D array. The indices may be negative.
-  internal func position(_ d0: Int, _ d1: Int, _ d2: Int) throws -> Int {
-    try requireDimensions(3, operation: "[d0, d1, d2]")
+  @inline(__always)
+  internal func position(_ d0: Int, _ d1: Int, _ d2: Int, operation: String) throws -> Int {
+    try requireDimensions(3, operation: operation)
     let i0 = try normalizeIndex(d0, size: shape[0])
     let i1 = try normalizeIndex(d1, size: shape[1])
     return try (i0 * shape[1] + i1) * shape[2] + normalizeIndex(d2, size: shape[2])
   }
 
   /// The flat index of the element at `indices`, one per dimension. They may be negative.
-  internal func position(_ indices: [Int]) throws -> Int {
+  internal func position(_ indices: [Int], operation: String) throws -> Int {
     guard indices.count == ndim else {
       throw NDArrayError.invalidArgument(
-        operation: "[indices]",
+        operation: operation,
         reason: "\(indices.count) indices for an array of shape \(shape)")
     }
     var position = 0
@@ -161,15 +163,6 @@ extension NDArray {
   internal static func slice(_ range: Range<Int>, count: Int) -> Range<Int> {
     let start = sliceBound(range.lowerBound, count: count)
     return start..<Swift.max(start, sliceBound(range.upperBound, count: count))
-  }
-}
-
-/// Run `body` for a subscript that cannot throw, and stop the program if it throws.
-internal func trapping<T>(_ body: () throws -> T) -> T {
-  do {
-    return try body()
-  } catch {
-    preconditionFailure("\(error)")
   }
 }
 
