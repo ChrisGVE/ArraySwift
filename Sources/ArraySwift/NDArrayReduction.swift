@@ -311,15 +311,20 @@ extension NDArray {
   ///
   /// The array must not be empty.
   ///
-  /// - Returns: The smallest real element value.
+  /// - Returns: The smallest real element value, or `NaN` if the array contains `NaN`.
   public func min() -> Double {
     precondition(size > 0, "min() requires a non-empty array")
+    let values = real
+    if values.contains(where: { $0.isNaN }) { return .nan }  // vDSP skips NaN.
     var result: Double = 0
-    vDSP_minvD(real, 1, &result, vDSP_Length(size))
+    vDSP_minvD(values, 1, &result, vDSP_Length(size))
     return result
   }
 
   /// Minimum along `axis`. Equivalent to NumPy's `numpy.min(axis:)`.
+  ///
+  /// A slice that contains `NaN` gives `NaN`.
+  ///
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
   public func min(axis: Int) -> NDArray {
@@ -327,7 +332,7 @@ extension NDArray {
       var result = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
-        if v < result { result = v }
+        if v < result || v.isNaN { result = v }
       }
       return result
     }
@@ -337,15 +342,20 @@ extension NDArray {
   ///
   /// The array must not be empty.
   ///
-  /// - Returns: The largest real element value.
+  /// - Returns: The largest real element value, or `NaN` if the array contains `NaN`.
   public func max() -> Double {
     precondition(size > 0, "max() requires a non-empty array")
+    let values = real
+    if values.contains(where: { $0.isNaN }) { return .nan }  // vDSP skips NaN.
     var result: Double = 0
-    vDSP_maxvD(real, 1, &result, vDSP_Length(size))
+    vDSP_maxvD(values, 1, &result, vDSP_Length(size))
     return result
   }
 
   /// Maximum along `axis`. Equivalent to NumPy's `numpy.max(axis:)`.
+  ///
+  /// A slice that contains `NaN` gives `NaN`.
+  ///
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
   public func max(axis: Int) -> NDArray {
@@ -353,7 +363,7 @@ extension NDArray {
       var result = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
-        if v > result { result = v }
+        if v > result || v.isNaN { result = v }
       }
       return result
     }
@@ -363,12 +373,14 @@ extension NDArray {
   ///
   /// The array must not be empty.
   ///
-  /// - Returns: The zero-based flat index of the smallest element.
+  /// - Returns: The zero-based flat index of the smallest element, or of the first `NaN`.
   public func argmin() -> Int {
     precondition(size > 0, "argmin() requires a non-empty array")
+    let values = real
+    if let nan = values.firstIndex(where: { $0.isNaN }) { return nan }  // vDSP skips NaN.
     var result: Double = 0
     var idx: vDSP_Length = 0
-    vDSP_minviD(real, 1, &result, &idx, vDSP_Length(size))
+    vDSP_minviD(values, 1, &result, &idx, vDSP_Length(size))
     return Int(idx)
   }
 
@@ -376,12 +388,14 @@ extension NDArray {
   ///
   /// The array must not be empty.
   ///
-  /// - Returns: The zero-based flat index of the largest element.
+  /// - Returns: The zero-based flat index of the largest element, or of the first `NaN`.
   public func argmax() -> Int {
     precondition(size > 0, "argmax() requires a non-empty array")
+    let values = real
+    if let nan = values.firstIndex(where: { $0.isNaN }) { return nan }  // vDSP skips NaN.
     var result: Double = 0
     var idx: vDSP_Length = 0
-    vDSP_maxviD(real, 1, &result, &idx, vDSP_Length(size))
+    vDSP_maxviD(values, 1, &result, &idx, vDSP_Length(size))
     return Int(idx)
   }
 
@@ -435,8 +449,8 @@ extension NDArray {
       var minVal = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
-        if v > maxVal { maxVal = v }
-        if v < minVal { minVal = v }
+        if v > maxVal || v.isNaN { maxVal = v }
+        if v < minVal || v.isNaN { minVal = v }
       }
       return maxVal - minVal
     }

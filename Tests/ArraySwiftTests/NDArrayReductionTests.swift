@@ -138,6 +138,27 @@ final class NDArrayReductionTests: XCTestCase {
         XCTAssertEqual(quantile(a, 0.5), a.median())
     }
 
+    // MARK: - NaN
+
+    func testExtremaPropagateNaN() {
+        // a = numpy.array([[1, nan, 0], [3, 2, 5]]); a.min(axis=1), a.max(axis=1),
+        // a.max(axis=0), numpy.ptp(a, axis=1)
+        let a = NDArray([[1, .nan, 0], [3, 2, 5]])
+        assertClose(a.min(axis: 1).real, [.nan, 2], "min")
+        assertClose(a.max(axis: 1).real, [.nan, 5], "max")
+        assertClose(a.max(axis: 0).real, [3, .nan, 5], "max")
+        assertClose(a.ptp(axis: 1).real, [.nan, 3], "ptp")
+        for data in [[Double.nan, 1, 2], [1, .nan, 2], [1, 2, .nan]] {
+            // numpy.min(data), numpy.max(data), numpy.ptp(data)
+            XCTAssertTrue(NDArray(data).min().isNaN, "min of \(data)")
+            XCTAssertTrue(NDArray(data).max().isNaN, "max of \(data)")
+            XCTAssertTrue(NDArray(data).ptp().isNaN, "ptp of \(data)")
+            // numpy.argmin(data), numpy.argmax(data): the position of the first NaN
+            XCTAssertEqual(NDArray(data).argmin(), data.firstIndex { $0.isNaN })
+            XCTAssertEqual(NDArray(data).argmax(), data.firstIndex { $0.isNaN })
+        }
+    }
+
     // MARK: - int64 and bool input
 
     /// An int64 or bool array gives, bit for bit, what its values give as float64.
