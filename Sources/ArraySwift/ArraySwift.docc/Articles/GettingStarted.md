@@ -36,39 +36,39 @@ import ArraySwift
 let a = NDArray([1.0, 2.0, 3.0, 4.0])
 
 // 2D array
-let b = NDArray([[1.0, 2.0, 3.0],
-                 [4.0, 5.0, 6.0]])
+let b = try NDArray([[1.0, 2.0, 3.0],
+                     [4.0, 5.0, 6.0]])
 
 // 3D array
-let c = NDArray([[[1.0, 2.0], [3.0, 4.0]],
-                 [[5.0, 6.0], [7.0, 8.0]]])
+let c = try NDArray([[[1.0, 2.0], [3.0, 4.0]],
+                     [[5.0, 6.0], [7.0, 8.0]]])
 ```
 
 ### Factory Functions
 
 ```swift
 // Zeros and ones
-let zeros = NDArray.zeros([3, 4])       // 3x4 array of zeros
-let ones = NDArray.ones([2, 2])         // 2x2 array of ones
-let filled = NDArray.full([3], value: 5) // [5, 5, 5]
+let zeros = try NDArray.zeros([3, 4])        // 3x4 array of zeros
+let ones = try NDArray.ones([2, 2])          // 2x2 array of ones
+let filled = try NDArray.full([3], value: 5) // [5, 5, 5]
 
 // Sequences
-let range = NDArray.arange(start: 0, stop: 10, step: 2)  // [0, 2, 4, 6, 8]
-let linear = NDArray.linspace(start: 0, stop: 1, num: 5) // [0, 0.25, 0.5, 0.75, 1]
+let range = try NDArray.arange(start: 0, stop: 10, step: 2)  // [0, 2, 4, 6, 8]
+let linear = try NDArray.linspace(start: 0, stop: 1, num: 5) // [0, 0.25, 0.5, 0.75, 1]
 
 // Identity matrix
-let eye = NDArray.eye(3)  // 3x3 identity
+let eye = try NDArray.eye(3)  // 3x3 identity
 
 // Random
-let uniform = NDArray.random([2, 3])  // Uniform [0, 1)
-let normal = NDArray.randn([2, 3])    // Standard normal
+let uniform = try NDArray.random([2, 3])  // Uniform [0, 1)
+let normal = try NDArray.randn([2, 3])    // Standard normal
 ```
 
 ## Array Properties
 
 ```swift
-let arr = NDArray([[1.0, 2.0, 3.0],
-                   [4.0, 5.0, 6.0]])
+let arr = try NDArray([[1.0, 2.0, 3.0],
+                       [4.0, 5.0, 6.0]])
 
 arr.shape   // [2, 3]
 arr.ndim    // 2
@@ -80,19 +80,26 @@ arr.dtype   // .float64
 ## Element Access
 
 ```swift
-let arr = NDArray([[1.0, 2.0, 3.0],
-                   [4.0, 5.0, 6.0]])
+var arr = try NDArray([[1.0, 2.0, 3.0],
+                       [4.0, 5.0, 6.0]])
 
 // Single element
-let val = arr[0, 1]  // 2.0
+let val = try arr[0, 1]  // 2.0
+try arr.set(9, at: 0, 1) // arr is now [[1, 9, 3], [4, 5, 6]]
+
+// A single index counts through all elements, and negative ones start at the end
+let last = try arr[-1]   // 6.0
+try arr.set(0, at: -1)   // arr is now [[1, 9, 3], [4, 5, 0]]
 
 // Row and column slices
-let row = arr[row: 0]     // [1, 2, 3]
-let col = arr[col: 1]     // [2, 5]
+let row = try arr[row: 0]     // [1, 9, 3]
+let col = try arr[col: 1]     // [9, 5]
 
 // Range slicing
-let sub = arr[0..<2, 1..<3]  // [[2, 3], [5, 6]]
+let sub = try arr[0..<2, 1..<3]  // [[9, 3], [5, 0]]
 ```
+
+Elements are written with a method and not with `arr[0, 1] = 9`, because Swift does not allow a subscript that can be assigned to to throw. Use ``NDArray/setComplex(at:re:im:)-(Int...,_,_)`` to write a complex element.
 
 ## Arithmetic Operations
 
@@ -101,27 +108,54 @@ let a = NDArray([1.0, 2.0, 3.0])
 let b = NDArray([4.0, 5.0, 6.0])
 
 // Element-wise operations
-let sum = a + b      // [5, 7, 9]
-let diff = a - b     // [-3, -3, -3]
-let prod = a * b     // [4, 10, 18]
-let quot = a / b     // [0.25, 0.4, 0.5]
+let sum = try a + b      // [5, 7, 9]
+let diff = try a - b     // [-3, -3, -3]
+let prod = try a * b     // [4, 10, 18]
+let quot = try a / b     // [0.25, 0.4, 0.5]
 
 // Scalar operations
-let scaled = a * 2.0 // [2, 4, 6]
-let shifted = a + 1  // [2, 3, 4]
+let scaled = try a * 2.0 // [2, 4, 6]
+let shifted = try a + 1  // [2, 3, 4]
 
 // In-place operations
 var c = NDArray([1.0, 2.0, 3.0])
-c += b  // c is now [5, 7, 9]
+try c += b  // c is now [5, 7, 9]
 ```
+
+## Errors
+
+Anything you can get wrong throws an ``NDArrayError``: shapes that do not match, an axis or index that does not exist, or a dtype the function has no meaning for. ArraySwift does not stop the program for such a mistake, and does not return an empty or invented result.
+
+Operators throw too. Write `try` once at the left of an expression, and it covers every operation to its right:
+
+```swift
+func standardized(_ x: NDArray) throws -> NDArray {
+    try (x - x.mean()) / x.std()
+}
+```
+
+Catch the error where you can do something about it:
+
+```swift
+do {
+    let sum = try NDArray.ones([2, 3]) + NDArray.ones([4])
+    print(sum)
+} catch let error as NDArrayError {
+    print(error)  // Cannot broadcast shapes [[2, 3], [4]]
+}
+```
+
+What throws is what raises an exception in NumPy. Where NumPy only warns, ArraySwift returns the same value and does not throw: `log(-1)` is `NaN`, and `1 / 0` is infinity.
+
+Properties such as ``NDArray/shape``, comparison with `==`, ``NDArray/flatten()``, ``NDArray/transpose()``, ``NDArray/T`` and the initializer that takes a `[Double]` cannot fail and need no `try`.
 
 ## Shape Manipulation
 
 ```swift
-let arr = NDArray.arange(start: 0, stop: 12)
+let arr = try NDArray.arange(start: 0, stop: 12)
 
 // Reshape
-let matrix = arr.reshape([3, 4])
+let matrix = try arr.reshape([3, 4])
 
 // Transpose
 let transposed = matrix.transpose()
@@ -134,19 +168,19 @@ let flat = matrix.flatten()
 ## Reductions
 
 ```swift
-let arr = NDArray([[1.0, 2.0, 3.0],
-                   [4.0, 5.0, 6.0]])
+let arr = try NDArray([[1.0, 2.0, 3.0],
+                       [4.0, 5.0, 6.0]])
 
 // Global reductions
-arr.sum()      // 21.0
-arr.mean()     // 3.5
-arr.min()      // 1.0
-arr.max()      // 6.0
+try arr.sum()      // 21.0
+try arr.mean()     // 3.5
+try arr.min()      // 1.0
+try arr.max()      // 6.0
 
 // Along axis
-arr.sum(axis: 0)   // [5, 7, 9]  - sum columns
-arr.sum(axis: 1)   // [6, 15]   - sum rows
-arr.mean(axis: 0)  // [2.5, 3.5, 4.5]
+try arr.sum(axis: 0)   // [5, 7, 9]  - sum columns
+try arr.sum(axis: 1)   // [6, 15]    - sum rows
+try arr.mean(axis: 0)  // [2.5, 3.5, 4.5]
 ```
 
 ## Mathematical Functions
@@ -155,18 +189,18 @@ arr.mean(axis: 0)  // [2.5, 3.5, 4.5]
 let arr = NDArray([0.0, Double.pi/4, Double.pi/2])
 
 // Trigonometric
-let sines = arr.sin()
-let cosines = arr.cos()
+let sines = try arr.sin()
+let cosines = try arr.cos()
 
 // Exponential and logarithmic
-let exps = arr.exp()
-let logs = NDArray([1.0, 10.0, 100.0]).log()
+let exps = try arr.exp()
+let logs = try NDArray([1.0, 10.0, 100.0]).log()
 
 // Rounding
 let vals = NDArray([1.2, 2.5, 3.8])
-vals.floor()  // [1, 2, 3]
-vals.ceil()   // [2, 3, 4]
-vals.round()  // [1, 2, 4]
+try vals.floor()  // [1, 2, 3]
+try vals.ceil()   // [2, 3, 4]
+try vals.round()  // [1, 2, 4]
 ```
 
 ## Linear Algebra
@@ -175,17 +209,17 @@ vals.round()  // [1, 2, 4]
 // Dot product (1D)
 let a = NDArray([1.0, 2.0, 3.0])
 let b = NDArray([4.0, 5.0, 6.0])
-let dotProduct = a.dot(b)  // 32.0
+let dotProduct = try a.dot(b)  // 32.0
 
 // Matrix multiplication
-let A = NDArray([[1.0, 2.0], [3.0, 4.0]])
-let B = NDArray([[5.0, 6.0], [7.0, 8.0]])
-let C = A.matmul(B)
+let A = try NDArray([[1.0, 2.0], [3.0, 4.0]])
+let B = try NDArray([[5.0, 6.0], [7.0, 8.0]])
+let C = try A.matmul(B)
 
 // Cross product (3D)
 let x = NDArray([1.0, 0.0, 0.0])
 let y = NDArray([0.0, 1.0, 0.0])
-let z = x.cross(y)  // [0, 0, 1]
+let z = try x.cross(y)  // [0, 0, 1]
 ```
 
 ## Complex Numbers
@@ -194,7 +228,7 @@ ArraySwift supports complex numbers with split storage for optimal vDSP performa
 
 ```swift
 // Create complex array
-let complex = NDArray.complexArray(
+let complex = try NDArray.complexArray(
     shape: [3],
     real: [1.0, 2.0, 3.0],
     imag: [4.0, 5.0, 6.0]
@@ -209,10 +243,10 @@ let re = complex.real  // [1, 2, 3]
 let im = complex.imag  // [4, 5, 6]
 
 // Complex arithmetic works automatically
-let doubled = complex * 2.0
+let doubled = try complex * 2.0
 
 // Complex-specific operations
-let conjugate = complex.conjugate()
-let magnitude = complex.abs()
-let phase = complex.angle()
+let conjugate = try complex.conjugate()
+let magnitude = try complex.abs()
+let phase = try complex.angle()
 ```

@@ -7,12 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed: every mistake throws (breaking)
+- Everything a caller can get wrong now throws an `NDArrayError`: a wrong shape, axis,
+  index, argument or dtype. Before, most mistakes stopped the program, and some returned an
+  empty or invented result. NumPy decides what is a mistake: where it raises, ArraySwift
+  throws, and where it only warns, ArraySwift returns the same value
+- Almost every function, operator and initializer therefore needs `try`. One `try` in front
+  covers a whole formula:
+
+  ```swift
+  // Before
+  let z = (x - x.mean()) / x.std() + NDArray.ones([3])
+  // After
+  let z = try (x - x.mean()) / x.std() + NDArray.ones([3])
+  ```
+
+- Elements are written with a method, because a Swift subscript that can be assigned to
+  cannot throw. Reading keeps the subscript:
+
+  ```swift
+  // Before
+  a[0, 1] = 5
+  a[complex: 0, 1] = (real: 1, imag: 2)
+  let v = a[0, 1]
+  // After
+  try a.set(5, at: 0, 1)
+  try a.setComplex(at: 0, 1, re: 1, im: 2)
+  let v = try a[0, 1]
+  ```
+
+- Without `try`, as they cannot fail: properties, `==`, `copy`, `flatten`, `ravel`,
+  `transpose()`, `T`, `squeeze()`, `zerosLike` and its kind, `promoteToComplex` and the
+  initializer from a `[Double]`
+- `NDArrayError` has two more cases: `invalidArgument(operation:reason:)` and
+  `indexOutOfBounds(index:size:)`. A `switch` over the cases needs them, or a `default`
+- `+=`, `-=`, `*=` and `/=` with an array throw if the result has another shape or dtype than
+  the left side. `a /= b` turned an int64 array into `.float64`: write `a = try a / b`
+- Date arrays throw in functions of numbers, such as `sin`, `sum` and products, and together
+  with other dtypes in comparisons, joins and set operations. Their seconds were used as
+  numbers
+- `floor`, `ceil`, `trunc`, `arctan2`, `mod` and `floorMod` throw for complex arrays, whose
+  imaginary part they dropped. Writing a complex element into a real array throws as well
+- These returned a value for a mistake and now throw: `concatenate([])`, `stack([])`,
+  `geomspace` from or to 0, `percentile` and `quantile` of an empty array or outside their
+  range, `squeeze(axis:)` of an axis longer than 1, `expandDims` beyond the last axis,
+  `tile` with a negative count, a mask of another shape with the same number of elements, and
+  `allclose` for shapes that do not broadcast
+- These stopped the program or gave another result, and now give what NumPy gives:
+  `geomspace` between bounds of opposite sign (`NaN` between them), `variance` and `std`
+  with a `ddof` as large as the number of elements, `clip` with `min` above `max`,
+  `diff(n: 0)`, row and column ranges that reach past the end, negative indices in
+  `getReal`, `setReal` and their kind, negative axes in `transpose(axes:)`, and any
+  negative length in `reshape`, which is inferred
+
 ### Fixed
 - Writing a scalar through a subscript, `booleanSet`, `maskSet` or `setReal` no longer
   turns the array into `.float64`: complex arrays keep their imaginary data, and int64
   and bool arrays keep their dtype. An int64 array truncates the value toward zero
 - `mean()`, `variance()` and `std()` of an empty array return `NaN`; `min()`, `max()`,
-  `argmin()` and `argmax()` stop with a clear message instead of reading undefined data
+  `argmin()` and `argmax()` throw instead of reading undefined data
 - `arctanh()` of a complex array returns a complex result
 - `arctan2(_:)` broadcasts its operands; it could read past the end of the smaller one
 - `swapaxes` and `moveaxis` validate their axes, and `swapaxes` accepts negative ones
@@ -43,7 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `keepdims` on a one-dimensional array gives shape `[1]`, not `[1, 1]`
 - `tile` with a count of 0 gives an empty axis, and `roll` accepts an empty axis
 - `logicalAnd`, `logicalOr` and `logicalXor` broadcast two bool arrays. They returned a
-  wrong result for shapes such as `[2, 3]` and `[3, 2]`, which now stop the program
+  wrong result for shapes such as `[2, 3]` and `[3, 2]`, which now throw
 - `matmul` accepts matrices with a dimension of length 0
 
 ### Added

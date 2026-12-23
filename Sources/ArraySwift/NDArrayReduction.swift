@@ -1304,8 +1304,10 @@ extension NDArray {
 
   /// ``sum(axis:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``sum(axis:)``.
   public func sum(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try sum(axis: axis)
@@ -1314,8 +1316,10 @@ extension NDArray {
 
   /// ``prod(axis:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``prod(axis:)``.
   public func prod(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try prod(axis: axis)
@@ -1324,8 +1328,10 @@ extension NDArray {
 
   /// ``mean(axis:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``mean(axis:)``.
   public func mean(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try mean(axis: axis)
@@ -1334,8 +1340,11 @@ extension NDArray {
 
   /// ``variance(axis:ddof:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - ddof: Delta degrees of freedom.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``variance(axis:ddof:)``.
   public func variance(axis: Int, ddof: Int = 0, keepdims: Bool) throws -> NDArray {
     let result = try variance(axis: axis, ddof: ddof)
@@ -1344,8 +1353,11 @@ extension NDArray {
 
   /// ``std(axis:ddof:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - ddof: Delta degrees of freedom.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``std(axis:ddof:)``.
   public func std(axis: Int, ddof: Int = 0, keepdims: Bool) throws -> NDArray {
     let result = try std(axis: axis, ddof: ddof)
@@ -1354,8 +1366,10 @@ extension NDArray {
 
   /// ``min(axis:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``min(axis:)``.
   public func min(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try min(axis: axis)
@@ -1364,8 +1378,10 @@ extension NDArray {
 
   /// ``max(axis:)`` with the choice to keep the reduced axis.
   ///
-  /// - Parameter keepdims: Whether the reduced axis stays, with length 1. The result then
-  ///   broadcasts against this array.
+  /// - Parameters:
+  ///   - axis: Axis to reduce. Supports negative indexing.
+  ///   - keepdims: Whether the reduced axis stays, with length 1. The result then
+  ///     broadcasts against this array.
   /// - Throws: The errors of ``max(axis:)``.
   public func max(axis: Int, keepdims: Bool) throws -> NDArray {
     let result = try max(axis: axis)

@@ -58,6 +58,7 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 
 ### Indexing
 - Negative indices, boolean masks (`a[mask: m]`) and integer index lists (`a[indices: [0, 2]]`)
+- `a[0, 1]` reads an element, and `a.set(5, at: 0, 1)` writes one
 - Writing a scalar keeps the array's dtype
 
 ### Set Operations
@@ -69,6 +70,23 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 ### Broadcasting
 - Full broadcasting support for every dtype
 
+## Errors
+
+Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where NumPy only warns, ArraySwift returns the same value without an error.
+
+| Mistake | NumPy | ArraySwift |
+|---|---|---|
+| Wrong number of elements for a shape, or a negative dimension | `ValueError` | ``NDArrayError/invalidShape(shape:dataCount:)`` |
+| Shapes that do not broadcast | `ValueError` | ``NDArrayError/broadcastFailure(shapes:)`` |
+| Shapes that do not fit a product, a join or a mask | `ValueError`, `IndexError` | ``NDArrayError/shapeMismatch(operation:shapes:)`` |
+| An axis that does not exist | `AxisError` | ``NDArrayError/invalidAxis(axis:ndim:)`` |
+| An index that does not exist | `IndexError` | ``NDArrayError/indexOutOfBounds(index:size:)`` |
+| A dtype the function does not support | `TypeError` | ``NDArrayError/unsupportedDtype(operation:dtype:)`` |
+| Dates together with numbers | `TypeError` | ``NDArrayError/dtypeMismatch(operation:lhs:rhs:)`` |
+| The minimum or a percentile of nothing | `ValueError`, `IndexError` | ``NDArrayError/insufficientSize(operation:size:requirement:)`` |
+| Any other argument out of its range | `ValueError`, `OverflowError` | ``NDArrayError/invalidArgument(operation:reason:)`` |
+| `log(-1)`, `1 / 0`, `std` with too large a `ddof` | `RuntimeWarning` | `NaN` or infinity |
+
 ## Known Differences from NumPy
 
 1. **No view semantics**: All operations create copies. Reshape, transpose, and slicing allocate new arrays.
@@ -77,8 +95,10 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 4. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
 5. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
 6. **No negative step slicing**: Only forward ranges are supported.
-7. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy, and `a /= b` then turns `a` into `.float64`, where NumPy raises an error.
+7. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `try NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy.
 8. **Remainders are `float64`**: `mod` and `floorMod` convert `int64` arrays to `Double`. A zero divisor gives `NaN`, where NumPy gives 0, and integers above 2^53 lose digits.
+9. **Elements are written with a method**: NumPy's `a[0, 1] = 5` is `try a.set(5, at: 0, 1)`, because a Swift subscript that can be assigned to cannot throw.
+10. **In-place operators follow the dtypes of ArraySwift**: `a += b` throws if the result of `a + b` has another shape or dtype than `a`. As in NumPy, `a /= b` throws for `int64` arrays. Unlike in NumPy, `a += b` also throws for two `bool` arrays, whose sum is `.float64` here, and for a date array and an `int64` array of seconds.
 
 ## Not Implemented
 

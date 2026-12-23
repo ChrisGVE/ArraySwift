@@ -248,8 +248,8 @@ extension NDArray {
   /// `.float64`, where a zero divisor gives an infinity or `NaN`.
   ///
   /// ```swift
-  /// let a = NDArray(shape: [2], int64Data: [7, -7])
-  /// let b = NDArray(shape: [1], int64Data: [2])
+  /// let a = try NDArray(shape: [2], int64Data: [7, -7])
+  /// let b = try NDArray(shape: [1], int64Data: [2])
   /// try a.floorDivide(b)  // [3, -4]
   /// ```
   ///
@@ -854,32 +854,32 @@ extension NDArray {
 
 /// Element-wise equality.
 ///
-/// - Throws: The errors of ``NDArray/equal(_:)``.
+/// - Throws: The errors of ``NDArray/equal(_:)-(NDArray)``.
 public func equal(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.equal(b) }
 
 /// Element-wise inequality.
 ///
-/// - Throws: The errors of ``NDArray/notEqual(_:)``.
+/// - Throws: The errors of ``NDArray/notEqual(_:)-(NDArray)``.
 public func notEqual(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.notEqual(b) }
 
 /// Element-wise less than.
 ///
-/// - Throws: The errors of ``NDArray/less(_:)``.
+/// - Throws: The errors of ``NDArray/less(_:)-(NDArray)``.
 public func less(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.less(b) }
 
 /// Element-wise less than or equal.
 ///
-/// - Throws: The errors of ``NDArray/lessEqual(_:)``.
+/// - Throws: The errors of ``NDArray/lessEqual(_:)-(NDArray)``.
 public func lessEqual(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.lessEqual(b) }
 
 /// Element-wise greater than.
 ///
-/// - Throws: The errors of ``NDArray/greater(_:)``.
+/// - Throws: The errors of ``NDArray/greater(_:)-(NDArray)``.
 public func greater(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.greater(b) }
 
 /// Element-wise greater than or equal.
 ///
-/// - Throws: The errors of ``NDArray/greaterEqual(_:)``.
+/// - Throws: The errors of ``NDArray/greaterEqual(_:)-(NDArray)``.
 public func greaterEqual(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.greaterEqual(b) }
 
 /// Element-wise NaN check.
@@ -943,28 +943,28 @@ public func outer(_ a: NDArray, _ b: NDArray) throws -> NDArray { try a.outer(b)
 extension NDArray {
   /// Element-wise addition with broadcasting. Equivalent to NumPy's `+` operator.
   ///
-  /// - Throws: The errors of ``add(_:)``.
+  /// - Throws: The errors of ``add(_:)-(NDArray)``.
   public static func + (lhs: NDArray, rhs: NDArray) throws -> NDArray {
     try lhs.add(rhs)
   }
 
   /// Element-wise subtraction with broadcasting. Equivalent to NumPy's `-` operator.
   ///
-  /// - Throws: The errors of ``subtract(_:)``.
+  /// - Throws: The errors of ``subtract(_:)-(NDArray)``.
   public static func - (lhs: NDArray, rhs: NDArray) throws -> NDArray {
     try lhs.subtract(rhs)
   }
 
   /// Element-wise multiplication with broadcasting. Equivalent to NumPy's `*` operator.
   ///
-  /// - Throws: The errors of ``multiply(_:)``.
+  /// - Throws: The errors of ``multiply(_:)-(NDArray)``.
   public static func * (lhs: NDArray, rhs: NDArray) throws -> NDArray {
     try lhs.multiply(rhs)
   }
 
   /// Element-wise division with broadcasting. Equivalent to NumPy's `/` operator.
   ///
-  /// - Throws: The errors of ``divide(_:)``.
+  /// - Throws: The errors of ``divide(_:)-(NDArray)``.
   public static func / (lhs: NDArray, rhs: NDArray) throws -> NDArray {
     try lhs.divide(rhs)
   }
@@ -1039,7 +1039,7 @@ extension NDArray {
 
   /// Add `rhs` to `lhs` in place, with broadcasting of `rhs`.
   ///
-  /// - Throws: The errors of ``add(_:)``; `NDArrayError.shapeMismatch` or
+  /// - Throws: The errors of ``add(_:)-(NDArray)``; `NDArrayError.shapeMismatch` or
   ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
   ///   which is then unchanged.
   public static func += (lhs: inout NDArray, rhs: NDArray) throws {
@@ -1048,7 +1048,7 @@ extension NDArray {
 
   /// Subtract `rhs` from `lhs` in place, with broadcasting of `rhs`.
   ///
-  /// - Throws: The errors of ``subtract(_:)``; `NDArrayError.shapeMismatch` or
+  /// - Throws: The errors of ``subtract(_:)-(NDArray)``; `NDArrayError.shapeMismatch` or
   ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
   ///   which is then unchanged.
   public static func -= (lhs: inout NDArray, rhs: NDArray) throws {
@@ -1057,7 +1057,7 @@ extension NDArray {
 
   /// Multiply `lhs` by `rhs` in place, with broadcasting of `rhs`.
   ///
-  /// - Throws: The errors of ``multiply(_:)``; `NDArrayError.shapeMismatch` or
+  /// - Throws: The errors of ``multiply(_:)-(NDArray)``; `NDArrayError.shapeMismatch` or
   ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
   ///   which is then unchanged.
   public static func *= (lhs: inout NDArray, rhs: NDArray) throws {
@@ -1066,7 +1066,7 @@ extension NDArray {
 
   /// Divide `lhs` by `rhs` in place, with broadcasting of `rhs`.
   ///
-  /// - Throws: The errors of ``divide(_:)``; `NDArrayError.shapeMismatch` or
+  /// - Throws: The errors of ``divide(_:)-(NDArray)``; `NDArrayError.shapeMismatch` or
   ///   `NDArrayError.dtypeMismatch` if the result has another shape or dtype than `lhs`,
   ///   which is then unchanged.
   public static func /= (lhs: inout NDArray, rhs: NDArray) throws {

@@ -9,6 +9,7 @@ ArraySwift provides a powerful ``NDArray`` type for numerical computing in Swift
 - **NumPy-inspired API** - Familiar function names and behaviors for Python developers
 - **vDSP acceleration** - Leverages Apple's Accelerate framework for SIMD operations
 - **Complex number support** - First-class `complex128` dtype with split real/imaginary storage
+- **Errors instead of crashes** - Wrong shapes, axes, indices and dtypes throw an ``NDArrayError``
 - **Comprehensive operations** - Creation, manipulation, math, arithmetic, and reductions
 
 ### Quick Example
@@ -17,22 +18,23 @@ ArraySwift provides a powerful ``NDArray`` type for numerical computing in Swift
 import ArraySwift
 
 // Create arrays
-let a = NDArray.arange(start: 0, stop: 6).reshape([2, 3])
-let b = NDArray.ones([2, 3])
+let a = try NDArray.arange(start: 0, stop: 6).reshape([2, 3])
+let b = try NDArray.ones([2, 3])
 
-// Element-wise operations
-let c = a + b
-let d = a * 2.0
+// Element-wise operations: one `try` in front covers the whole formula
+let c = try (a + b) * 2.0 - a.sqrt() / 3.0
 
 // Reductions
-let total = a.sum()
-let rowMeans = a.mean(axis: 1)
+let total = try a.sum()
+let rowMeans = try a.mean(axis: 1)
 
 // Linear algebra
-let matrix = NDArray([[1.0, 2.0], [3.0, 4.0]])
+let matrix = try NDArray([[1.0, 2.0], [3.0, 4.0]])
 let vector = NDArray([1.0, 0.0])
-let result = matrix.dot(vector)
+let result = try matrix.dot(vector)
 ```
+
+<doc:GettingStarted> explains what throws and where to write `try`.
 
 ## Topics
 
@@ -66,6 +68,21 @@ let result = matrix.dot(vector)
 - ``NDArray/diag(_:k:)``
 - ``NDArray/meshgrid(x:y:indexing:)``
 
+### Reading and Writing Elements
+
+- ``NDArray/subscript(_:)-(Int)``
+- ``NDArray/subscript(_:_:)-(Int,Int)``
+- ``NDArray/subscript(_:_:_:)``
+- ``NDArray/subscript(_:)-([Int])``
+- ``NDArray/subscript(complex:)``
+- ``NDArray/subscript(complex:_:)``
+- ``NDArray/set(_:at:)-(Double,Int...)``
+- ``NDArray/set(_:at:)-(Double,[Int])``
+- ``NDArray/setReal(at:value:)``
+- ``NDArray/setComplex(at:re:im:)-(Int,_,_)``
+- ``NDArray/setComplex(at:re:im:)-(Int...,_,_)``
+- ``NDArray/setComplex(at:re:im:)-([Int],_,_)``
+
 ### Array Manipulation
 
 - ``NDArray/reshape(_:)``
@@ -81,7 +98,7 @@ let result = matrix.dot(vector)
 - ``NDArray/split(indices:axis:)``
 - ``NDArray/tile(_:)``
 - ``NDArray/flip(axis:)``
-- ``NDArray/roll(shift:axis:)``
+- ``NDArray/roll(_:axis:)``
 
 ### Mathematical Functions
 

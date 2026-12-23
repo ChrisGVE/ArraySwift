@@ -211,8 +211,8 @@ extension NDArray {
 
   /// Add another array element-wise, with dtype promotion.
   ///
-  /// Unlike ``add(_:)``, which moves dates by a number of seconds in an integer array, this
-  /// function accepts no dates at all.
+  /// Unlike ``add(_:)-(NDArray)``, which moves dates by a number of seconds in an integer
+  /// array, this function accepts no dates at all.
   ///
   /// - Parameter other: Array to add.
   /// - Returns: A new NDArray with the promoted dtype.
