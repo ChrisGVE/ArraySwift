@@ -123,9 +123,8 @@ final class NDArrayFFTTests: XCTestCase {
 
     /// rfft requires a real (.float64) input array.
     func testRFFTRequiresRealInput() {
-        let cx = NDArray.complexArray(shape: [4], real: [1, 0, 0, 0], imag: [0, 0, 0, 0])
-        // Should trap or produce valid result for real part – here we test that
-        // passing a float64 array works (the guard is for dtype, not complex)
+        // Complex input stops the program, which XCTest cannot observe, so this
+        // covers only the accepted dtype.
         let x = NDArray([1.0, 0.0, 0.0, 0.0])
         let y = NDArray.rfft(x)
         XCTAssertEqual(y.dtype, .complex128)
