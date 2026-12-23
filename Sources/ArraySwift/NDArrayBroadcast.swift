@@ -40,45 +40,49 @@ internal struct BroadcastPlan {
   /// Number of elements in the result.
   let size: Int
 
-  /// Merged dimensions, outermost first, without any of length 1.
-  private var lengths: [Int] = []
-  private var stepsA: [Int] = []
-  private var stepsB: [Int] = []
-  private var stepsC: [Int] = []
+  /// A dimension of the result, and how far one step along it moves each operand.
+  private struct Dimension {
+    var length: Int
+    let stepA: Int
+    let stepB: Int
+    let stepC: Int
+  }
+
+  /// Merged dimensions, innermost first, without any of length 1.
+  private var dimensions: [Dimension] = []
 
   /// Plan the broadcast of two or three shapes. Traps when they are incompatible.
   ///
   /// Without a third operand `shapeC` is empty, which behaves like a single element.
   init(_ shapeA: [Int], _ shapeB: [Int], _ shapeC: [Int] = []) {
-    let resultShape = Self.commonShape(Self.commonShape(shapeA, shapeB), shapeC)
-    let rank = resultShape.count
-    let paddedA = [Int](repeating: 1, count: rank - shapeA.count) + shapeA
-    let paddedB = [Int](repeating: 1, count: rank - shapeB.count) + shapeB
-    let paddedC = [Int](repeating: 1, count: rank - shapeC.count) + shapeC
-    shape = resultShape
-    size = resultShape.reduce(1, *)
+    shape = Self.commonShape(Self.commonShape(shapeA, shapeB), shapeC)
+    size = shape.reduce(1, *)
 
     // Walk from the innermost dimension outwards, tracking each operand's own stride.
     var strideA = 1
     var strideB = 1
     var strideC = 1
-    for d in stride(from: rank - 1, through: 0, by: -1) {
-      let length = resultShape[d]
+    for (fromEnd, length) in shape.reversed().enumerated() {
+      let lengthA = Self.length(of: shapeA, fromEnd: fromEnd)
+      let lengthB = Self.length(of: shapeB, fromEnd: fromEnd)
+      let lengthC = Self.length(of: shapeC, fromEnd: fromEnd)
       if length != 1 {
         append(
-          length: length,
-          stepA: paddedA[d] == 1 ? 0 : strideA,
-          stepB: paddedB[d] == 1 ? 0 : strideB,
-          stepC: paddedC[d] == 1 ? 0 : strideC)
+          Dimension(
+            length: length,
+            stepA: lengthA == 1 ? 0 : strideA,
+            stepB: lengthB == 1 ? 0 : strideB,
+            stepC: lengthC == 1 ? 0 : strideC))
       }
-      strideA *= paddedA[d]
-      strideB *= paddedB[d]
-      strideC *= paddedC[d]
+      strideA *= lengthA
+      strideB *= lengthB
+      strideC *= lengthC
     }
-    lengths.reverse()
-    stepsA.reverse()
-    stepsB.reverse()
-    stepsC.reverse()
+  }
+
+  /// The length of a dimension counted from the last one; 1 where the shape has none.
+  private static func length(of shape: [Int], fromEnd: Int) -> Int {
+    fromEnd < shape.count ? shape[shape.count - 1 - fromEnd] : 1
   }
 
   /// The shape two operands broadcast to. Traps when the shapes are incompatible.
@@ -99,33 +103,28 @@ internal struct BroadcastPlan {
 
   /// Add the next dimension outwards, merging it into the previous one when all
   /// operands simply continue where that one ends.
-  private mutating func append(length: Int, stepA: Int, stepB: Int, stepC: Int) {
-    if let inner = lengths.last,
-      stepA == stepsA[stepsA.count - 1] * inner,
-      stepB == stepsB[stepsB.count - 1] * inner,
-      stepC == stepsC[stepsC.count - 1] * inner
+  private mutating func append(_ outer: Dimension) {
+    if let inner = dimensions.last,
+      outer.stepA == inner.stepA * inner.length,
+      outer.stepB == inner.stepB * inner.length,
+      outer.stepC == inner.stepC * inner.length
     {
-      lengths[lengths.count - 1] = inner * length
-      return
+      dimensions[dimensions.count - 1].length *= outer.length
+    } else {
+      dimensions.append(outer)
     }
-    lengths.append(length)
-    stepsA.append(stepA)
-    stepsB.append(stepB)
-    stepsC.append(stepC)
   }
 
   /// Visit every run in result order.
   @inline(__always)
   func forEachRun(_ body: (Run) -> Void) {
     guard size > 0 else { return }
-    let innermost = lengths.count - 1
-    guard innermost >= 0 else {
+    guard let innermost = dimensions.first else {
       body(Run(out: 0, a: 0, b: 0, c: 0, stepA: 1, stepB: 1, stepC: 1, count: 1))
       return
     }
 
-    let count = lengths[innermost]
-    var position = [Int](repeating: 0, count: innermost)
+    var position = [Int](repeating: 0, count: dimensions.count)
     var out = 0
     var a = 0
     var b = 0
@@ -134,25 +133,26 @@ internal struct BroadcastPlan {
       body(
         Run(
           out: out, a: a, b: b, c: c,
-          stepA: stepsA[innermost], stepB: stepsB[innermost], stepC: stepsC[innermost],
-          count: count))
-      out += count
+          stepA: innermost.stepA, stepB: innermost.stepB, stepC: innermost.stepC,
+          count: innermost.length))
+      out += innermost.length
 
       // Advance the outer dimensions like an odometer.
-      var d = innermost - 1
-      while d >= 0 {
+      var d = 1
+      while d < dimensions.count {
+        let dimension = dimensions[d]
         position[d] += 1
-        a += stepsA[d]
-        b += stepsB[d]
-        c += stepsC[d]
-        if position[d] < lengths[d] { break }
-        a -= stepsA[d] * lengths[d]
-        b -= stepsB[d] * lengths[d]
-        c -= stepsC[d] * lengths[d]
+        a += dimension.stepA
+        b += dimension.stepB
+        c += dimension.stepC
+        if position[d] < dimension.length { break }
+        a -= dimension.stepA * dimension.length
+        b -= dimension.stepB * dimension.length
+        c -= dimension.stepC * dimension.length
         position[d] = 0
-        d -= 1
+        d += 1
       }
-      if d < 0 { return }
+      if d == dimensions.count { return }
     }
   }
 }
