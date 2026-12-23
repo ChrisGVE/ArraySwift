@@ -26,15 +26,15 @@ final class NDArrayFFTShapeTests: XCTestCase {
     }
 
     // i = np.arange(12); values = i**2 % 7 + 1j * (i**3 % 5)
-    private func values(_ shape: [Int]) -> NDArray {
-        NDArray.complexArray(
+    private func values(_ shape: [Int]) throws -> NDArray {
+        try NDArray.complexArray(
             shape: shape, real: [0, 1, 4, 2, 2, 4, 1, 0, 1, 4, 2, 2],
             imag: [0, 1, 3, 2, 4, 0, 1, 3, 2, 4, 0, 1])
     }
 
-    func testTwoDimensionalTransformOfRectangle() {
+    func testTwoDimensionalTransformOfRectangle() throws {
         // np.fft.fft2(values.reshape(3, 4))
-        assertClose(
+        try assertClose(
             NDArray.fft2(values([3, 4])), [3, 4],
             [
                 23, -5, -3, -3, -0.1339745962155614, -5.866025403784438, 7.330127018922193,
@@ -47,7 +47,7 @@ final class NDArrayFFTShapeTests: XCTestCase {
                 -2.5717967697244912,
             ])
         // np.fft.ifft2(values.reshape(3, 4))
-        assertClose(
+        try assertClose(
             NDArray.ifft2(values([3, 4])), [3, 4],
             [
                 1.9166666666666665, -0.25, -0.25, -0.41666666666666663, -0.15550211698203653,
@@ -63,9 +63,9 @@ final class NDArrayFFTShapeTests: XCTestCase {
             ])
     }
 
-    func testThreeDimensionalTransforms() {
+    func testThreeDimensionalTransforms() throws {
         // np.fft.fftn(values.reshape(2, 3, 2))
-        assertClose(
+        try assertClose(
             NDArray.fftn(values([2, 3, 2])), [2, 3, 2],
             [
                 23, -3, -3.303847577293369, -1.9641016151377546, -13.696152422706632,
@@ -78,7 +78,7 @@ final class NDArrayFFTShapeTests: XCTestCase {
                 -4.866025403784438, 3.0621778264910704,
             ])
         // np.fft.ifftn(values.reshape(2, 3, 2))
-        assertClose(
+        try assertClose(
             NDArray.ifftn(values([2, 3, 2])), [2, 3, 2],
             [
                 1.9166666666666665, -0.25, -1.1413460352255524, 0.41367513459481287,
@@ -101,9 +101,9 @@ final class NDArrayFFTShapeTests: XCTestCase {
     ]
 
     /// A transform over several axes is a series of one-dimensional ones, bit for bit.
-    func testMultiDimensionalMatchesOneDimensionalTransforms() {
+    func testMultiDimensionalMatchesOneDimensionalTransforms() throws {
         for shape in shapes {
-            let x = signal(shape)
+            let x = try signal(shape)
             for (name, whole, line) in [
                 ("fftn", NDArray.fftn(x), NDArray.fft), ("ifftn", NDArray.ifftn(x), NDArray.ifft),
             ] {
@@ -116,9 +116,9 @@ final class NDArrayFFTShapeTests: XCTestCase {
         }
     }
 
-    func testInverseUndoesForwardForEachShape() {
+    func testInverseUndoesForwardForEachShape() throws {
         for shape in shapes {
-            let x = signal(shape)
+            let x = try signal(shape)
             assertClose(NDArray.ifftn(NDArray.fftn(x)), shape, x.real, x.imag!)
             assertClose(NDArray.fftn(NDArray.ifftn(x)), shape, x.real, x.imag!)
         }
@@ -126,9 +126,9 @@ final class NDArrayFFTShapeTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func signal(_ shape: [Int]) -> NDArray {
+    private func signal(_ shape: [Int]) throws -> NDArray {
         let positions = (0..<shape.reduce(1, *)).map(Double.init)
-        return NDArray.complexArray(
+        return try NDArray.complexArray(
             shape: shape, real: positions.map { sin($0 * 1.7) * 5 + 1 },
             imag: positions.map { cos($0 * 0.9) * 3 - $0 / 7 })
     }

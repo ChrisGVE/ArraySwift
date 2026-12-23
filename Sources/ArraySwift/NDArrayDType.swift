@@ -30,10 +30,10 @@ extension NDArray {
     case .subtract: result = combine(da, db, plan) { $0 &- $1 }
     case .multiply: result = combine(da, db, plan) { $0 &* $1 }
     case .divide:
-      return NDArray(
-        shape: plan.shape, data: combine(da, db, plan) { Double($0) / Double($1) })
+      let quotients = combine(da, db, plan) { Double($0) / Double($1) }
+      return NDArray(shape: plan.shape, storage: .float64(quotients))
     }
-    return NDArray(shape: plan.shape, int64Data: result)
+    return NDArray(shape: plan.shape, storage: .int64(result))
   }
 
   /// Divide two `.int64` arrays rounding toward negative infinity, with broadcasting.
@@ -49,7 +49,7 @@ extension NDArray {
       let (quotient, remainder) = dividend.quotientAndRemainder(dividingBy: divisor)
       return remainder != 0 && (remainder < 0) != (divisor < 0) ? quotient - 1 : quotient
     }
-    return NDArray(shape: plan.shape, int64Data: result)
+    return NDArray(shape: plan.shape, storage: .int64(result))
   }
 
   // MARK: - Bool element-wise operations
@@ -115,7 +115,7 @@ extension NDArray {
     }
     var result = [Double](repeating: 0, count: size)
     for i in 0..<size { result[i] = isNonZero(at: i) ? 0.0 : 1.0 }
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   // MARK: - Bool special-value checks
@@ -222,7 +222,7 @@ extension NDArray {
   /// - Returns: A shape-[1] `.int64` NDArray containing the index.
   public func argmaxArray() -> NDArray {
     let idx = argmax()
-    return NDArray(shape: [1], int64Data: [Int64(idx)])
+    return NDArray(shape: [1], storage: .int64([Int64(idx)]))
   }
 
   /// Return the flat index of the minimum element as a scalar-shaped int64 NDArray.
@@ -233,7 +233,7 @@ extension NDArray {
   /// - Returns: A shape-[1] `.int64` NDArray containing the index.
   public func argminArray() -> NDArray {
     let idx = argmin()
-    return NDArray(shape: [1], int64Data: [Int64(idx)])
+    return NDArray(shape: [1], storage: .int64([Int64(idx)]))
   }
 
   /// Return the indices that would sort this array (ascending) as an int64 NDArray.
@@ -245,7 +245,7 @@ extension NDArray {
   public func argsort() -> NDArray {
     let realVals = real
     let indices = (0..<size).sorted { realVals[$0] < realVals[$1] }
-    return NDArray(shape: [size], int64Data: indices.map { Int64($0) })
+    return NDArray(shape: [size], storage: .int64(indices.map { Int64($0) }))
   }
 }
 

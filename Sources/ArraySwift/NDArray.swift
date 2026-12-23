@@ -140,7 +140,8 @@ public enum ArrayStorage: Sendable {
 
 // MARK: - Error Types
 
-/// Errors that can occur during NDArray operations
+/// What the functions, operators and initializers of ArraySwift throw when a caller makes
+/// a mistake, such as a wrong shape, axis, index, argument, or dtype.
 public enum NDArrayError: Error, CustomStringConvertible {
   /// Shape product does not match data element count
   case invalidShape(shape: [Int], dataCount: Int)
@@ -156,11 +157,18 @@ public enum NDArrayError: Error, CustomStringConvertible {
   case insufficientSize(operation: String, size: Int, requirement: String)
   /// Two dtypes cannot be combined in the requested operation
   case dtypeMismatch(operation: String, lhs: ArrayDType, rhs: ArrayDType)
+  /// An argument has a value that the requested operation cannot work with
+  case invalidArgument(operation: String, reason: String)
+  /// An index lies outside the positions `-size..<size`
+  case indexOutOfBounds(index: Int, size: Int)
 
   public var description: String {
     switch self {
     case .invalidShape(let shape, let dataCount):
-      return "Shape \(shape) requires \(shape.reduce(1, *)) elements but got \(dataCount)"
+      guard let required = NDArray.elementCount(of: shape) else {
+        return "Shape \(shape) has a negative length or is too large"
+      }
+      return "Shape \(shape) requires \(required) elements but got \(dataCount)"
     case .invalidAxis(let axis, let ndim):
       return "Axis \(axis) is out of bounds for array with \(ndim) dimensions"
     case .shapeMismatch(let operation, let shapes):
@@ -173,6 +181,10 @@ public enum NDArrayError: Error, CustomStringConvertible {
       return "\(operation): array size \(size) does not satisfy \(requirement)"
     case .dtypeMismatch(let operation, let lhs, let rhs):
       return "\(operation): cannot mix dtype \(lhs) with \(rhs)"
+    case .invalidArgument(let operation, let reason):
+      return "\(operation): \(reason)"
+    case .indexOutOfBounds(let index, let size):
+      return "Index \(index) is out of bounds for size \(size)"
     }
   }
 }
@@ -309,47 +321,43 @@ public struct NDArray: Sendable {
   /// - Parameters:
   ///   - shape: Array dimensions.
   ///   - data: Flat element storage in row-major order.
-  public init(shape: [Int], data: [Double]) {
-    let expectedSize = shape.reduce(1, *)
-    precondition(
-      expectedSize == data.count,
-      "Shape \(shape) requires \(expectedSize) elements but got \(data.count)"
-    )
-    self.shape = shape
-    self.storage = .float64(data)
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `data.count` elements.
+  public init(shape: [Int], data: [Double]) throws {
+    try NDArray.requireShape(shape, holds: data.count)
+    self.init(shape: shape, storage: .float64(data))
   }
 
-  /// Create an array with an explicit dtype and separate real/imaginary buffers.
-  ///
-  /// For `.float64` arrays pass `nil` for `imag`. For `.complex128` arrays `imag`
-  /// must have the same count as `real`.
+  /// Create a `.float64`, `.complex128` or `.date` array from separate real and imaginary
+  /// buffers.
   ///
   /// - Parameters:
   ///   - shape: Array dimensions.
-  ///   - dtype: Element type (`.float64` or `.complex128`).
+  ///   - dtype: Element type: `.float64`, `.complex128` or `.date`. Integers and bools have
+  ///     initializers of their own.
   ///   - real: Real part storage in row-major order.
-  ///   - imag: Imaginary part storage, or `nil` for real arrays.
-  public init(shape: [Int], dtype: ArrayDType, real: [Double], imag: [Double]?) {
-    let expectedSize = shape.reduce(1, *)
-    precondition(
-      expectedSize == real.count,
-      "Shape \(shape) requires \(expectedSize) elements but got \(real.count)"
-    )
-    if let imagPart = imag {
-      precondition(
-        imagPart.count == real.count,
-        "Imaginary array count \(imagPart.count) must match real array count \(real.count)"
-      )
-    }
-    self.shape = shape
-    switch dtype {
-    case .complex128:
-      let im = imag ?? [Double](repeating: 0, count: real.count)
-      self.storage = .complex128(real: real, imag: im)
-    case .date:
-      self.storage = .date(real)
+  ///   - imag: Imaginary part storage for `.complex128`, with the same count as `real`.
+  ///     `nil` stands for zeros. Must be `nil` for the other dtypes.
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `real.count`
+  ///   elements; `NDArrayError.shapeMismatch` if `imag` has another count than `real`;
+  ///   `NDArrayError.unsupportedDtype` for `.int64` and `.bool`, and for an `imag` that
+  ///   `dtype` cannot store.
+  public init(shape: [Int], dtype: ArrayDType, real: [Double], imag: [Double]?) throws {
+    try NDArray.requireShape(shape, holds: real.count)
+    switch (dtype, imag) {
+    case (.complex128, let imag):
+      let imag = imag ?? [Double](repeating: 0, count: real.count)
+      guard imag.count == real.count else {
+        throw NDArrayError.shapeMismatch(
+          operation: "NDArray(shape:dtype:real:imag:)", shapes: [[real.count], [imag.count]])
+      }
+      self.init(shape: shape, storage: .complex128(real: real, imag: imag))
+    case (.float64, nil):
+      self.init(shape: shape, storage: .float64(real))
+    case (.date, nil):
+      self.init(shape: shape, storage: .date(real))
     default:
-      self.storage = .float64(real)
+      throw NDArrayError.unsupportedDtype(
+        operation: "NDArray(shape:dtype:real:imag:)", dtype: dtype)
     }
   }
 
@@ -358,14 +366,11 @@ public struct NDArray: Sendable {
   /// - Parameters:
   ///   - shape: Array dimensions.
   ///   - int64Data: Flat element storage in row-major order.
-  public init(shape: [Int], int64Data: [Int64]) {
-    let expectedSize = shape.reduce(1, *)
-    precondition(
-      expectedSize == int64Data.count,
-      "Shape \(shape) requires \(expectedSize) elements but got \(int64Data.count)"
-    )
-    self.shape = shape
-    self.storage = .int64(int64Data)
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `int64Data.count`
+  ///   elements.
+  public init(shape: [Int], int64Data: [Int64]) throws {
+    try NDArray.requireShape(shape, holds: int64Data.count)
+    self.init(shape: shape, storage: .int64(int64Data))
   }
 
   /// Create a `bool` array from a flat buffer of `Bool` values.
@@ -373,14 +378,11 @@ public struct NDArray: Sendable {
   /// - Parameters:
   ///   - shape: Array dimensions.
   ///   - boolData: Flat element storage in row-major order.
-  public init(shape: [Int], boolData: [Bool]) {
-    let expectedSize = shape.reduce(1, *)
-    precondition(
-      expectedSize == boolData.count,
-      "Shape \(shape) requires \(expectedSize) elements but got \(boolData.count)"
-    )
-    self.shape = shape
-    self.storage = .bool(boolData.map { $0 ? 1 : 0 })
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `boolData.count`
+  ///   elements.
+  public init(shape: [Int], boolData: [Bool]) throws {
+    try NDArray.requireShape(shape, holds: boolData.count)
+    self.init(shape: shape, storage: .bool(boolData.map { $0 ? 1 : 0 }))
   }
 
   /// Create a `date` array from a flat buffer of `Date` values.
@@ -390,14 +392,11 @@ public struct NDArray: Sendable {
   /// - Parameters:
   ///   - shape: Array dimensions.
   ///   - dates: Flat element storage in row-major order.
-  public init(shape: [Int], dates: [Date]) {
-    let expectedSize = shape.reduce(1, *)
-    precondition(
-      expectedSize == dates.count,
-      "Shape \(shape) requires \(expectedSize) elements but got \(dates.count)"
-    )
-    self.shape = shape
-    self.storage = .date(dates.map { $0.timeIntervalSinceReferenceDate })
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `dates.count`
+  ///   elements.
+  public init(shape: [Int], dates: [Date]) throws {
+    try NDArray.requireShape(shape, holds: dates.count)
+    self.init(shape: shape, storage: .date(dates.map { $0.timeIntervalSinceReferenceDate }))
   }
 
   /// Create a `date` array from `TimeInterval` values directly.
@@ -405,14 +404,11 @@ public struct NDArray: Sendable {
   /// - Parameters:
   ///   - shape: Array dimensions.
   ///   - dateIntervals: Seconds since the reference date, row-major order.
-  public init(shape: [Int], dateIntervals: [Double]) {
-    let expectedSize = shape.reduce(1, *)
-    precondition(
-      expectedSize == dateIntervals.count,
-      "Shape \(shape) requires \(expectedSize) elements but got \(dateIntervals.count)"
-    )
-    self.shape = shape
-    self.storage = .date(dateIntervals)
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe
+  ///   `dateIntervals.count` elements.
+  public init(shape: [Int], dateIntervals: [Double]) throws {
+    try NDArray.requireShape(shape, holds: dateIntervals.count)
+    self.init(shape: shape, storage: .date(dateIntervals))
   }
 
   /// Internal initializer from a pre-validated `ArrayStorage` value.
@@ -428,8 +424,9 @@ public struct NDArray: Sendable {
   ///   - shape: Array dimensions.
   ///   - data: Flat element storage in row-major order.
   /// - Returns: A new real `NDArray`.
-  public static func realArray(shape: [Int], data: [Double]) -> NDArray {
-    NDArray(shape: shape, dtype: .float64, real: data, imag: nil)
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `data.count` elements.
+  public static func realArray(shape: [Int], data: [Double]) throws -> NDArray {
+    try NDArray(shape: shape, data: data)
   }
 
   /// Create a complex (`.complex128`) array from separate real and imaginary buffers.
@@ -438,19 +435,26 @@ public struct NDArray: Sendable {
   ///   - real: Real part storage in row-major order.
   ///   - imag: Imaginary part storage (must have the same count as `real`).
   /// - Returns: A new complex `NDArray`.
-  public static func complexArray(shape: [Int], real: [Double], imag: [Double]) -> NDArray {
-    precondition(real.count == imag.count, "real and imag arrays must have same size")
-    return NDArray(shape: shape, storage: .complex128(real: real, imag: imag))
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `real.count`
+  ///   elements; `NDArrayError.shapeMismatch` if `imag` has another count than `real`.
+  public static func complexArray(
+    shape: [Int], real: [Double], imag: [Double]
+  ) throws -> NDArray {
+    try NDArray(shape: shape, dtype: .complex128, real: real, imag: imag)
   }
 
   /// Create a `.bool` array from a flat buffer of `Bool` values.
-  public static func boolArray(shape: [Int], values: [Bool]) -> NDArray {
-    NDArray(shape: shape, boolData: values)
+  ///
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `values.count` elements.
+  public static func boolArray(shape: [Int], values: [Bool]) throws -> NDArray {
+    try NDArray(shape: shape, boolData: values)
   }
 
   /// Create an `.int64` array from a flat buffer of `Int64` values.
-  public static func int64Array(shape: [Int], values: [Int64]) -> NDArray {
-    NDArray(shape: shape, int64Data: values)
+  ///
+  /// - Throws: `NDArrayError.invalidShape` if `shape` does not describe `values.count` elements.
+  public static func int64Array(shape: [Int], values: [Int64]) throws -> NDArray {
+    try NDArray(shape: shape, int64Data: values)
   }
 
   /// Create a `.complex128` array from interleaved format `[r0, i0, r1, i1, ...]`.
@@ -462,9 +466,16 @@ public struct NDArray: Sendable {
   ///   - shape: Array dimensions.
   ///   - interleaved: Alternating real/imaginary values in row-major order.
   /// - Returns: A new `.complex128` `NDArray`.
-  public static func fromInterleaved(shape: [Int], interleaved: [Double]) -> NDArray {
-    precondition(interleaved.count % 2 == 0, "interleaved array must have even count")
+  /// - Throws: `NDArrayError.invalidArgument` if `interleaved` has an odd count;
+  ///   `NDArrayError.invalidShape` if `shape` does not describe half as many elements.
+  public static func fromInterleaved(shape: [Int], interleaved: [Double]) throws -> NDArray {
+    guard interleaved.count % 2 == 0 else {
+      throw NDArrayError.invalidArgument(
+        operation: "fromInterleaved",
+        reason: "\(interleaved.count) values are not pairs of real and imaginary parts")
+    }
     let count = interleaved.count / 2
+    try requireShape(shape, holds: count)
     var realPart = [Double](repeating: 0, count: count)
     var imagPart = [Double](repeating: 0, count: count)
 
@@ -488,7 +499,7 @@ public struct NDArray: Sendable {
       }
     }
 
-    return NDArray(shape: shape, dtype: .complex128, real: realPart, imag: imagPart)
+    return NDArray(shape: shape, storage: .complex128(real: realPart, imag: imagPart))
   }
 
   /// Convert a complex array to interleaved format `[r0, i0, r1, i1, ...]`.
@@ -656,8 +667,8 @@ public struct NDArray: Sendable {
       return NDArray(shape: shape, storage: .float64(real))
     case .int64:
       switch storage {
-      case .bool(let d): return NDArray(shape: shape, int64Data: d.map { Int64($0) })
-      default: return NDArray(shape: shape, int64Data: real.map { Int64($0) })
+      case .bool(let d): return NDArray(shape: shape, storage: .int64(d.map { Int64($0) }))
+      default: return NDArray(shape: shape, storage: .int64(real.map { Int64(casting: $0) }))
       }
     case .complex128:
       let r = real

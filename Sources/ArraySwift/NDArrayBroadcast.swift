@@ -252,7 +252,7 @@ internal func broadcastMap(
   _ a: NDArray, _ b: NDArray, _ operation: (Double, Double) -> Double
 ) -> NDArray {
   let plan = BroadcastPlan(a.shape, b.shape)
-  return NDArray(shape: plan.shape, data: combine(a.real, b.real, plan, operation))
+  return NDArray(shape: plan.shape, storage: .float64(combine(a.real, b.real, plan, operation)))
 }
 
 /// The quotient rounded toward negative infinity, computed as NumPy does.
@@ -283,7 +283,7 @@ private func fillBroadcast(
 ) -> NDArray {
   let plan = BroadcastPlan(a.shape, b.shape)
   // Passing `real` once matters: for integer and bool arrays it converts the whole buffer.
-  return NDArray(shape: plan.shape, data: fillRuns(a.real, b.real, plan, kernel))
+  return NDArray(shape: plan.shape, storage: .float64(fillRuns(a.real, b.real, plan, kernel)))
 }
 
 /// Combine two buffers of any element types with `operation`, following `plan`.
@@ -389,7 +389,7 @@ internal func broadcastComplexCompare(
     }
     initialized = plan.size
   }
-  return NDArray(shape: plan.shape, data: result)
+  return NDArray(shape: plan.shape, storage: .float64(result))
 }
 
 /// Visit the runs of two `.complex128` arrays.
@@ -486,11 +486,12 @@ internal func broadcastSelect(_ condition: NDArray, _ x: NDArray, _ y: NDArray) 
   }
 
   guard x.isComplex || y.isComplex else {
-    return NDArray(shape: plan.shape, data: select(x.real, y.real))
+    return NDArray(shape: plan.shape, storage: .float64(select(x.real, y.real)))
   }
   let (x, y) = (x.promoteToComplex(), y.promoteToComplex())
-  return NDArray.complexArray(
-    shape: plan.shape, real: select(x.real, y.real), imag: select(x.imag!, y.imag!))
+  return NDArray(
+    shape: plan.shape,
+    storage: .complex128(real: select(x.real, y.real), imag: select(x.imag!, y.imag!)))
 }
 
 /// Fill one run of a conditional selection.

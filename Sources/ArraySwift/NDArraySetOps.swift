@@ -31,7 +31,7 @@ extension NDArray {
       let sa = Set(da)
       let sb = Set(db)
       let common = sa.intersection(sb).sorted()
-      return NDArray(shape: [common.count], int64Data: common)
+      return NDArray(shape: [common.count], storage: .int64(common))
     default:
       let sa = Set(a.real)
       let sb = Set(b.real)
@@ -54,7 +54,7 @@ extension NDArray {
     switch (a.storage, b.storage) {
     case (.int64(let da), .int64(let db)):
       let combined = Set(da).union(Set(db)).sorted()
-      return NDArray(shape: [combined.count], int64Data: combined)
+      return NDArray(shape: [combined.count], storage: .int64(combined))
     default:
       let combined = Set(a.real).union(Set(b.real)).sorted()
       return NDArray(shape: [combined.count], storage: .float64(combined))
@@ -76,7 +76,7 @@ extension NDArray {
     case (.int64(let da), .int64(let db)):
       let sb = Set(db)
       let diff = Set(da).subtracting(sb).sorted()
-      return NDArray(shape: [diff.count], int64Data: diff)
+      return NDArray(shape: [diff.count], storage: .int64(diff))
     default:
       let sb = Set(b.real)
       let diff = Set(a.real).subtracting(sb).sorted()
@@ -100,7 +100,7 @@ extension NDArray {
       let sa = Set(da)
       let sb = Set(db)
       let xor = sa.symmetricDifference(sb).sorted()
-      return NDArray(shape: [xor.count], int64Data: xor)
+      return NDArray(shape: [xor.count], storage: .int64(xor))
     default:
       let sa = Set(a.real)
       let sb = Set(b.real)

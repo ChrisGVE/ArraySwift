@@ -17,8 +17,8 @@ final class NDArrayShapeTests: XCTestCase {
 
     // MARK: - Every dtype, every axis
 
-    func testTransposeMatchesReference() {
-        forEachSource { a in
+    func testTransposeMatchesReference() throws {
+        try forEachSource { a in
             for axes in permutations(of: a.ndim) {
                 let shape = axes.map { a.shape[$0] }
                 let want = rebuild(a, shape: shape) { c in
@@ -33,8 +33,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testSwapaxesAndMoveaxisKeepDtype() {
-        forEachSource { a in
+    func testSwapaxesAndMoveaxisKeepDtype() throws {
+        try forEachSource { a in
             let last = a.ndim - 1
             XCTAssertEqual(
                 a.swapaxes(0, -1),
@@ -49,8 +49,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testFlipMatchesReference() {
-        forEachSource { a in
+    func testFlipMatchesReference() throws {
+        try forEachSource { a in
             for axis in 0..<a.ndim {
                 let want = rebuild(a, shape: a.shape) { c in
                     var source = c
@@ -65,8 +65,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testRollMatchesReference() {
-        forEachSource { a in
+    func testRollMatchesReference() throws {
+        try forEachSource { a in
             guard a.size > 0 else { return }
             for shift in [-7, -1, 0, 1, 2, 9] {
                 for axis in 0..<a.ndim {
@@ -87,8 +87,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testRepeatMatchesReference() {
-        forEachSource { a in
+    func testRepeatMatchesReference() throws {
+        try forEachSource { a in
             for repeats in [0, 1, 3] {
                 for axis in 0..<a.ndim {
                     var shape = a.shape
@@ -109,8 +109,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testTileMatchesReference() {
-        forEachSource { a in
+    func testTileMatchesReference() throws {
+        try forEachSource { a in
             for reps in [[], [1], [3], [2, 1], [2, 3], [2, 1, 3], [2, 1, 1, 2]] {
                 let rank = max(reps.count, a.ndim)
                 let paddedReps = Array(repeating: 1, count: rank - reps.count) + reps
@@ -124,16 +124,16 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testConcatenateMatchesReference() {
-        forEachSource { a in
+    func testConcatenateMatchesReference() throws {
+        try forEachSource { a in
             for axis in 0..<a.ndim {
                 // Three pieces of different length along the axis, one of them empty.
                 var longer = a.shape
                 longer[axis] = a.shape[axis] + 1
                 var empty = a.shape
                 empty[axis] = 0
-                let b = sample(longer, a.dtype, seed: 50)
-                let parts = [a, sample(empty, a.dtype, seed: 0), b]
+                let b = try sample(longer, a.dtype, seed: 50)
+                let parts = try [a, sample(empty, a.dtype, seed: 0), b]
 
                 var shape = a.shape
                 shape[axis] = a.shape[axis] + longer[axis]
@@ -146,9 +146,9 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testStackMatchesReference() {
-        forEachSource { a in
-            let b = sample(a.shape, a.dtype, seed: 50)
+    func testStackMatchesReference() throws {
+        try forEachSource { a in
+            let b = try sample(a.shape, a.dtype, seed: 50)
             for axis in 0...a.ndim {
                 var shape = a.shape
                 shape.insert(2, at: axis)
@@ -162,8 +162,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testSplitMatchesReference() {
-        forEachSource { a in
+    func testSplitMatchesReference() throws {
+        try forEachSource { a in
             for axis in 0..<a.ndim where a.shape[axis] >= 2 {
                 let n = a.shape[axis]
                 let parts = a.split(indices: [1], axis: axis)
@@ -183,8 +183,8 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testReshapingFunctionsKeepElementsAndDtype() {
-        forEachSource { a in
+    func testReshapingFunctionsKeepElementsAndDtype() throws {
+        try forEachSource { a in
             let flat = [a.size]
             XCTAssertEqual(a.copy(), a)
             for (name, result, shape) in [
@@ -201,24 +201,24 @@ final class NDArrayShapeTests: XCTestCase {
         }
     }
 
-    func testDiagKeepsDtypeOnEveryDiagonal() {
+    func testDiagKeepsDtypeOnEveryDiagonal() throws {
         for dtype in ArrayDType.allCases {
-            let v = sample([3], dtype, seed: 1)
+            let v = try sample([3], dtype, seed: 1)
             // The diagonal elements of v, then one zero to fill the rest of the matrix.
-            let pool = flatPool(v, NDArray.zeros([1], dtype: dtype))
+            let pool = try flatPool(v, NDArray.zeros([1], dtype: dtype))
             for k in -4...4 {
                 let n = 3 + abs(k)
                 let picks = (0..<(n * n)).map { i in
                     i % n - i / n == k ? min(i % n, i / n) : 3
                 }
-                let m = NDArray.diag(v, k: k)
+                let m = try NDArray.diag(v, k: k)
                 XCTAssertEqual(m, pick(pool, picks, shape: [n, n]), "\(dtype) k \(k)")
-                XCTAssertEqual(NDArray.diag(m, k: k), v, "\(dtype) k \(k): extracting gives it back")
+                try XCTAssertEqual(NDArray.diag(m, k: k), v, "\(dtype) k \(k): extracting gives it back")
             }
             // numpy.diag(numpy.arange(6).reshape(2, 3), k) for k from -2 to 3
-            let a = sample([2, 3], dtype, seed: 1)
+            let a = try sample([2, 3], dtype, seed: 1)
             for (k, picks) in [(-2, []), (-1, [3]), (0, [0, 4]), (1, [1, 5]), (2, [2]), (3, [])] {
-                XCTAssertEqual(
+                try XCTAssertEqual(
                     NDArray.diag(a, k: k), pick(a, picks, shape: [picks.count]), "\(dtype) k \(k)")
             }
         }
@@ -226,15 +226,15 @@ final class NDArrayShapeTests: XCTestCase {
 
     // MARK: - Mixed dtypes
 
-    func testConcatenatePromotesMixedDtypes() {
-        let bool = NDArray(shape: [2], boolData: [true, false])
-        let int = NDArray(shape: [2], int64Data: [Int64.max, 7])
+    func testConcatenatePromotesMixedDtypes() throws {
+        let bool = try NDArray(shape: [2], boolData: [true, false])
+        let int = try NDArray(shape: [2], int64Data: [Int64.max, 7])
         let float = NDArray([0.5, 1.5])
-        let date = NDArray(shape: [2], dateIntervals: [10, 20])
-        let complex = NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 4])
+        let date = try NDArray(shape: [2], dateIntervals: [10, 20])
+        let complex = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 4])
 
         // numpy.concatenate([[True, False], [2**63 - 1, 7]]) is int64 and exact.
-        XCTAssertEqual(
+        try XCTAssertEqual(
             NDArray.concatenate([bool, int]),
             NDArray(shape: [4], int64Data: [1, 0, Int64.max, 7]))
         // numpy.concatenate([[True, False], [0.5, 1.5]]) is float64.
@@ -246,12 +246,12 @@ final class NDArrayShapeTests: XCTestCase {
         XCTAssertEqual(
             NDArray.concatenate([date, int]), NDArray([10, 20, Double(Int64.max), 7]))
         // numpy.concatenate([[True, False], [1+3j, 2+4j], [0.5, 1.5]]) is complex128.
-        XCTAssertEqual(
+        try XCTAssertEqual(
             NDArray.concatenate([bool, complex, float]),
             NDArray.complexArray(
                 shape: [6], real: [1, 0, 1, 2, 0.5, 1.5], imag: [0, 0, 3, 4, 0, 0]))
         // numpy.stack([[True, False], [2**63 - 1, 7]], axis=1)
-        XCTAssertEqual(
+        try XCTAssertEqual(
             NDArray.stack([bool, int], axis: 1),
             NDArray(shape: [2, 2], int64Data: [1, Int64.max, 0, 7]))
     }
@@ -259,9 +259,9 @@ final class NDArrayShapeTests: XCTestCase {
     // MARK: - References
 
     /// Run `body` for every shape in every dtype.
-    private func forEachSource(_ body: (NDArray) -> Void) {
+    private func forEachSource(_ body: (NDArray) throws -> Void) throws {
         for shape in shapes {
-            for dtype in ArrayDType.allCases { body(sample(shape, dtype, seed: 1)) }
+            for dtype in ArrayDType.allCases { try body(sample(shape, dtype, seed: 1)) }
         }
     }
 
@@ -269,15 +269,15 @@ final class NDArrayShapeTests: XCTestCase {
     ///
     /// The int64 values are too large for a `Double` to hold exactly, so a detour
     /// through the `real` accessor shows as well.
-    private func sample(_ shape: [Int], _ dtype: ArrayDType, seed: Int) -> NDArray {
+    private func sample(_ shape: [Int], _ dtype: ArrayDType, seed: Int) throws -> NDArray {
         let values = (0..<shape.reduce(1, *)).map { $0 + seed }
         switch dtype {
-        case .float64: return NDArray(shape: shape, data: values.map(Double.init))
-        case .int64: return NDArray(shape: shape, int64Data: values.map { Int64.max - Int64($0) })
-        case .bool: return NDArray(shape: shape, boolData: values.map { ($0 * $0 / 3) % 2 == 0 })
-        case .date: return NDArray(shape: shape, dateIntervals: values.map(Double.init))
+        case .float64: return try NDArray(shape: shape, data: values.map(Double.init))
+        case .int64: return try NDArray(shape: shape, int64Data: values.map { Int64.max - Int64($0) })
+        case .bool: return try NDArray(shape: shape, boolData: values.map { ($0 * $0 / 3) % 2 == 0 })
+        case .date: return try NDArray(shape: shape, dateIntervals: values.map(Double.init))
         case .complex128:
-            return NDArray.complexArray(
+            return try NDArray.complexArray(
                 shape: shape, real: values.map(Double.init), imag: values.map { -10 * Double($0) })
         }
     }

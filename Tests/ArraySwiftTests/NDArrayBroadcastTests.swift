@@ -12,21 +12,21 @@ final class NDArrayBroadcastTests: XCTestCase {
 
     // MARK: - Shapes
 
-    func testRowColumnAndScalarBroadcast() {
-        let m = NDArray(shape: [2, 3], data: [1, 2, 3, 4, 5, 6])
+    func testRowColumnAndScalarBroadcast() throws {
+        let m = try NDArray(shape: [2, 3], data: [1, 2, 3, 4, 5, 6])
         let row = NDArray([10.0, 20.0, 30.0])
-        let column = NDArray(shape: [2, 1], data: [100, 200])
-        let scalar = NDArray(shape: [1], data: [2])
+        let column = try NDArray(shape: [2, 1], data: [100, 200])
+        let scalar = try NDArray(shape: [1], data: [2])
 
         XCTAssertEqual(m.add(row).real, [11, 22, 33, 14, 25, 36])
         XCTAssertEqual(m.add(column).real, [101, 102, 103, 204, 205, 206])
         XCTAssertEqual(m.multiply(scalar).real, [2, 4, 6, 8, 10, 12])
     }
 
-    func testNonCommutativeOperationsBroadcastEitherSide() {
-        let m = NDArray(shape: [2, 2], data: [1, 2, 4, 8])
+    func testNonCommutativeOperationsBroadcastEitherSide() throws {
+        let m = try NDArray(shape: [2, 2], data: [1, 2, 4, 8])
         let row = NDArray([8.0, 16.0])
-        let column = NDArray(shape: [2, 1], data: [8, 16])
+        let column = try NDArray(shape: [2, 1], data: [8, 16])
 
         XCTAssertEqual(m.subtract(row).real, [-7, -14, -4, -8])
         XCTAssertEqual(row.subtract(m).real, [7, 14, 4, 8])
@@ -36,22 +36,22 @@ final class NDArrayBroadcastTests: XCTestCase {
         XCTAssertEqual(column.divide(m).real, [8, 4, 4, 2])
     }
 
-    func testBothOperandsExpand() {
-        let a = NDArray(shape: [2, 1, 2], data: [1, 2, 3, 4])
-        let b = NDArray(shape: [3, 1], data: [10, 20, 30])
+    func testBothOperandsExpand() throws {
+        let a = try NDArray(shape: [2, 1, 2], data: [1, 2, 3, 4])
+        let b = try NDArray(shape: [3, 1], data: [10, 20, 30])
         let r = a.add(b)
         XCTAssertEqual(r.shape, [2, 3, 2])
         XCTAssertEqual(r.real, [11, 12, 21, 22, 31, 32, 13, 14, 23, 24, 33, 34])
     }
 
-    func testBroadcastMatchesIndexArithmetic() {
+    func testBroadcastMatchesIndexArithmetic() throws {
         let shapes: [([Int], [Int])] = [
             ([4, 3, 2], [2]), ([4, 3, 2], [3, 1]), ([4, 1, 2], [1, 3, 1]),
             ([1, 1], [4, 3]), ([4, 3, 2], [4, 1, 2]), ([2], [4, 3, 2]), ([1], [1, 1]),
         ]
         for (sa, sb) in shapes {
-            let a = NDArray(shape: sa, data: (0..<sa.reduce(1, *)).map { Double($0) + 1 })
-            let b = NDArray(shape: sb, data: (0..<sb.reduce(1, *)).map { Double($0) * 100 + 7 })
+            let a = try NDArray(shape: sa, data: (0..<sa.reduce(1, *)).map { Double($0) + 1 })
+            let b = try NDArray(shape: sb, data: (0..<sb.reduce(1, *)).map { Double($0) * 100 + 7 })
             let r = a.subtract(b)
             let nd = max(sa.count, sb.count)
             let pa = Array(repeating: 1, count: nd - sa.count) + sa
@@ -76,25 +76,25 @@ final class NDArrayBroadcastTests: XCTestCase {
         }
     }
 
-    func testBroadcastWithEmptyDimension() {
-        let r = NDArray(shape: [0, 3], data: []).add(NDArray([1.0, 2.0, 3.0]))
+    func testBroadcastWithEmptyDimension() throws {
+        let r = try NDArray(shape: [0, 3], data: []).add(NDArray([1.0, 2.0, 3.0]))
         XCTAssertEqual(r.shape, [0, 3])
         XCTAssertEqual(r.size, 0)
     }
 
     // MARK: - Dtypes
 
-    func testInt64BroadcastKeepsDtype() {
-        let m = NDArray(shape: [2, 2], int64Data: [1, 2, 3, 4])
-        let row = NDArray(shape: [2], int64Data: [10, 20])
+    func testInt64BroadcastKeepsDtype() throws {
+        let m = try NDArray(shape: [2, 2], int64Data: [1, 2, 3, 4])
+        let row = try NDArray(shape: [2], int64Data: [10, 20])
         let r = m.add(row)
         XCTAssertEqual(r.dtype, .int64)
         XCTAssertEqual(r.int64Data, [11, 22, 13, 24])
         XCTAssertEqual(row.subtract(m).int64Data, [9, 18, 7, 16])
     }
 
-    func testComparisonModAndWhereBroadcast() {
-        let m = NDArray(shape: [2, 2], data: [1, 5, 7, 2])
+    func testComparisonModAndWhereBroadcast() throws {
+        let m = try NDArray(shape: [2, 2], data: [1, 5, 7, 2])
         let row = NDArray([3.0, 4.0])
         XCTAssertEqual(m.less(row).real, [1, 0, 0, 1])
         XCTAssertEqual(m.greaterEqual(row).real, [0, 1, 1, 0])
@@ -102,9 +102,9 @@ final class NDArrayBroadcastTests: XCTestCase {
         XCTAssertEqual(m.mod(row).real, [1, 1, 1, 2])
     }
 
-    func testArctan2Broadcasts() {
-        let y = NDArray(shape: [2, 2], data: [1, 0, -1, 2])
-        let x = NDArray(shape: [1], data: [1])
+    func testArctan2Broadcasts() throws {
+        let y = try NDArray(shape: [2, 2], data: [1, 0, -1, 2])
+        let x = try NDArray(shape: [1], data: [1])
         let r = y.arctan2(x)
         XCTAssertEqual(r.shape, [2, 2])
         for (got, want) in zip(r.real, [atan2(1.0, 1), 0, atan2(-1.0, 1), atan2(2.0, 1)]) {
@@ -124,10 +124,10 @@ final class NDArrayBroadcastTests: XCTestCase {
         }
     }
 
-    func testArrayPowerBroadcasts() {
-        let base = NDArray(shape: [2, 2], data: [1, 2, 3, 4])
+    func testArrayPowerBroadcasts() throws {
+        let base = try NDArray(shape: [2, 2], data: [1, 2, 3, 4])
         XCTAssertEqual(base.power(NDArray([2.0, 3.0])).real, [1, 8, 9, 64])
-        XCTAssertEqual(NDArray(shape: [0], data: []).power(2).size, 0)
+        try XCTAssertEqual(NDArray(shape: [0], data: []).power(2).size, 0)
     }
 
     /// Whole-number powers must not lose the last digit to a fast approximation.
@@ -151,23 +151,23 @@ final class NDArrayBroadcastTests: XCTestCase {
         }
     }
 
-    func testComplexPower() {
-        let z = NDArray.complexArray(shape: [1], real: [1], imag: [2])
+    func testComplexPower() throws {
+        let z = try NDArray.complexArray(shape: [1], real: [1], imag: [2])
         assertComplex(z.power(2), -3, 4)
         assertComplex(z.power(-1), 0.2, -0.4)
         assertComplex(z.power(0), 1, 0)
         assertComplex(z.power(0.5), 1.272019649514069, 0.7861513777574233)
 
-        let w = NDArray.complexArray(shape: [1], real: [1], imag: [1])
+        let w = try NDArray.complexArray(shape: [1], real: [1], imag: [1])
         assertComplex(w.power(w), 0.2739572538301211, 0.5837007587586147)
         // A real base with a complex exponent promotes: 2 ** 1j
-        assertComplex(
+        try assertComplex(
             NDArray([2.0]).power(NDArray.complexArray(shape: [1], real: [0], imag: [1])),
             0.7692389013639721, 0.6389612763136348)
     }
 
-    func testComplexZeroPower() {
-        let zero = NDArray.complexArray(shape: [1], real: [0], imag: [0])
+    func testComplexZeroPower() throws {
+        let zero = try NDArray.complexArray(shape: [1], real: [0], imag: [0])
         assertComplex(zero.power(0), 1, 0)
         assertComplex(zero.power(2), 0, 0)
         assertComplex(zero.power(0.5), 0, 0)

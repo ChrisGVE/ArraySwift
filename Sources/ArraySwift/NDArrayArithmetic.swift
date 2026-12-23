@@ -18,10 +18,10 @@ extension NDArray {
   public func negated() -> NDArray {
     switch storage {
     case .int64(let d):
-      return NDArray(shape: shape, int64Data: d.map { 0 &- $0 })
+      return NDArray(shape: shape, storage: .int64(d.map { 0 &- $0 }))
     case .bool(let d):
       // Negating bool treats false(0) as 0 and true(1) as -1 after int promotion
-      return NDArray(shape: shape, int64Data: d.map { Int64(0) &- Int64($0) })
+      return NDArray(shape: shape, storage: .int64(d.map { Int64(0) &- Int64($0) }))
     case .complex128(let r, let im):
       var negR = [Double](repeating: 0, count: size)
       var negI = [Double](repeating: 0, count: size)
@@ -31,7 +31,7 @@ extension NDArray {
     default:
       var result = [Double](repeating: 0, count: size)
       vDSP_vnegD(real, 1, &result, 1, vDSP_Length(size))
-      return NDArray(shape: shape, data: result)
+      return NDArray(shape: shape, storage: .float64(result))
     }
   }
 
@@ -93,7 +93,7 @@ extension NDArray {
   /// - Parameter exponent: Scalar exponent applied to each element.
   /// - Returns: An `NDArray` of powered values, complex if `self` is complex.
   public func power(_ exponent: Double) -> NDArray {
-    let result = power(NDArray(shape: [1], data: [exponent]))
+    let result = power(NDArray(shape: [1], storage: .float64([exponent])))
     return NDArray(shape: shape, storage: result.storage)
   }
 
@@ -117,7 +117,7 @@ extension NDArray {
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_vsaddD(real, 1, &s, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Subtract a scalar from every element.
@@ -134,7 +134,7 @@ extension NDArray {
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_vsmulD(real, 1, &s, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Divide every element by a scalar. Uses vDSP for vectorised execution.
@@ -144,7 +144,7 @@ extension NDArray {
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_vsdivD(real, 1, &s, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   /// Compute `scalar / x` for every element `x`. Uses vDSP for vectorised execution.
@@ -154,7 +154,7 @@ extension NDArray {
     var result = [Double](repeating: 0, count: size)
     var s = scalar
     vDSP_svdivD(&s, real, 1, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, data: result)
+    return NDArray(shape: shape, storage: .float64(result))
   }
 
   // MARK: - Floor Division and Modulo Operations
@@ -233,7 +233,7 @@ extension NDArray {
       }
       var result: Double = 0
       vDSP_dotprD(a.real, 1, b.real, 1, &result, vDSP_Length(a.size))
-      return NDArray(shape: [1], data: [result])
+      return NDArray(shape: [1], storage: .float64([result]))
     }
 
     // 2D x 2D: matrix multiplication
@@ -269,8 +269,8 @@ extension NDArray {
 
     // vDSP stops the program for an empty matrix. A sum over nothing is zero.
     guard m > 0 && k > 0 && n > 0 else {
-      return NDArray.zeros(
-        [m, n], dtype: isComplex || other.isComplex ? .complex128 : .float64)
+      return NDArray.constant(
+        [m, n], value: 0, dtype: isComplex || other.isComplex ? .complex128 : .float64)
     }
 
     if isComplex || other.isComplex {
@@ -283,7 +283,7 @@ extension NDArray {
     vDSP_mmulD(
       real, 1, other.real, 1, &result, 1,
       vDSP_Length(m), vDSP_Length(n), vDSP_Length(k))
-    return NDArray(shape: [m, n], data: result)
+    return NDArray(shape: [m, n], storage: .float64(result))
   }
 
   /// Matrix-vector multiplication (2D x 1D). Supports complex arrays.
@@ -307,7 +307,7 @@ extension NDArray {
           resultImag[i] += ar * bi + ai * br
         }
       }
-      return NDArray.complexArray(shape: [m], real: resultReal, imag: resultImag)
+      return NDArray(shape: [m], storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = [Double](repeating: 0, count: m)
@@ -316,7 +316,7 @@ extension NDArray {
         result[i] += matReal[i * n + j] * vecReal[j]
       }
     }
-    return NDArray(shape: [m], data: result)
+    return NDArray(shape: [m], storage: .float64(result))
   }
 
   /// Vector-matrix multiplication (1D x 2D). Supports complex arrays.
@@ -340,7 +340,7 @@ extension NDArray {
           resultImag[j] += ar * bi + ai * br
         }
       }
-      return NDArray.complexArray(shape: [n], real: resultReal, imag: resultImag)
+      return NDArray(shape: [n], storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = [Double](repeating: 0, count: n)
@@ -349,7 +349,7 @@ extension NDArray {
         result[j] += vecReal[i] * matReal[i * n + j]
       }
     }
-    return NDArray(shape: [n], data: result)
+    return NDArray(shape: [n], storage: .float64(result))
   }
 
   /// General N-D dot product: sum over last axis of a and second-to-last of b.
@@ -415,7 +415,7 @@ extension NDArray {
       }
     }
 
-    return NDArray(shape: resultShape, data: resultData)
+    return NDArray(shape: resultShape, storage: .float64(resultData))
   }
 
   // MARK: - Cross Product
@@ -435,7 +435,7 @@ extension NDArray {
       a[0] * b[1] - a[1] * b[0],
     ]
 
-    return NDArray(shape: [3], data: result)
+    return NDArray(shape: [3], storage: .float64(result))
   }
 
   // MARK: - Inner Product
@@ -485,7 +485,7 @@ extension NDArray {
       }
     }
 
-    return NDArray(shape: resultShape, data: resultData)
+    return NDArray(shape: resultShape, storage: .float64(resultData))
   }
 
   // MARK: - Outer Product
@@ -509,7 +509,7 @@ extension NDArray {
       }
     }
 
-    return NDArray(shape: [a.count, b.count], data: result)
+    return NDArray(shape: [a.count, b.count], storage: .float64(result))
   }
 }
 
@@ -526,7 +526,7 @@ private func complexDot1D(_ a: NDArray, _ b: NDArray) -> NDArray {
     sumR += aReal[idx] * bReal[idx] - aImag[idx] * bImag[idx]
     sumI += aReal[idx] * bImag[idx] + aImag[idx] * bReal[idx]
   }
-  return NDArray.complexArray(shape: [1], real: [sumR], imag: [sumI])
+  return NDArray(shape: [1], storage: .complex128(real: [sumR], imag: [sumI]))
 }
 
 /// 2-D complex matrix multiply using vDSP_zmmulD.
@@ -643,32 +643,32 @@ extension NDArray {
 
   /// Element-wise equality with scalar.
   public func equal(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, data: real.map { $0 == scalar ? 1.0 : 0.0 })
+    NDArray(shape: shape, storage: .float64(real.map { $0 == scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise inequality with scalar.
   public func notEqual(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, data: real.map { $0 != scalar ? 1.0 : 0.0 })
+    NDArray(shape: shape, storage: .float64(real.map { $0 != scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise less than with scalar.
   public func less(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, data: real.map { $0 < scalar ? 1.0 : 0.0 })
+    NDArray(shape: shape, storage: .float64(real.map { $0 < scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise less than or equal with scalar.
   public func lessEqual(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, data: real.map { $0 <= scalar ? 1.0 : 0.0 })
+    NDArray(shape: shape, storage: .float64(real.map { $0 <= scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise greater than with scalar.
   public func greater(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, data: real.map { $0 > scalar ? 1.0 : 0.0 })
+    NDArray(shape: shape, storage: .float64(real.map { $0 > scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise greater than or equal with scalar.
   public func greaterEqual(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, data: real.map { $0 >= scalar ? 1.0 : 0.0 })
+    NDArray(shape: shape, storage: .float64(real.map { $0 >= scalar ? 1.0 : 0.0 }))
   }
 
   // MARK: - Where (conditional selection)

@@ -488,7 +488,7 @@ extension NDArray {
         resultReal[i] = sumReal
         resultImag[i] = sumImag
       }
-      return NDArray.complexArray(shape: [size], real: resultReal, imag: resultImag)
+      return NDArray(shape: [size], storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = [Double](repeating: 0, count: size)
@@ -497,7 +497,7 @@ extension NDArray {
       sum += real[i]
       result[i] = sum
     }
-    return NDArray(shape: [size], data: result)
+    return NDArray(shape: [size], storage: .float64(result))
   }
 
   /// Cumulative product of the flattened array. Equivalent to NumPy's `numpy.cumprod`.
@@ -523,7 +523,7 @@ extension NDArray {
         resultReal[i] = prodReal
         resultImag[i] = prodImag
       }
-      return NDArray.complexArray(shape: [size], real: resultReal, imag: resultImag)
+      return NDArray(shape: [size], storage: .complex128(real: resultReal, imag: resultImag))
     }
 
     var result = [Double](repeating: 0, count: size)
@@ -532,7 +532,7 @@ extension NDArray {
       prod *= real[i]
       result[i] = prod
     }
-    return NDArray(shape: [size], data: result)
+    return NDArray(shape: [size], storage: .float64(result))
   }
 
   /// Cumulative sum along an axis, preserving the input shape.
@@ -551,9 +551,9 @@ extension NDArray {
     }
 
     if isComplex, let ri = resultImag {
-      return NDArray(shape: shape, dtype: .complex128, real: resultReal, imag: ri)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: ri))
     }
-    return NDArray(shape: shape, data: resultReal)
+    return NDArray(shape: shape, storage: .float64(resultReal))
   }
 
   /// Cumulative product along an axis, preserving the input shape.
@@ -581,9 +581,9 @@ extension NDArray {
     }
 
     if isComplex, let ri = resultImag {
-      return NDArray(shape: shape, dtype: .complex128, real: resultReal, imag: ri)
+      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: ri))
     }
-    return NDArray(shape: shape, data: resultReal)
+    return NDArray(shape: shape, storage: .float64(resultReal))
   }
 
   /// Visit every element that has a predecessor along `axis`, in memory order.
@@ -619,9 +619,9 @@ extension NDArray {
       var zeroShape = shape
       zeroShape[ax] = 0
       if isComplex {
-        return NDArray(shape: zeroShape, dtype: .complex128, real: [], imag: [])
+        return NDArray(shape: zeroShape, storage: .complex128(real: [], imag: []))
       }
-      return NDArray(shape: zeroShape, data: [])
+      return NDArray(shape: zeroShape, storage: .float64([]))
     }
 
     var currentShape = shape
@@ -673,9 +673,9 @@ extension NDArray {
     }
 
     if isComplex, let ri = currentImag {
-      return NDArray(shape: currentShape, dtype: .complex128, real: currentReal, imag: ri)
+      return NDArray(shape: currentShape, storage: .complex128(real: currentReal, imag: ri))
     }
-    return NDArray(shape: currentShape, data: currentReal)
+    return NDArray(shape: currentShape, storage: .float64(currentReal))
   }
 
   /// N-th order differences between consecutive elements of the flattened array.
@@ -688,9 +688,9 @@ extension NDArray {
   public func diff(n: Int = 1) -> NDArray {
     guard size > n else {
       if isComplex {
-        return NDArray(shape: [0], dtype: .complex128, real: [], imag: [])
+        return NDArray(shape: [0], storage: .complex128(real: [], imag: []))
       }
-      return NDArray(shape: [0], data: [])
+      return NDArray(shape: [0], storage: .float64([]))
     }
 
     if isComplex, let imagPart = imag {
@@ -706,7 +706,8 @@ extension NDArray {
         currentReal = newReal
         currentImag = newImag
       }
-      return NDArray.complexArray(shape: [currentReal.count], real: currentReal, imag: currentImag)
+      return NDArray(
+        shape: [currentReal.count], storage: .complex128(real: currentReal, imag: currentImag))
     }
 
     var current = real
@@ -718,7 +719,7 @@ extension NDArray {
       current = newData
     }
 
-    return NDArray(shape: [current.count], data: current)
+    return NDArray(shape: [current.count], storage: .float64(current))
   }
 
   // MARK: - Boolean Reductions
@@ -955,7 +956,7 @@ extension NDArray {
       resultImag[resultIdx] = im
     }
 
-    return NDArray(shape: resultShape, dtype: .complex128, real: resultReal, imag: resultImag)
+    return NDArray(shape: resultShape, storage: .complex128(real: resultReal, imag: resultImag))
   }
 
   /// Apply a reduction function along an axis for complex arrays, returning a real result.
@@ -997,7 +998,7 @@ extension NDArray {
       resultData[resultIdx] = reducer(base, axisStride, axisSize)
     }
 
-    return NDArray(shape: resultShape, data: resultData)
+    return NDArray(shape: resultShape, storage: .float64(resultData))
   }
 
   /// Apply a reduction function along an axis.
@@ -1039,7 +1040,7 @@ extension NDArray {
       resultData[resultIdx] = reducer(base, axisStride, axisSize)
     }
 
-    return NDArray(shape: resultShape, data: resultData)
+    return NDArray(shape: resultShape, storage: .float64(resultData))
   }
 }
 

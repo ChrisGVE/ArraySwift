@@ -15,8 +15,8 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
     // MARK: - split
 
     /// Every piece is the Python slice a[start:end], whatever the order of the indices.
-    func testSplitPiecesAreSlices() {
-        let a = NDArray.arange(stop: 9)
+    func testSplitPiecesAreSlices() throws {
+        let a = try NDArray.arange(stop: 9)
         let cases: [([Int], [[Double]])] = [
             // numpy.split(numpy.arange(9), [5, 3])
             ([5, 3], [[0, 1, 2, 3, 4], [], [3, 4, 5, 6, 7, 8]]),
@@ -40,11 +40,11 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         }
     }
 
-    func testSplitAlongInnerAxisKeepsEmptyPieces() {
-        let a = NDArray(shape: [2, 3], int64Data: [1, 2, 3, 4, 5, 6])
+    func testSplitAlongInnerAxisKeepsEmptyPieces() throws {
+        let a = try NDArray(shape: [2, 3], int64Data: [1, 2, 3, 4, 5, 6])
         // numpy.split(numpy.array([[1, 2, 3], [4, 5, 6]]), [0, -1], axis=1)
         let pieces = a.split(indices: [0, -1], axis: 1)
-        XCTAssertEqual(
+        try XCTAssertEqual(
             pieces,
             [
                 NDArray(shape: [2, 0], int64Data: []),
@@ -55,73 +55,65 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
 
     // MARK: - tile
 
-    func testTileZeroTimesIsEmpty() {
+    func testTileZeroTimesIsEmpty() throws {
         // numpy.tile([1, 2], 0).shape == (0,)
         XCTAssertEqual(NDArray([1.0, 2.0]).tile([0]).shape, [0])
         // numpy.tile(numpy.ones((2, 3), int), (2, 0)).shape == (4, 0)
-        XCTAssertEqual(
+        try XCTAssertEqual(
             NDArray.ones([2, 3], dtype: .int64).tile([2, 0]), NDArray.zeros([4, 0], dtype: .int64))
     }
 
     // MARK: - roll
 
-    func testRollOfEmptyArray() {
+    func testRollOfEmptyArray() throws {
         // numpy.roll([], 1)
-        XCTAssertEqual(NDArray(shape: [0], data: []).roll(1).shape, [0])
+        try XCTAssertEqual(NDArray(shape: [0], data: []).roll(1).shape, [0])
         // numpy.roll(numpy.ones((2, 0)), 1, axis=1).shape == (2, 0)
-        XCTAssertEqual(NDArray(shape: [2, 0], data: []).roll(1, axis: 1).shape, [2, 0])
+        try XCTAssertEqual(NDArray(shape: [2, 0], data: []).roll(1, axis: 1).shape, [2, 0])
     }
 
     // MARK: - geomspace
 
-    func testGeomspaceWithNegativeBounds() {
+    func testGeomspaceWithNegativeBounds() throws {
         // numpy.geomspace(-1, -1000, 4)
-        let r = NDArray.geomspace(start: -1, stop: -1000, num: 4)
+        let r = try NDArray.geomspace(start: -1, stop: -1000, num: 4)
         assertClose(r.real, [-1, -10, -100, -1000])
     }
 
-    func testGeomspaceEndsExactly() {
+    func testGeomspaceEndsExactly() throws {
         // The logarithm of a bound is rounded, so 10 to that power can miss the bound.
         for (start, stop) in [(3.0, 7.0), (0.1, 0.7), (-0.3, -11.0), (7.0, 1e-3), (1e-300, 1e300)] {
             for num in [2, 5, 50] {
-                let r = NDArray.geomspace(start: start, stop: stop, num: num).real
+                let r = try NDArray.geomspace(start: start, stop: stop, num: num).real
                 XCTAssertEqual(r.count, num)
                 XCTAssertEqual(r.first, start, "\(start) to \(stop), \(num) values")
                 XCTAssertEqual(r.last, stop, "\(start) to \(stop), \(num) values")
             }
             // numpy.geomspace(start, stop, 1) is [start]
-            XCTAssertEqual(NDArray.geomspace(start: start, stop: stop, num: 1).real, [start])
+            try XCTAssertEqual(NDArray.geomspace(start: start, stop: stop, num: 1).real, [start])
         }
         // numpy.geomspace(3, 7, 5)
-        assertClose(
+        try assertClose(
             NDArray.geomspace(start: 3, stop: 7, num: 5).real,
             [3, 3.707792751067341, 4.58257569495584, 5.663746980991548, 7])
-        XCTAssertEqual(NDArray.geomspace(start: 1, stop: 10, num: 0).shape, [0])
+        try XCTAssertEqual(NDArray.geomspace(start: 1, stop: 10, num: 0).shape, [0])
     }
 
     /// 10 to the power log10(5) is not exactly 5, and the same holds for 8.
-    func testGeomspaceEndsExactlyWhereTheLogarithmRounds() {
-        let r = NDArray.geomspace(start: 5, stop: 8, num: 3).real
+    func testGeomspaceEndsExactlyWhereTheLogarithmRounds() throws {
+        let r = try NDArray.geomspace(start: 5, stop: 8, num: 3).real
         XCTAssertEqual(r.first, 5)
         XCTAssertEqual(r.last, 8)
-    }
-
-    /// Unchanged until the library has a rule for reporting misuse; NumPy raises an error
-    /// for a zero bound and gives NaN between bounds of opposite sign.
-    func testGeomspaceWithoutARealAnswerIsEmpty() {
-        for (start, stop) in [(0.0, 1.0), (1.0, 0.0), (-1.0, 1.0), (1.0, -1.0)] {
-            XCTAssertEqual(NDArray.geomspace(start: start, stop: stop, num: 4).shape, [0])
-        }
     }
 
     // MARK: - arange
 
     /// The computed count can be one too many because the division rounds up. The slot
     /// that was not needed must not show as a trailing 0.
-    func testArangeHasNoFalseLastElement() {
+    func testArangeHasNoFalseLastElement() throws {
         // (1.3 - 1) / 0.1 is 3.0000000000000004, which rounds up to 4 values.
-        XCTAssertEqual(NDArray.arange(start: 1, stop: 1.3, step: 0.1).real, [1, 1.1, 1.2])
-        XCTAssertEqual(NDArray.arange(start: -1, stop: -1.3, step: -0.1).real, [-1, -1.1, -1.2])
+        try XCTAssertEqual(NDArray.arange(start: 1, stop: 1.3, step: 0.1).real, [1, 1.1, 1.2])
+        try XCTAssertEqual(NDArray.arange(start: -1, stop: -1.3, step: -0.1).real, [-1, -1.1, -1.2])
 
         var overcounted = 0
         for first in 0..<20 {
@@ -134,7 +126,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
                     let want = (0..<max(0, count)).map { start + Double($0) * step }
                         .filter { step > 0 ? $0 < stop : $0 > stop }
                     if want.count < count { overcounted += 1 }
-                    XCTAssertEqual(
+                    try XCTAssertEqual(
                         NDArray.arange(start: start, stop: stop, step: step).real, want,
                         "\(start) to \(stop) by \(step)")
                 }
@@ -145,16 +137,16 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
 
     // MARK: - eye and identity
 
-    func testEyeHasTheRequestedDtype() {
+    func testEyeHasTheRequestedDtype() throws {
         for dtype in ArrayDType.allCases {
             // numpy.eye(3, dtype=...)
-            let r = NDArray.eye(3, dtype: dtype)
+            let r = try NDArray.eye(3, dtype: dtype)
             XCTAssertEqual(r.dtype, dtype)
             XCTAssertEqual(r.shape, [3, 3])
             XCTAssertEqual(r.real, [1, 0, 0, 0, 1, 0, 0, 0, 1], "\(dtype)")
             XCTAssertEqual(r.imag, dtype == .complex128 ? [Double](repeating: 0, count: 9) : nil)
-            XCTAssertEqual(NDArray.identity(3, dtype: dtype), r)
-            XCTAssertEqual(NDArray.eye(0, dtype: dtype), NDArray.zeros([0, 0], dtype: dtype))
+            try XCTAssertEqual(NDArray.identity(3, dtype: dtype), r)
+            try XCTAssertEqual(NDArray.eye(0, dtype: dtype), NDArray.zeros([0, 0], dtype: dtype))
         }
     }
 
@@ -176,38 +168,38 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         }
     }
 
-    func testAllcloseToleranceIsRelativeToSecondArray() {
+    func testAllcloseToleranceIsRelativeToSecondArray() throws {
         // numpy.allclose(100, 110, rtol=0.095, atol=0) and with the operands exchanged
         let a = NDArray([100.0])
         let b = NDArray([110.0])
         XCTAssertTrue(NDArray.allclose(a, b, rtol: 0.095, atol: 0))
         XCTAssertFalse(NDArray.allclose(b, a, rtol: 0.095, atol: 0))
         // numpy.allclose([1, 2], [1.5, 2], atol=0.5)
-        XCTAssertTrue(
+        try XCTAssertTrue(
             allclose(NDArray(shape: [2], int64Data: [1, 2]), NDArray([1.5, 2]), atol: 0.5))
     }
 
-    func testAllcloseComparesComplexByModulus() {
-        func close(_ a: (Double, Double), _ b: (Double, Double)) -> Bool {
-            NDArray.allclose(
+    func testAllcloseComparesComplexByModulus() throws {
+        func close(_ a: (Double, Double), _ b: (Double, Double)) throws -> Bool {
+            try NDArray.allclose(
                 NDArray.complexArray(shape: [1], real: [a.0], imag: [a.1]),
                 NDArray.complexArray(shape: [1], real: [b.0], imag: [b.1]), rtol: 1e-3, atol: 0)
         }
         let inf = Double.infinity
         // numpy.allclose(1000+0.5j, 1000+0j, rtol=1e-3, atol=0): 0.5 <= 1
-        XCTAssertTrue(close((1000, 0.5), (1000, 0)))
+        try XCTAssertTrue(close((1000, 0.5), (1000, 0)))
         // numpy.allclose(1000.8+0.8j, 1000+0j, rtol=1e-3, atol=0): 1.13 > 1
-        XCTAssertFalse(close((1000.8, 0.8), (1000, 0)))
+        try XCTAssertFalse(close((1000.8, 0.8), (1000, 0)))
         // numpy.allclose(complex(inf, 1), complex(inf, 1)), then other imaginary parts
-        XCTAssertTrue(close((inf, 1), (inf, 1)))
-        XCTAssertFalse(close((inf, 1), (inf, 2)))
-        XCTAssertFalse(close((1, .nan), (1, .nan)))
-        XCTAssertFalse(close((1, 1), (1, inf)))
+        try XCTAssertTrue(close((inf, 1), (inf, 1)))
+        try XCTAssertFalse(close((inf, 1), (inf, 2)))
+        try XCTAssertFalse(close((1, .nan), (1, .nan)))
+        try XCTAssertFalse(close((1, 1), (1, inf)))
         // A real array against a complex one: numpy.allclose(3, 3+0j), numpy.allclose(3, 3+1j)
         let real = NDArray([3.0])
-        XCTAssertTrue(
+        try XCTAssertTrue(
             NDArray.allclose(real, NDArray.complexArray(shape: [1], real: [3], imag: [0])))
-        XCTAssertFalse(
+        try XCTAssertFalse(
             NDArray.allclose(real, NDArray.complexArray(shape: [1], real: [3], imag: [1])))
     }
 
@@ -222,7 +214,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         XCTAssertTrue(r[6].isNaN)
     }
 
-    func testSignOfComplexSpecialValues() {
+    func testSignOfComplexSpecialValues() throws {
         let inf = Double.infinity
         let nan = Double.nan
         let cases: [(Double, Double, Double, Double)] = [
@@ -235,7 +227,7 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
             (inf, nan, 1, 0), (nan, -inf, 0, -1),
         ]
         for (a, b, re, im) in cases {
-            let r = NDArray.complexArray(shape: [1], real: [a], imag: [b]).sign()
+            let r = try NDArray.complexArray(shape: [1], real: [a], imag: [b]).sign()
             assertSame(r.real[0], re, "real part of sign(\(a), \(b))")
             assertSame(r.imag![0], im, "imaginary part of sign(\(a), \(b))")
         }

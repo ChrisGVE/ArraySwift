@@ -177,7 +177,7 @@ extension NDArray {
   ///   - axis: Axis along which to concatenate (default `0`). Supports negative indexing.
   /// - Returns: A new `NDArray` whose `axis` dimension is the sum of the input dimensions.
   public static func concatenate(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
-    guard !arrays.isEmpty else { return NDArray(shape: [0], data: []) }
+    guard !arrays.isEmpty else { return NDArray(shape: [0], storage: .float64([])) }
     guard arrays.count > 1 else { return arrays[0] }
 
     let first = arrays[0]
@@ -237,7 +237,7 @@ extension NDArray {
   ///   - axis: Position of the new axis in the result (default `0`).
   /// - Returns: A new `NDArray` with one additional dimension of size `arrays.count`.
   public static func stack(_ arrays: [NDArray], axis: Int = 0) -> NDArray {
-    guard !arrays.isEmpty else { return NDArray(shape: [0], data: []) }
+    guard !arrays.isEmpty else { return NDArray(shape: [0], storage: .float64([])) }
 
     // Verify all arrays have same shape
     let first = arrays[0]
