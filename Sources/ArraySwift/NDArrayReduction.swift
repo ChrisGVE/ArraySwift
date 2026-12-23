@@ -786,12 +786,15 @@ extension NDArray {
 
   /// Median value of the real elements. Equivalent to NumPy's `numpy.median`.
   ///
-  /// Sorts a copy of the real buffer; does not operate in-place. Returns `NaN` for
-  /// empty arrays and uses linear interpolation for even-sized arrays.
+  /// Sorts a copy of the real buffer; does not operate in-place. Uses linear
+  /// interpolation for even-sized arrays.
   ///
-  /// - Returns: The median real value, or `NaN` if the array is empty.
+  /// - Returns: The median real value, or `NaN` if the array is empty or contains `NaN`.
   public func median() -> Double {
-    let sorted = real.sorted()
+    let values = real
+    // NaN has no place in an order, so sorting data that contains it means nothing.
+    if values.contains(where: { $0.isNaN }) { return .nan }
+    let sorted = values.sorted()
     let n = sorted.count
     if n == 0 { return .nan }
     if n % 2 == 0 {
@@ -806,15 +809,19 @@ extension NDArray {
   /// Equivalent to NumPy's `numpy.percentile` with the default linear interpolation method.
   ///
   /// - Parameter q: Percentile in the range `[0, 100]`.
-  /// - Returns: The interpolated value at the `q`-th percentile, or `NaN` for empty arrays.
+  /// - Returns: The interpolated value at the `q`-th percentile, or `NaN` if the array is
+  ///   empty or contains `NaN`.
   public func percentile(_ q: Double) -> Double {
     guard size > 0 else { return .nan }
-    let sorted = real.sorted()
+    let values = real
+    let sorted = values.sorted()
     let idx = (q / 100) * Double(size - 1)
     let lower = Int(idx)
     let upper = Swift.min(lower + 1, size - 1)
     let frac = idx - Double(lower)
-    return sorted[lower] * (1 - frac) + sorted[upper] * frac
+    let result = sorted[lower] * (1 - frac) + sorted[upper] * frac
+    // NaN has no place in an order, so sorting data that contains it means nothing.
+    return values.contains(where: { $0.isNaN }) ? .nan : result
   }
 
   /// Value at the given quantile using linear interpolation.
@@ -823,7 +830,8 @@ extension NDArray {
   /// scaling `q` from `[0, 1]` to `[0, 100]`.
   ///
   /// - Parameter q: Quantile in the range `[0, 1]`.
-  /// - Returns: The interpolated value at the `q`-th quantile, or `NaN` for empty arrays.
+  /// - Returns: The interpolated value at the `q`-th quantile, or `NaN` if the array is
+  ///   empty or contains `NaN`.
   public func quantile(_ q: Double) -> Double {
     percentile(q * 100)
   }

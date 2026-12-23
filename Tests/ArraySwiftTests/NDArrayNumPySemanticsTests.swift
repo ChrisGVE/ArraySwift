@@ -241,6 +241,23 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         }
     }
 
+    // MARK: - median, percentile, quantile
+
+    func testQuantilesOfDataWithNaN() {
+        // Sorting leaves a NaN wherever it stood, so its position must not matter.
+        for data in [[Double.nan, 1, 2, 3], [1, .nan, 2], [1, 2, 3, .nan], [.nan]] {
+            let a = NDArray(data)
+            // numpy.median(data), numpy.percentile(data, q), numpy.quantile(data, q)
+            XCTAssertTrue(a.median().isNaN, "\(data)")
+            for q in [0.0, 25, 50, 100] {
+                XCTAssertTrue(a.percentile(q).isNaN, "percentile \(q) of \(data)")
+                XCTAssertTrue(a.quantile(q / 100).isNaN, "quantile \(q / 100) of \(data)")
+            }
+        }
+        // numpy.median([1, 2, numpy.inf]): an infinity is an ordinary value
+        XCTAssertEqual(NDArray([.infinity, 1, 2]).median(), 2)
+    }
+
     // MARK: - Helpers
 
     private func assertSame(
