@@ -252,32 +252,26 @@ extension NDArray {
 
   /// Assign a `Double` scalar to the given flat indices, keeping the dtype.
   ///
-  /// Each case empties `storage` before writing, so that the local buffer can be the
-  /// only reference and a write need not copy the whole array.
+  /// The write happens in place unless another array shares the buffers.
   private mutating func applyScalar<Indices: Sequence>(_ value: Double, at indices: Indices)
   where Indices.Element == Int {
-    switch storage {
+    switch takeStorage() {
     case .float64(var d):
-      storage = .bool([])
       for i in indices { d[i] = value }
       storage = .float64(d)
     case .date(var d):
-      storage = .bool([])
       for i in indices { d[i] = value }
       storage = .date(d)
     case .int64(var d):
       guard let integer = Int64(exactly: value.rounded(.towardZero)) else {
         preconditionFailure("Cannot store \(value) in an .int64 array")
       }
-      storage = .bool([])
       for i in indices { d[i] = integer }
       storage = .int64(d)
     case .bool(var d):
-      storage = .bool([])
       for i in indices { d[i] = value != 0 ? 1 : 0 }
       storage = .bool(d)
     case .complex128(var re, var im):
-      storage = .bool([])
       for i in indices {
         re[i] = value
         im[i] = 0

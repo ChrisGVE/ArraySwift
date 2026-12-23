@@ -561,11 +561,14 @@ public struct NDArray: Sendable {
   ///   - index: Flat (linear) index into the storage buffer.
   ///   - value: New real value.
   public mutating func setReal(at index: Int, value: Double) {
-    if case .complex128(_, let im) = storage {
-      let i = normalizeIndex(index, size: size)
-      setComplex(at: i, re: value, im: im[i])
-    } else {
+    guard isComplex else {
       self[index] = value
+      return
+    }
+    let i = normalizeIndex(index, size: size)
+    if case .complex128(var reals, let imags) = takeStorage() {
+      reals[i] = value
+      storage = .complex128(real: reals, imag: imags)
     }
   }
 
@@ -578,14 +581,29 @@ public struct NDArray: Sendable {
   ///   - re: Real component.
   ///   - im: Imaginary component.
   public mutating func setComplex(at index: Int, re: Double, im: Double) {
-    switch storage {
-    case .complex128(var r, var i):
-      r[index] = re
-      i[index] = im
-      storage = .complex128(real: r, imag: i)
-    default:
+    guard isComplex else {
       self[index] = re
+      return
     }
+    if case .complex128(var reals, var imags) = takeStorage() {
+      reals[index] = re
+      imags[index] = im
+      storage = .complex128(real: reals, imag: imags)
+    }
+  }
+
+  /// Move the storage out of the array, leaving an empty placeholder to be replaced.
+  ///
+  /// Swift copies a buffer on the first write whenever something else still refers to
+  /// it. Matching on `storage` itself keeps such a reference: the buffers bound by the
+  /// pattern are retained copies, and the optimiser may drop an assignment that empties
+  /// `storage` before the write. A value returned from here is the only owner, so its
+  /// buffers can be changed in place. Match it on its cases only: a catch-all such as
+  /// `case let other` keeps the whole value alive and brings the copy back.
+  internal mutating func takeStorage() -> ArrayStorage {
+    let taken = storage
+    storage = .bool([])
+    return taken
   }
 
   /// Return a copy of this array promoted to `.complex128` with a zero imaginary part.
@@ -766,14 +784,7 @@ public struct NDArray: Sendable {
       (real[index], imag?[index] ?? 0)
     }
     set {
-      switch storage {
-      case .complex128(var r, var im):
-        r[index] = newValue.real
-        im[index] = newValue.imag
-        storage = .complex128(real: r, imag: im)
-      default:
-        self[index] = newValue.real
-      }
+      setComplex(at: index, re: newValue.real, im: newValue.imag)
     }
   }
 
