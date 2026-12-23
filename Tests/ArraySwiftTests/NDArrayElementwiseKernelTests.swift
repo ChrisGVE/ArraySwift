@@ -37,6 +37,19 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         assertBool(one.logicalXor(vector), [3], [0, 1, 0])
     }
 
+    // MARK: - int64 division
+
+    /// The one quotient that does not fit in an Int64 wraps, like the other operations.
+    func testInt64DivisionOverflowWraps() {
+        let a = NDArray(shape: [4], int64Data: [.min, .min, .max, -7])
+        // np.array([-2**63, -2**63, 2**63 - 1, -7]) // -1
+        XCTAssertEqual(
+            a.divide(NDArray(shape: [4], int64Data: [-1, -1, -1, -1])).int64Data,
+            [.min, .min, -.max, 7])
+        XCTAssertEqual(
+            a.divide(NDArray(shape: [1], int64Data: [-1])).int64Data, [.min, .min, -.max, 7])
+    }
+
     // MARK: - Helpers
 
     private func assertBool(

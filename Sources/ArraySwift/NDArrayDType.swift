@@ -42,12 +42,17 @@ extension NDArray {
   }
 
   /// Divide two int64-backed arrays element-wise (truncating integer division).
+  ///
+  /// `Int64.min / -1` wraps to `Int64.min`, as in NumPy.
   internal static func int64Div(_ a: NDArray, _ b: NDArray) -> NDArray {
     guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
       preconditionFailure("int64Div requires both arrays to be int64")
     }
     precondition(da.count == db.count, "Size mismatch in int64Div")
-    return NDArray(shape: a.shape, int64Data: zip(da, db).map { $0 / $1 })
+    return NDArray(shape: a.shape, int64Data: zip(da, db).map {
+      // Negating instead of dividing by -1 gives the same quotient, and wraps.
+      $1 == -1 ? 0 &- $0 : $0 / $1
+    })
   }
 
   // MARK: - Bool element-wise operations
