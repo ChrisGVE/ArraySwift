@@ -13,9 +13,9 @@ Concurrency guarantees and safe usage patterns for NDArray.
 
 ```swift
 // Safe: each task gets its own copy
-let shared = NDArray.ones([100, 100])
+let shared = try NDArray.ones([100, 100])
 Task {
-    let result = shared + NDArray.ones([100, 100])
+    let result = try shared + NDArray.ones([100, 100])
     // 'shared' is unchanged
 }
 ```

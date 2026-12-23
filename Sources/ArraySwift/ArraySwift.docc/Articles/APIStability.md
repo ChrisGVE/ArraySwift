@@ -33,6 +33,14 @@ When an API must change:
 2. The replacement is available in the same release
 3. The deprecated API is removed in the next major version
 
+## Errors
+
+Which mistakes a function throws for follows NumPy, and is listed in the *Throws* section of its documentation:
+
+- A new case of ``NDArrayError`` can appear in a minor version. End a `switch` over the cases with `default`.
+- The text of an error is for people and can change in any version. Compare the case, not the text.
+- A function that does not throw today will not start to throw without a major version bump. Before 1.0 a minor version is enough.
+
 ## Source Compatibility
 
 ArraySwift targets Swift 5.9+ and maintains source compatibility within the same major version across Swift releases.
