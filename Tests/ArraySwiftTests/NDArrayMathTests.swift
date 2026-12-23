@@ -27,17 +27,17 @@ final class NDArrayMathTests: XCTestCase {
             ("log", { $0.log() }, [-2.3025850929940455, -0.6931471805599453, 0.0]),
             ("log2", { $0.log2() }, [-3.321928094887362, -1.0, 0.0]),
             ("log10", { $0.log10() }, [-1.0, -0.3010299956639812, 0.0]),
-            ("log1p", { $0.log1p() }, [0.09531017980432487, 0.4054651081081644, 0.6931471805599453]),
-            ("expm1", { $0.expm1() }, [0.10517091807564763, 0.6487212707001282, 1.7182818284590453]),
+            ("log1p", { try $0.log1p() }, [0.09531017980432487, 0.4054651081081644, 0.6931471805599453]),
+            ("expm1", { try $0.expm1() }, [0.10517091807564763, 0.6487212707001282, 1.7182818284590453]),
             ("sin", { $0.sin() }, [0.09983341664682815, 0.479425538604203, 0.8414709848078965]),
             ("cos", { $0.cos() }, [0.9950041652780258, 0.8775825618903728, 0.5403023058681398]),
-            ("tan", { $0.tan() }, [0.10033467208545054, 0.5463024898437905, 1.557407724654902]),
+            ("tan", { try $0.tan() }, [0.10033467208545054, 0.5463024898437905, 1.557407724654902]),
             ("arcsin", { $0.arcsin() }, [0.1001674211615598, 0.5235987755982988, 1.5707963267948966]),
             ("arccos", { $0.arccos() }, [1.4706289056333368, 1.0471975511965976, 0.0]),
             ("arctan", { $0.arctan() }, [0.09966865249116204, 0.46364760900080615, 0.7853981633974483]),
             ("sinh", { $0.sinh() }, [0.10016675001984403, 0.5210953054937474, 1.1752011936438014]),
             ("cosh", { $0.cosh() }, [1.0050041680558035, 1.1276259652063807, 1.5430806348152437]),
-            ("tanh", { $0.tanh() }, [0.09966799462495582, 0.46211715726000974, 0.7615941559557649]),
+            ("tanh", { try $0.tanh() }, [0.09966799462495582, 0.46211715726000974, 0.7615941559557649]),
             ("arcsinh", { $0.arcsinh() }, [0.09983407889920758, 0.48121182505960347, 0.881373587019543]),
             ("arctanh", { $0.arctanh() }, [0.1003353477310756, 0.5493061443340549, .infinity]),
         ]
@@ -49,11 +49,11 @@ final class NDArrayMathTests: XCTestCase {
             NDArray([1.0, 1.5, 10]).arccosh(), [0.0, 0.9624236501192069, 2.993222846126381], "arccosh")
     }
 
-    func testArctan2Quadrants() {
+    func testArctan2Quadrants() throws {
         let y = NDArray([1.0, 1, -1, -1, 0, 0])
         let x = NDArray([1.0, -1, -1, 1, -1, 1])
         // numpy.arctan2([1, 1, -1, -1, 0, 0], [1, -1, -1, 1, -1, 1])
-        assertClose(
+        try assertClose(
             y.arctan2(x),
             [0.7853981633974483, 2.356194490192345, -2.356194490192345, -0.7853981633974483, 3.141592653589793, 0.0],
             "arctan2")
@@ -66,16 +66,16 @@ final class NDArrayMathTests: XCTestCase {
             ("log", { $0.log() }, [0, -1, inf], [-inf, .nan, inf]),
             ("log2", { $0.log2() }, [0, -1], [-inf, .nan]),
             ("log10", { $0.log10() }, [0, -1], [-inf, .nan]),
-            ("log1p", { $0.log1p() }, [-1, -2], [-inf, .nan]),
+            ("log1p", { try $0.log1p() }, [-1, -2], [-inf, .nan]),
             ("sqrt", { $0.sqrt() }, [-4, 0, inf], [.nan, 0, inf]),
             ("arcsin", { $0.arcsin() }, [2, -1], [.nan, -.pi / 2]),
             ("arccos", { $0.arccos() }, [2, -1], [.nan, .pi]),
             ("arctanh", { $0.arctanh() }, [1, -1, 2], [inf, -inf, .nan]),
             ("arccosh", { $0.arccosh() }, [1, 0.5], [0, .nan]),
             ("exp", { $0.exp() }, [710, -inf], [inf, 0]),
-            ("expm1", { $0.expm1() }, [-inf], [-1]),
+            ("expm1", { try $0.expm1() }, [-inf], [-1]),
             ("arctan", { $0.arctan() }, [inf, -inf], [.pi / 2, -.pi / 2]),
-            ("tanh", { $0.tanh() }, [inf, -inf], [1, -1]),
+            ("tanh", { try $0.tanh() }, [inf, -inf], [1, -1]),
         ]
         for (name, function, input, want) in cases {
             try assertClose(function(NDArray(input)), want, name)
@@ -104,16 +104,16 @@ final class NDArrayMathTests: XCTestCase {
         let functions: [(String, Function)] = [
             ("abs", { $0.abs() }), ("sqrt", { $0.sqrt() }), ("square", { $0.square() }),
             ("sign", { $0.sign() }), ("exp", { $0.exp() }), ("log", { $0.log() }),
-            ("log2", { $0.log2() }), ("log10", { $0.log10() }), ("log1p", { $0.log1p() }),
-            ("expm1", { $0.expm1() }), ("sin", { $0.sin() }), ("cos", { $0.cos() }),
-            ("tan", { $0.tan() }), ("arcsin", { $0.arcsin() }), ("arccos", { $0.arccos() }),
+            ("log2", { $0.log2() }), ("log10", { $0.log10() }), ("log1p", { try $0.log1p() }),
+            ("expm1", { try $0.expm1() }), ("sin", { $0.sin() }), ("cos", { $0.cos() }),
+            ("tan", { try $0.tan() }), ("arcsin", { $0.arcsin() }), ("arccos", { $0.arccos() }),
             ("arctan", { $0.arctan() }), ("sinh", { $0.sinh() }), ("cosh", { $0.cosh() }),
-            ("tanh", { $0.tanh() }), ("arcsinh", { $0.arcsinh() }), ("arccosh", { $0.arccosh() }),
+            ("tanh", { try $0.tanh() }), ("arcsinh", { $0.arcsinh() }), ("arccosh", { $0.arccosh() }),
             ("arctanh", { $0.arctanh() }), ("floor", { $0.floor() }), ("ceil", { $0.ceil() }),
             ("round", { $0.round() }), ("trunc", { $0.trunc() }), ("angle", { $0.angle() }),
             ("csqrt", { $0.csqrt() }), ("clog", { $0.clog() }), ("realPart", { $0.realPart() }),
             ("imagPart", { $0.imagPart() }),
-            ("clip", { $0.clip(min: -1, max: 2) }), ("arctan2", { $0.arctan2(NDArray([2.0])) }),
+            ("clip", { $0.clip(min: -1, max: 2) }), ("arctan2", { try $0.arctan2(NDArray([2.0])) }),
         ]
         let values: [Int64] = [-3, -1, 0, 1, 2, 7, 1 << 40]
         for a in try [
@@ -172,12 +172,12 @@ final class NDArrayMathTests: XCTestCase {
                 [0.4808285787842341, 1.2926531945470485, -0.8219226672446944]
             ),
             (
-                "log1p", { $0.log1p() },
+                "log1p", { try $0.log1p() },
                 [1.039720770839918, 0.7234594914681627, 0.4581453659370776],
                 [0.7853981633974483, 2.896613990462929, -1.2490457723982544]
             ),
             (
-                "expm1", { $0.expm1() },
+                "expm1", { try $0.expm1() },
                 [-2.1312043837568138, -0.9563077369927189, -0.9570957184062624],
                 [2.4717266720048188, 0.02386919206778745, -0.6050112922850016]
             ),
@@ -192,7 +192,7 @@ final class NDArrayMathTests: XCTestCase {
                 [-3.0518977991518, 0.0735369737112366, -1.0208309495976966]
             ),
             (
-                "tan", { $0.tan() },
+                "tan", { try $0.tan() },
                 [0.03381282607989669, 0.11162105077158344, -0.07932445480395668],
                 [1.0147936161466333, 0.46946999342588536, -0.9443729864226215]
             ),
@@ -222,7 +222,7 @@ final class NDArrayMathTests: XCTestCase {
                 [1.0686074213827783, -4.802825082743033, 0.5197899547729212]
             ),
             (
-                "tanh", { $0.tanh() },
+                "tanh", { try $0.tanh() },
                 [1.1667362572409197, -0.9973163652832021, -2.1247991277429965],
                 [-0.24345820118572525, 0.0041604265928938304, -0.2551492218136516]
             ),
@@ -325,10 +325,10 @@ final class NDArrayMathTests: XCTestCase {
         let pairs: [(String, Function, Function)] = [
             ("arcsin", { $0.arcsin() }, { $0.sin() }),
             ("arccos", { $0.arccos() }, { $0.cos() }),
-            ("arctan", { $0.arctan() }, { $0.tan() }),
+            ("arctan", { $0.arctan() }, { try $0.tan() }),
             ("arcsinh", { $0.arcsinh() }, { $0.sinh() }),
             ("arccosh", { $0.arccosh() }, { $0.cosh() }),
-            ("arctanh", { $0.arctanh() }, { $0.tanh() }),
+            ("arctanh", { $0.arctanh() }, { try $0.tanh() }),
             ("sqrt", { $0.sqrt() }, { $0.square() }),
         ]
         for (name, inverse, function) in pairs {

@@ -51,18 +51,21 @@ internal struct BroadcastPlan {
   /// Merged dimensions, innermost first, without any of length 1.
   private var dimensions: [Dimension] = []
 
-  /// Plan the broadcast of two or three shapes. Traps when they are incompatible.
+  /// Plan the broadcast of two or three shapes.
   ///
   /// Without a third operand `shapeC` is empty, which behaves like a single element.
-  init(_ shapeA: [Int], _ shapeB: [Int], _ shapeC: [Int] = []) {
+  ///
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
+  init(_ shapeA: [Int], _ shapeB: [Int], _ shapeC: [Int] = []) throws {
     guard let shapeAB = Self.commonShape(shapeA, shapeB),
       let shape = Self.commonShape(shapeAB, shapeC)
     else {
       let shapes = shapeC.isEmpty ? [shapeA, shapeB] : [shapeA, shapeB, shapeC]
-      preconditionFailure(NDArrayError.broadcastFailure(shapes: shapes).description)
+      throw NDArrayError.broadcastFailure(shapes: shapes)
     }
     self.shape = shape
-    size = shape.reduce(1, *)
+    size = try NDArray.checkedElementCount(of: shape, operation: "broadcast")
 
     // Walk from the innermost dimension outwards, tracking each operand's own stride.
     var strideA = 1
@@ -91,7 +94,7 @@ internal struct BroadcastPlan {
     fromEnd < shape.count ? shape[shape.count - 1 - fromEnd] : 1
   }
 
-  /// The shape two operands broadcast to. Traps when the shapes are incompatible.
+  /// The shape two operands broadcast to, or `nil` if the shapes are incompatible.
   static func commonShape(_ shapeA: [Int], _ shapeB: [Int]) -> [Int]? {
     if shapeA == shapeB { return shapeA }
     let (longer, shorter) = shapeA.count >= shapeB.count ? (shapeA, shapeB) : (shapeB, shapeA)
@@ -164,15 +167,15 @@ internal struct BroadcastPlan {
 // MARK: - Element-wise kernels
 
 /// The arithmetic operations that have a dedicated vDSP kernel.
-internal enum ArithmeticOperation {
+internal enum ArithmeticOperation: String {
   case add, subtract, multiply, divide
 }
 
 /// Apply an arithmetic operation to the real values of two arrays, with broadcasting.
 internal func broadcastArithmetic(
   _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
-) -> NDArray {
-  fillBroadcast(a, b) { pa, pb, out, run in
+) throws -> NDArray {
+  try fillBroadcast(a, b) { pa, pb, out, run in
     let n = vDSP_Length(run.count)
     if run.stepA == 1 && run.stepB == 1 {
       // vDSP_vsubD and vDSP_vdivD take the second operand first.
@@ -211,37 +214,51 @@ internal func broadcastArithmetic(
 /// vForce is several times faster than `pow` but can miss an exact result by one
 /// unit in the last place (71³, for example). Whole-number exponents, where callers
 /// expect exact results, therefore use `pow`, or a plain square for exponent 2.
-internal func broadcastPower(_ a: NDArray, _ b: NDArray) -> NDArray {
-  fillBroadcast(a, b) { pa, pb, out, run in
-    var n = Int32(run.count)
+internal func broadcastPower(_ a: NDArray, _ b: NDArray) throws -> NDArray {
+  try fillBroadcast(a, b) { pa, pb, out, run in
     if run.stepB == 0 && pb[0] == 2 {
       vDSP_vsqD(pa, 1, out, 1, vDSP_Length(run.count))
     } else if run.stepB == 0 && pb[0] != pb[0].rounded() {
-      vvpows(out, pb, pa, &n)
+      inVForcePieces(of: run.count) { vvpows(out + $0, pb, pa + $0, &$1) }
     } else if run.stepA == 1 && run.stepB == 1
       && (0..<run.count).allSatisfy({ pb[$0] != pb[$0].rounded() })
     {
-      vvpow(out, pb, pa, &n)
+      inVForcePieces(of: run.count) { vvpow(out + $0, pb + $0, pa + $0, &$1) }
     } else {
       for i in 0..<run.count { out[i] = pow(pa[i * run.stepA], pb[i * run.stepB]) }
     }
   }
 }
 
+/// Call `body` for one piece after another of a run of `count` elements.
+///
+/// vForce takes its element count as an `Int32`, so it cannot handle a longer run at once.
+/// `body` receives the start of the piece and its length.
+@inline(__always)
+internal func inVForcePieces(
+  of count: Int, limit: Int = Int(Int32.max), _ body: (Int, inout Int32) -> Void
+) {
+  var start = 0
+  while start < count {
+    var length = Int32(Swift.min(count - start, limit))
+    body(start, &length)
+    start += Int(length)
+  }
+}
+
 /// The angle of each point (`x`, `y`), from the real values of two arrays, with broadcasting.
-internal func broadcastArctan2(_ y: NDArray, _ x: NDArray) -> NDArray {
-  fillBroadcast(y, x) { py, px, out, run in
-    var n = Int32(run.count)
+internal func broadcastArctan2(_ y: NDArray, _ x: NDArray) throws -> NDArray {
+  try fillBroadcast(y, x) { py, px, out, run in
     // vForce has no scalar form, but may write over its input. A repeated element is
     // therefore spread over the output first.
     if run.stepA == 0 {
       out.update(repeating: py[0], count: run.count)
-      vvatan2(out, out, px, &n)
+      inVForcePieces(of: run.count) { vvatan2(out + $0, out + $0, px + $0, &$1) }
     } else if run.stepB == 0 {
       out.update(repeating: px[0], count: run.count)
-      vvatan2(out, py, out, &n)
+      inVForcePieces(of: run.count) { vvatan2(out + $0, py + $0, out + $0, &$1) }
     } else {
-      vvatan2(out, py, px, &n)
+      inVForcePieces(of: run.count) { vvatan2(out + $0, py + $0, px + $0, &$1) }
     }
   }
 }
@@ -250,8 +267,8 @@ internal func broadcastArctan2(_ y: NDArray, _ x: NDArray) -> NDArray {
 @inline(__always)
 internal func broadcastMap(
   _ a: NDArray, _ b: NDArray, _ operation: (Double, Double) -> Double
-) -> NDArray {
-  let plan = BroadcastPlan(a.shape, b.shape)
+) throws -> NDArray {
+  let plan = try BroadcastPlan(a.shape, b.shape)
   return NDArray(shape: plan.shape, storage: .float64(combine(a.real, b.real, plan, operation)))
 }
 
@@ -280,8 +297,8 @@ private func fillBroadcast(
   _ kernel: (
     UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>, BroadcastPlan.Run
   ) -> Void
-) -> NDArray {
-  let plan = BroadcastPlan(a.shape, b.shape)
+) throws -> NDArray {
+  let plan = try BroadcastPlan(a.shape, b.shape)
   // Passing `real` once matters: for integer and bool arrays it converts the whole buffer.
   return NDArray(shape: plan.shape, storage: .float64(fillRuns(a.real, b.real, plan, kernel)))
 }
@@ -337,8 +354,8 @@ private func fillRuns<A, B, Result>(
 /// The vector kernels take a step per operand, so a repeated element is a step of 0.
 internal func broadcastComplexArithmetic(
   _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
-) -> NDArray {
-  let plan = BroadcastPlan(a.shape, b.shape)
+) throws -> NDArray {
+  let plan = try BroadcastPlan(a.shape, b.shape)
   return makeComplexArray(shape: plan.shape) { result in
     forEachComplexRun(a, b, plan) { pa, pb, run in
       var (pa, pb) = (pa, pb)
@@ -361,8 +378,8 @@ internal func broadcastComplexArithmetic(
 internal func broadcastComplexMap(
   _ a: NDArray, _ b: NDArray,
   _ operation: ((re: Double, im: Double), (re: Double, im: Double)) -> (Double, Double)
-) -> NDArray {
-  let plan = BroadcastPlan(a.shape, b.shape)
+) throws -> NDArray {
+  let plan = try BroadcastPlan(a.shape, b.shape)
   return makeComplexArray(shape: plan.shape) { result in
     forEachComplexRun(a, b, plan) { pa, pb, run in
       for i in 0..<run.count {
@@ -378,8 +395,8 @@ internal func broadcastComplexMap(
 internal func broadcastComplexCompare(
   _ a: NDArray, _ b: NDArray,
   _ predicate: ((re: Double, im: Double), (re: Double, im: Double)) -> Bool
-) -> NDArray {
-  let plan = BroadcastPlan(a.shape, b.shape)
+) throws -> NDArray {
+  let plan = try BroadcastPlan(a.shape, b.shape)
   let result = [Double](unsafeUninitializedCapacity: plan.size) { out, initialized in
     forEachComplexRun(a, b, plan) { pa, pb, run in
       for i in 0..<run.count {
@@ -464,8 +481,8 @@ extension DSPDoubleSplitComplex {
 /// Take `x` where `condition` is non-zero and `y` elsewhere, with broadcasting.
 ///
 /// The result is complex if `x` or `y` is, and `.float64` otherwise.
-internal func broadcastSelect(_ condition: NDArray, _ x: NDArray, _ y: NDArray) -> NDArray {
-  let plan = BroadcastPlan(condition.shape, x.shape, y.shape)
+internal func broadcastSelect(_ condition: NDArray, _ x: NDArray, _ y: NDArray) throws -> NDArray {
+  let plan = try BroadcastPlan(condition.shape, x.shape, y.shape)
   let choosesX = condition.truthValues
 
   func select(_ x: [Double], _ y: [Double]) -> [Double] {

@@ -56,24 +56,24 @@ final class NDArrayDTypeTests: XCTestCase {
 
     // MARK: - Dtype Promotion Tests
 
-    func testPromotionTable() {
-        XCTAssertEqual(ArrayDType.promote(.bool, .bool), .bool)
-        XCTAssertEqual(ArrayDType.promote(.bool, .int64), .int64)
-        XCTAssertEqual(ArrayDType.promote(.bool, .float64), .float64)
-        XCTAssertEqual(ArrayDType.promote(.bool, .complex128), .complex128)
-        XCTAssertEqual(ArrayDType.promote(.int64, .int64), .int64)
-        XCTAssertEqual(ArrayDType.promote(.int64, .float64), .float64)
-        XCTAssertEqual(ArrayDType.promote(.int64, .complex128), .complex128)
-        XCTAssertEqual(ArrayDType.promote(.float64, .float64), .float64)
-        XCTAssertEqual(ArrayDType.promote(.float64, .complex128), .complex128)
-        XCTAssertEqual(ArrayDType.promote(.complex128, .complex128), .complex128)
+    func testPromotionTable() throws {
+        try XCTAssertEqual(ArrayDType.promote(.bool, .bool), .bool)
+        try XCTAssertEqual(ArrayDType.promote(.bool, .int64), .int64)
+        try XCTAssertEqual(ArrayDType.promote(.bool, .float64), .float64)
+        try XCTAssertEqual(ArrayDType.promote(.bool, .complex128), .complex128)
+        try XCTAssertEqual(ArrayDType.promote(.int64, .int64), .int64)
+        try XCTAssertEqual(ArrayDType.promote(.int64, .float64), .float64)
+        try XCTAssertEqual(ArrayDType.promote(.int64, .complex128), .complex128)
+        try XCTAssertEqual(ArrayDType.promote(.float64, .float64), .float64)
+        try XCTAssertEqual(ArrayDType.promote(.float64, .complex128), .complex128)
+        try XCTAssertEqual(ArrayDType.promote(.complex128, .complex128), .complex128)
     }
 
-    func testPromotionSymmetry() {
+    func testPromotionSymmetry() throws {
         let types: [ArrayDType] = [.bool, .int64, .float64, .complex128]
         for a in types {
             for b in types {
-                XCTAssertEqual(ArrayDType.promote(a, b), ArrayDType.promote(b, a),
+                try XCTAssertEqual(ArrayDType.promote(a, b), ArrayDType.promote(b, a),
                                "Promotion not symmetric for \(a) and \(b)")
             }
         }
@@ -117,7 +117,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testInt64Arithmetic() throws {
         let a = try NDArray(shape: [3], int64Data: [1, 2, 3])
         let b = try NDArray(shape: [3], int64Data: [4, 5, 6])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [5, 7, 9])
     }
@@ -125,7 +125,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testInt64Subtract() throws {
         let a = try NDArray(shape: [3], int64Data: [10, 20, 30])
         let b = try NDArray(shape: [3], int64Data: [1, 2, 3])
-        let c = a - b
+        let c = try a - b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [9, 18, 27])
     }
@@ -133,7 +133,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testInt64Multiply() throws {
         let a = try NDArray(shape: [3], int64Data: [2, 3, 4])
         let b = try NDArray(shape: [3], int64Data: [3, 4, 5])
-        let c = a * b
+        let c = try a * b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [6, 12, 20])
     }
@@ -141,7 +141,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testInt64PromotedToFloat64() throws {
         let a = try NDArray(shape: [3], int64Data: [1, 2, 3])
         let b = try NDArray(shape: [3], data: [1.5, 2.5, 3.5])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.dtype, .float64)
         XCTAssertEqual(c.real, [2.5, 4.5, 6.5])
     }
@@ -149,7 +149,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testInt64PromotedToComplex() throws {
         let a = try NDArray(shape: [2], int64Data: [1, 2])
         let b = try NDArray(shape: [2], dtype: .complex128, real: [1.0, 2.0], imag: [3.0, 4.0])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.dtype, .complex128)
         XCTAssertEqual(c.real, [2.0, 4.0])
         XCTAssertEqual(c.imag, [3.0, 4.0])
@@ -199,7 +199,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testBoolLogicalAnd() throws {
         let a = try NDArray(shape: [4], boolData: [true, true, false, false])
         let b = try NDArray(shape: [4], boolData: [true, false, true, false])
-        let c = a.logicalAnd(b)
+        let c = try a.logicalAnd(b)
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [1, 0, 0, 0])
     }
@@ -207,14 +207,14 @@ final class NDArrayDTypeTests: XCTestCase {
     func testBoolLogicalOr() throws {
         let a = try NDArray(shape: [4], boolData: [true, true, false, false])
         let b = try NDArray(shape: [4], boolData: [true, false, true, false])
-        let c = a.logicalOr(b)
+        let c = try a.logicalOr(b)
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [1, 1, 1, 0])
     }
 
     func testBoolLogicalNot() throws {
         let a = try NDArray(shape: [3], boolData: [true, false, true])
-        let c = a.logicalNot()
+        let c = try a.logicalNot()
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [0, 1, 0])
     }
@@ -222,7 +222,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testBoolLogicalXor() throws {
         let a = try NDArray(shape: [4], boolData: [true, true, false, false])
         let b = try NDArray(shape: [4], boolData: [true, false, true, false])
-        let c = a.logicalXor(b)
+        let c = try a.logicalXor(b)
         XCTAssertEqual(c.dtype, .bool)
         XCTAssertEqual(c.boolData, [0, 1, 1, 0])
     }
@@ -251,7 +251,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testBoolPromotedToInt64() throws {
         let a = try NDArray(shape: [3], boolData: [true, false, true])
         let b = try NDArray(shape: [3], int64Data: [2, 3, 4])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.dtype, .int64)
         XCTAssertEqual(c.int64Data, [3, 3, 5])
     }
@@ -259,7 +259,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testBoolPromotedToFloat64() throws {
         let a = try NDArray(shape: [3], boolData: [true, false, true])
         let b = try NDArray(shape: [3], data: [1.5, 2.5, 3.5])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.dtype, .float64)
         XCTAssertEqual(c.real, [2.5, 2.5, 4.5])
     }
@@ -322,9 +322,9 @@ final class NDArrayDTypeTests: XCTestCase {
     func testDateCompare() throws {
         let a = try NDArray(shape: [3], dateIntervals: [1000.0, 2000.0, 3000.0])
         let b = try NDArray(shape: [3], dateIntervals: [1000.0, 1999.0, 4000.0])
-        let eq = a.equal(b)
+        let eq = try a.equal(b)
         XCTAssertEqual(eq.real, [1.0, 0.0, 0.0])
-        let lt = a.less(b)
+        let lt = try a.less(b)
         XCTAssertEqual(lt.real, [0.0, 0.0, 1.0])
     }
 
@@ -366,7 +366,7 @@ final class NDArrayDTypeTests: XCTestCase {
     func testFloat64ArithmeticUnchanged() throws {
         let a = try NDArray(shape: [3], data: [1.0, 2.0, 3.0])
         let b = try NDArray(shape: [3], data: [4.0, 5.0, 6.0])
-        let c = a + b
+        let c = try a + b
         XCTAssertEqual(c.dtype, .float64)
         XCTAssertEqual(c.real, [5.0, 7.0, 9.0])
     }

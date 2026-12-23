@@ -84,6 +84,29 @@ extension NDArray {
   }
 }
 
+// MARK: - Dtypes
+
+extension NDArray {
+
+  /// Check that the array has none of the dtypes for which `operation` has no meaning.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if it has one of them.
+  internal func refuse(_ dtypes: ArrayDType..., operation: String) throws {
+    guard !dtypes.contains(dtype) else {
+      throw NDArrayError.unsupportedDtype(operation: operation, dtype: dtype)
+    }
+  }
+
+  /// Check that two arrays either both hold dates, or neither does.
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if only one of them does.
+  internal func requireDatesOnlyWithDates(_ other: NDArray, operation: String) throws {
+    guard (dtype == .date) == (other.dtype == .date) else {
+      throw NDArrayError.dtypeMismatch(operation: operation, lhs: dtype, rhs: other.dtype)
+    }
+  }
+}
+
 // MARK: - Dimensions and Positions
 
 extension NDArray {
