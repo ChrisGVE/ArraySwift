@@ -1100,10 +1100,11 @@ public func allclose(
 
 extension NDArray {
 
+  /// Give the result of a reduction along `axis` the shape it has in this array, with
+  /// that axis kept at length 1.
   private func withKeepdims(_ result: NDArray, axis: Int) -> NDArray {
-    let ax = normalizeAxis(axis)
-    var newShape = result.shape
-    newShape.insert(1, at: ax)
+    var newShape = shape
+    newShape[normalizeAxis(axis)] = 1
     return result.reshape(newShape)
   }
 
