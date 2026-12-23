@@ -108,7 +108,7 @@ extension NDArray {
 
   /// Return the array with all axes reversed. Equivalent to NumPy's `ndarray.transpose()`.
   ///
-  /// For a 2-D array this is the standard matrix transpose. Preserves complex dtype.
+  /// For a 2-D array this is the standard matrix transpose. Preserves the dtype.
   ///
   /// - Returns: A new `NDArray` with reversed axis order.
   public func transpose() -> NDArray {
@@ -118,7 +118,7 @@ extension NDArray {
 
   /// Return the array transposed according to an explicit axis permutation.
   ///
-  /// Equivalent to NumPy's `numpy.transpose(a, axes)`. Preserves complex dtype.
+  /// Equivalent to NumPy's `numpy.transpose(a, axes)`. Preserves the dtype.
   ///
   /// - Parameter axes: A permutation of `0..<ndim` specifying the new axis order.
   /// - Returns: A new `NDArray` with axes permuted as specified.
@@ -126,50 +126,8 @@ extension NDArray {
     precondition(axes.count == ndim, "Axes must have same length as dimensions")
     precondition(Set(axes) == Set(0..<ndim), "Axes must be a permutation of 0..<ndim")
 
-    // Calculate new shape
-    let newShape = axes.map { shape[$0] }
-    let newSize = newShape.reduce(1, *)
-
-    // Calculate strides for old and new arrays
-    var oldStrides = [Int](repeating: 1, count: ndim)
-    for i in stride(from: ndim - 2, through: 0, by: -1) {
-      oldStrides[i] = oldStrides[i + 1] * shape[i + 1]
-    }
-
-    var newStrides = [Int](repeating: 1, count: ndim)
-    for i in stride(from: ndim - 2, through: 0, by: -1) {
-      newStrides[i] = newStrides[i + 1] * newShape[i + 1]
-    }
-
-    var newReal = [Double](repeating: 0, count: newSize)
-    var newImag: [Double]? = isComplex ? [Double](repeating: 0, count: newSize) : nil
-
-    // Reorder data
-    for i in 0..<newSize {
-      // Convert new flat index to new multi-index
-      var newIndices = [Int](repeating: 0, count: ndim)
-      var remaining = i
-      for d in 0..<ndim {
-        newIndices[d] = remaining / newStrides[d]
-        remaining = remaining % newStrides[d]
-      }
-
-      // Convert to old indices
-      var oldFlatIdx = 0
-      for d in 0..<ndim {
-        oldFlatIdx += newIndices[d] * oldStrides[axes[d]]
-      }
-
-      newReal[i] = real[oldFlatIdx]
-      if isComplex, let imagPart = imag {
-        newImag![i] = imagPart[oldFlatIdx]
-      }
-    }
-
-    if isComplex {
-      return NDArray(shape: newShape, dtype: .complex128, real: newReal, imag: newImag)
-    }
-    return NDArray(shape: newShape, data: newReal)
+    let strides = self.strides
+    return gathered(shape: axes.map { shape[$0] }, strides: axes.map { strides[$0] })
   }
 
   /// Transpose shorthand (equivalent to `transpose()`).
@@ -209,8 +167,10 @@ extension NDArray {
   /// Join a sequence of arrays along an existing axis.
   ///
   /// Equivalent to NumPy's `numpy.concatenate`. All arrays must have the same number
-  /// of dimensions and identical shapes except along `axis`. If any input is complex,
-  /// the output is `.complex128`.
+  /// of dimensions and identical shapes except along `axis`.
+  ///
+  /// Arrays of one dtype keep it. If any input is complex, the output is `.complex128`;
+  /// bool joined with int64 gives `.int64`; any other mix gives `.float64`.
   ///
   /// - Parameters:
   ///   - arrays: Arrays to concatenate. Must be non-empty.
@@ -235,67 +195,42 @@ extension NDArray {
       }
     }
 
-    // Check if any array is complex
-    let hasComplex = arrays.contains { $0.isComplex }
-
-    // Calculate result shape
     var resultShape = first.shape
     resultShape[normalizedAxis] = arrays.reduce(0) { $0 + $1.shape[normalizedAxis] }
+    let resultStrides = rowMajorStrides(resultShape)
 
-    let resultSize = resultShape.reduce(1, *)
-    var resultReal = [Double](repeating: 0, count: resultSize)
-    var resultImag: [Double]? = hasComplex ? [Double](repeating: 0, count: resultSize) : nil
-
-    // Calculate strides
-    var resultStrides = [Int](repeating: 1, count: first.ndim)
-    for i in stride(from: first.ndim - 2, through: 0, by: -1) {
-      resultStrides[i] = resultStrides[i + 1] * resultShape[i + 1]
-    }
-
-    // Copy data
+    // Each array fills one block of the result, after the blocks before it.
     var axisOffset = 0
+    var blocks: [(source: NDArray, copy: StridedCopy)] = []
     for arr in arrays {
-      var arrStrides = [Int](repeating: 1, count: arr.ndim)
-      for i in stride(from: arr.ndim - 2, through: 0, by: -1) {
-        arrStrides[i] = arrStrides[i + 1] * arr.shape[i + 1]
-      }
-
-      for i in 0..<arr.size {
-        // Convert to indices
-        var indices = [Int](repeating: 0, count: arr.ndim)
-        var remaining = i
-        for d in 0..<arr.ndim {
-          indices[d] = remaining / arrStrides[d]
-          remaining = remaining % arrStrides[d]
-        }
-
-        // Offset the concatenation axis
-        indices[normalizedAxis] += axisOffset
-
-        // Calculate result index
-        var resultIdx = 0
-        for d in 0..<first.ndim {
-          resultIdx += indices[d] * resultStrides[d]
-        }
-
-        resultReal[resultIdx] = arr.real[i]
-        if hasComplex {
-          resultImag![resultIdx] = arr.imag?[i] ?? 0
-        }
-      }
-
+      blocks.append(
+        (
+          source: arr,
+          copy: StridedCopy(
+            shape: arr.shape,
+            sourceStrides: arr.strides,
+            targetStart: axisOffset * resultStrides[normalizedAxis],
+            targetStrides: resultStrides)
+        ))
       axisOffset += arr.shape[normalizedAxis]
     }
+    return assembled(shape: resultShape, dtype: joinedDtype(of: arrays), blocks: blocks)
+  }
 
-    if hasComplex {
-      return NDArray(shape: resultShape, dtype: .complex128, real: resultReal, imag: resultImag)
-    }
-    return NDArray(shape: resultShape, data: resultReal)
+  /// The dtype that holds the elements of every array in `arrays`.
+  ///
+  /// Dates mixed with another dtype become `.float64`, their number of seconds.
+  private static func joinedDtype(of arrays: [NDArray]) -> ArrayDType {
+    let dtypes = Set(arrays.map { $0.dtype })
+    if dtypes.count == 1 { return arrays[0].dtype }
+    if dtypes.contains(.complex128) { return .complex128 }
+    return dtypes == [.bool, .int64] ? .int64 : .float64
   }
 
   /// Join a sequence of arrays along a **new** axis.
   ///
-  /// Equivalent to NumPy's `numpy.stack`. All arrays must have identical shapes.
+  /// Equivalent to NumPy's `numpy.stack`. All arrays must have identical shapes. The
+  /// dtype of the result follows ``concatenate(_:axis:)``.
   ///
   /// - Parameters:
   ///   - arrays: Arrays to stack. Must be non-empty and all share the same shape.
@@ -326,6 +261,7 @@ extension NDArray {
   /// - Returns: Array of sub-arrays partitioned at the given indices.
   public func split(indices: [Int], axis: Int = 0) -> [NDArray] {
     let normalizedAxis = axis < 0 ? ndim + axis : axis
+    let strides = self.strides
     var results: [NDArray] = []
 
     var prevIdx = 0
@@ -334,49 +270,8 @@ extension NDArray {
         let sliceSize = idx - prevIdx
         var sliceShape = shape
         sliceShape[normalizedAxis] = sliceSize
-
-        let sliceCount = sliceShape.reduce(1, *)
-        var sliceReal = [Double](repeating: 0, count: sliceCount)
-        var sliceImag: [Double]? = isComplex ? [Double](repeating: 0, count: sliceCount) : nil
-
-        // Calculate strides
-        var strides = [Int](repeating: 1, count: ndim)
-        for i in stride(from: ndim - 2, through: 0, by: -1) {
-          strides[i] = strides[i + 1] * shape[i + 1]
-        }
-
-        var sliceStrides = [Int](repeating: 1, count: ndim)
-        for i in stride(from: ndim - 2, through: 0, by: -1) {
-          sliceStrides[i] = sliceStrides[i + 1] * sliceShape[i + 1]
-        }
-
-        for i in 0..<sliceCount {
-          var indices = [Int](repeating: 0, count: ndim)
-          var remaining = i
-          for d in 0..<ndim {
-            indices[d] = remaining / sliceStrides[d]
-            remaining = remaining % sliceStrides[d]
-          }
-
-          indices[normalizedAxis] += prevIdx
-
-          var srcIdx = 0
-          for d in 0..<ndim {
-            srcIdx += indices[d] * strides[d]
-          }
-
-          sliceReal[i] = real[srcIdx]
-          if isComplex, let imagPart = imag {
-            sliceImag![i] = imagPart[srcIdx]
-          }
-        }
-
-        if isComplex {
-          results.append(
-            NDArray(shape: sliceShape, dtype: .complex128, real: sliceReal, imag: sliceImag))
-        } else {
-          results.append(NDArray(shape: sliceShape, data: sliceReal))
-        }
+        results.append(
+          gathered(shape: sliceShape, start: prevIdx * strides[normalizedAxis], strides: strides))
       }
       prevIdx = idx
     }
@@ -395,29 +290,23 @@ extension NDArray {
   /// - Parameter reps: Number of times to repeat along each axis.
   /// - Returns: A new tiled `NDArray`.
   public func tile(_ reps: [Int]) -> NDArray {
-    var result = self
+    let rank = Swift.max(ndim, reps.count)
+    let paddedReps = [Int](repeating: 1, count: rank - reps.count) + reps
+    let padded = reshape([Int](repeating: 1, count: rank - ndim) + shape)
+    let strides = padded.strides
 
-    // Pad reps or shape to match
-    var paddedReps = reps
-    while paddedReps.count < result.ndim {
-      paddedReps.insert(1, at: 0)
+    // Give every axis a second one in front of it that reads the same elements
+    // again, once per repetition. Merging the two then gives the tiled shape.
+    var walkShape: [Int] = []
+    var walkStrides: [Int] = []
+    var resultShape: [Int] = []
+    for axis in 0..<rank {
+      let repetitions = Swift.max(1, paddedReps[axis])
+      walkShape += [repetitions, padded.shape[axis]]
+      walkStrides += [0, strides[axis]]
+      resultShape.append(repetitions * padded.shape[axis])
     }
-    while result.ndim < paddedReps.count {
-      result = result.expandDims(axis: 0)
-    }
-
-    // Tile along each axis
-    for axis in 0..<paddedReps.count {
-      if paddedReps[axis] > 1 {
-        var arrays: [NDArray] = []
-        for _ in 0..<paddedReps[axis] {
-          arrays.append(result)
-        }
-        result = NDArray.concatenate(arrays, axis: axis)
-      }
-    }
-
-    return result
+    return padded.gathered(shape: walkShape, strides: walkStrides).reshape(resultShape)
   }
 
   /// Repeat each element a fixed number of times.
@@ -433,74 +322,18 @@ extension NDArray {
   ///     flattened view.
   /// - Returns: A new `NDArray` with repeated elements.
   public func `repeat`(_ repeats: Int, axis: Int? = nil) -> NDArray {
-    if let ax = axis {
-      let normalizedAxis = ax < 0 ? ndim + ax : ax
-      var newShape = shape
-      newShape[normalizedAxis] *= repeats
+    guard let ax = axis else { return flatten().repeat(repeats, axis: 0) }
+    let normalizedAxis = ax < 0 ? ndim + ax : ax
 
-      let newSize = newShape.reduce(1, *)
-      var newReal = [Double](repeating: 0, count: newSize)
-      var newImag: [Double]? = isComplex ? [Double](repeating: 0, count: newSize) : nil
+    // A second axis after the repeated one reads each element `repeats` times.
+    var walkShape = shape
+    var walkStrides = strides
+    walkShape.insert(repeats, at: normalizedAxis + 1)
+    walkStrides.insert(0, at: normalizedAxis + 1)
 
-      // Calculate strides
-      var oldStrides = [Int](repeating: 1, count: ndim)
-      for i in stride(from: ndim - 2, through: 0, by: -1) {
-        oldStrides[i] = oldStrides[i + 1] * shape[i + 1]
-      }
-
-      var newStrides = [Int](repeating: 1, count: ndim)
-      for i in stride(from: ndim - 2, through: 0, by: -1) {
-        newStrides[i] = newStrides[i + 1] * newShape[i + 1]
-      }
-
-      for i in 0..<size {
-        var indices = [Int](repeating: 0, count: ndim)
-        var remaining = i
-        for d in 0..<ndim {
-          indices[d] = remaining / oldStrides[d]
-          remaining = remaining % oldStrides[d]
-        }
-
-        for r in 0..<repeats {
-          var newIndices = indices
-          newIndices[normalizedAxis] = indices[normalizedAxis] * repeats + r
-
-          var newIdx = 0
-          for d in 0..<ndim {
-            newIdx += newIndices[d] * newStrides[d]
-          }
-
-          newReal[newIdx] = real[i]
-          if isComplex, let imagPart = imag {
-            newImag![newIdx] = imagPart[i]
-          }
-        }
-      }
-
-      if isComplex {
-        return NDArray(shape: newShape, dtype: .complex128, real: newReal, imag: newImag)
-      }
-      return NDArray(shape: newShape, data: newReal)
-    } else {
-      // Repeat all elements (flatten first)
-      let newSize = size * repeats
-      var newReal = [Double](repeating: 0, count: newSize)
-      var newImag: [Double]? = isComplex ? [Double](repeating: 0, count: newSize) : nil
-
-      for i in 0..<size {
-        for r in 0..<repeats {
-          newReal[i * repeats + r] = real[i]
-          if isComplex, let imagPart = imag {
-            newImag![i * repeats + r] = imagPart[i]
-          }
-        }
-      }
-
-      if isComplex {
-        return NDArray(shape: [newSize], dtype: .complex128, real: newReal, imag: newImag)
-      }
-      return NDArray(shape: [newSize], data: newReal)
-    }
+    var newShape = shape
+    newShape[normalizedAxis] *= repeats
+    return gathered(shape: walkShape, strides: walkStrides).reshape(newShape)
   }
 
   // MARK: - Flip and Roll
@@ -512,52 +345,14 @@ extension NDArray {
   /// - Parameter axis: Axis to reverse. Pass `nil` (default) to reverse all elements.
   /// - Returns: A new `NDArray` with elements in reversed order.
   public func flip(axis: Int? = nil) -> NDArray {
-    if let ax = axis {
-      let normalizedAxis = ax < 0 ? ndim + ax : ax
+    guard let ax = axis else { return flatten().flip(axis: 0).reshape(shape) }
+    let normalizedAxis = ax < 0 ? ndim + ax : ax
 
-      var strides = [Int](repeating: 1, count: ndim)
-      for i in stride(from: ndim - 2, through: 0, by: -1) {
-        strides[i] = strides[i + 1] * shape[i + 1]
-      }
-
-      var newReal = [Double](repeating: 0, count: size)
-      var newImag: [Double]? = isComplex ? [Double](repeating: 0, count: size) : nil
-
-      for i in 0..<size {
-        var indices = [Int](repeating: 0, count: ndim)
-        var remaining = i
-        for d in 0..<ndim {
-          indices[d] = remaining / strides[d]
-          remaining = remaining % strides[d]
-        }
-
-        // Flip the axis
-        indices[normalizedAxis] = shape[normalizedAxis] - 1 - indices[normalizedAxis]
-
-        var srcIdx = 0
-        for d in 0..<ndim {
-          srcIdx += indices[d] * strides[d]
-        }
-
-        newReal[i] = real[srcIdx]
-        if isComplex, let imagPart = imag {
-          newImag![i] = imagPart[srcIdx]
-        }
-      }
-
-      if isComplex {
-        return NDArray(shape: shape, dtype: .complex128, real: newReal, imag: newImag)
-      }
-      return NDArray(shape: shape, data: newReal)
-    } else {
-      // Flip all axes
-      if isComplex, let imagPart = imag {
-        return NDArray(
-          shape: shape, dtype: .complex128, real: Array(real.reversed()),
-          imag: Array(imagPart.reversed()))
-      }
-      return NDArray(shape: shape, data: Array(real.reversed()))
-    }
+    // Start at the last position of the axis and read it backwards.
+    var strides = self.strides
+    let start = (shape[normalizedAxis] - 1) * strides[normalizedAxis]
+    strides[normalizedAxis].negate()
+    return gathered(shape: shape, start: start, strides: strides)
   }
 
   /// Cyclically shift elements by `shift` positions.
@@ -569,67 +364,37 @@ extension NDArray {
   ///   - axis: Axis along which to shift. Pass `nil` (default) to roll the flattened array.
   /// - Returns: A new `NDArray` with elements cyclically shifted.
   public func roll(_ shift: Int, axis: Int? = nil) -> NDArray {
-    if let ax = axis {
-      let normalizedAxis = ax < 0 ? ndim + ax : ax
-      let axisSize = shape[normalizedAxis]
-      let normalizedShift = ((shift % axisSize) + axisSize) % axisSize
+    guard let ax = axis else { return flatten().roll(shift, axis: 0).reshape(shape) }
+    let normalizedAxis = ax < 0 ? ndim + ax : ax
+    let axisSize = shape[normalizedAxis]
+    let normalizedShift = ((shift % axisSize) + axisSize) % axisSize
 
-      if normalizedShift == 0 { return self }
+    if normalizedShift == 0 { return self }
 
-      var strides = [Int](repeating: 1, count: ndim)
-      for i in stride(from: ndim - 2, through: 0, by: -1) {
-        strides[i] = strides[i + 1] * shape[i + 1]
-      }
-
-      var newReal = [Double](repeating: 0, count: size)
-      var newImag: [Double]? = isComplex ? [Double](repeating: 0, count: size) : nil
-
-      for i in 0..<size {
-        var indices = [Int](repeating: 0, count: ndim)
-        var remaining = i
-        for d in 0..<ndim {
-          indices[d] = remaining / strides[d]
-          remaining = remaining % strides[d]
-        }
-
-        // Roll the axis
-        indices[normalizedAxis] = (indices[normalizedAxis] - normalizedShift + axisSize) % axisSize
-
-        var srcIdx = 0
-        for d in 0..<ndim {
-          srcIdx += indices[d] * strides[d]
-        }
-
-        newReal[i] = real[srcIdx]
-        if isComplex, let imagPart = imag {
-          newImag![i] = imagPart[srcIdx]
-        }
-      }
-
-      if isComplex {
-        return NDArray(shape: shape, dtype: .complex128, real: newReal, imag: newImag)
-      }
-      return NDArray(shape: shape, data: newReal)
-    } else {
-      // Roll flat array
-      let normalizedShift = ((shift % size) + size) % size
-      if normalizedShift == 0 { return self }
-
-      var newReal = [Double](repeating: 0, count: size)
-      var newImag: [Double]? = isComplex ? [Double](repeating: 0, count: size) : nil
-
-      for i in 0..<size {
-        newReal[(i + normalizedShift) % size] = real[i]
-        if isComplex, let imagPart = imag {
-          newImag![(i + normalizedShift) % size] = imagPart[i]
-        }
-      }
-
-      if isComplex {
-        return NDArray(shape: shape, dtype: .complex128, real: newReal, imag: newImag)
-      }
-      return NDArray(shape: shape, data: newReal)
-    }
+    // The last `normalizedShift` positions of the axis wrap round to its start.
+    let strides = self.strides
+    let step = strides[normalizedAxis]
+    let kept = axisSize - normalizedShift
+    var keptShape = shape
+    keptShape[normalizedAxis] = kept
+    var wrappedShape = shape
+    wrappedShape[normalizedAxis] = normalizedShift
+    return NDArray.assembled(
+      shape: shape, dtype: dtype,
+      blocks: [
+        (
+          source: self,
+          copy: StridedCopy(
+            shape: keptShape, sourceStrides: strides,
+            targetStart: normalizedShift * step, targetStrides: strides)
+        ),
+        (
+          source: self,
+          copy: StridedCopy(
+            shape: wrappedShape, sourceStart: kept * step, sourceStrides: strides,
+            targetStrides: strides)
+        ),
+      ])
   }
 
   // MARK: - Copy
@@ -641,11 +406,143 @@ extension NDArray {
   ///
   /// - Returns: A new `NDArray` with the same shape, dtype, and element values.
   public func copy() -> NDArray {
-    if isComplex {
-      return NDArray(
-        shape: shape, dtype: .complex128, real: Array(real), imag: imag.map { Array($0) })
+    // Storage is a value: the copy gets its own buffer on the first write to either.
+    NDArray(shape: shape, storage: storage)
+  }
+}
+
+// MARK: - Element Copying
+
+/// One rectangular block of elements to copy between two buffers.
+///
+/// Every function that only moves elements is described by such blocks: transposing
+/// permutes the strides, flipping makes one negative, and repeating sets one to 0,
+/// so that the same element is read again.
+internal struct StridedCopy {
+  /// Number of elements along each axis of the block.
+  var shape: [Int]
+  /// Flat index of the first element to read.
+  var sourceStart = 0
+  /// Distance in the source between neighbours along each axis.
+  var sourceStrides: [Int]
+  /// Flat index of the first element to write.
+  var targetStart = 0
+  /// Distance in the target between neighbours along each axis.
+  var targetStrides: [Int]
+
+  /// Copy the block. Both pointers address the first element of their buffer.
+  func run<Element>(
+    from source: UnsafePointer<Element>, to target: UnsafeMutablePointer<Element>
+  ) {
+    guard !shape.contains(0) else { return }
+    let axes = mergedAxes()
+    guard let inner = axes.last else {
+      target[targetStart] = source[sourceStart]
+      return
     }
-    return NDArray(shape: shape, data: Array(real))
+
+    var position = [Int](repeating: 0, count: axes.count - 1)
+    var read = sourceStart
+    var write = targetStart
+    while true {
+      if inner.write == 1 && inner.read == 1 {
+        (target + write).update(from: source + read, count: inner.count)
+      } else {
+        for i in 0..<inner.count { target[write + i * inner.write] = source[read + i * inner.read] }
+      }
+
+      // Advance the outer axes like an odometer.
+      var d = position.count - 1
+      while d >= 0 {
+        position[d] += 1
+        read += axes[d].read
+        write += axes[d].write
+        if position[d] < axes[d].count { break }
+        read -= axes[d].read * axes[d].count
+        write -= axes[d].write * axes[d].count
+        position[d] = 0
+        d -= 1
+      }
+      if d < 0 { return }
+    }
+  }
+
+  /// The axes, outermost first, without those of length 1. Neighbouring axes that
+  /// continue each other on both sides become one, which makes the inner runs long.
+  private func mergedAxes() -> [(count: Int, read: Int, write: Int)] {
+    var axes: [(count: Int, read: Int, write: Int)] = []
+    for d in shape.indices where shape[d] != 1 {
+      let axis = (count: shape[d], read: sourceStrides[d], write: targetStrides[d])
+      if let outer = axes.last,
+        outer.read == axis.read * axis.count, outer.write == axis.write * axis.count
+      {
+        axes[axes.count - 1] = (outer.count * axis.count, axis.read, axis.write)
+      } else {
+        axes.append(axis)
+      }
+    }
+    return axes
+  }
+}
+
+extension NDArray {
+
+  /// The distance between neighbours along each axis of a row-major array.
+  private static func rowMajorStrides(_ shape: [Int]) -> [Int] {
+    var strides = [Int](repeating: 1, count: shape.count)
+    for d in shape.indices.dropLast().reversed() { strides[d] = strides[d + 1] * shape[d + 1] }
+    return strides
+  }
+
+  /// Build an array of any dtype from blocks of other arrays.
+  ///
+  /// Elements that no block covers are zero.
+  ///
+  /// - Parameters:
+  ///   - shape: Shape of the result.
+  ///   - dtype: Element type of the result. Sources of another dtype are converted.
+  ///   - blocks: What to copy, and from which array.
+  internal static func assembled(
+    shape: [Int], dtype: ArrayDType, blocks: [(source: NDArray, copy: StridedCopy)]
+  ) -> NDArray {
+    let sources = blocks.map { $0.source.promoted(to: dtype) }
+    func fill<Element>(with zero: Element, from buffer: (NDArray) -> [Element]) -> [Element] {
+      var result = [Element](repeating: zero, count: shape.reduce(1, *))
+      result.withUnsafeMutableBufferPointer { target in
+        guard let targetBase = target.baseAddress else { return }
+        for (source, block) in zip(sources, blocks) {
+          buffer(source).withUnsafeBufferPointer { elements in
+            guard let sourceBase = elements.baseAddress else { return }
+            block.copy.run(from: sourceBase, to: targetBase)
+          }
+        }
+      }
+      return result
+    }
+
+    let storage: ArrayStorage
+    switch dtype {
+    case .float64: storage = .float64(fill(with: 0) { $0.real })
+    case .date: storage = .date(fill(with: 0) { $0.real })
+    case .int64: storage = .int64(fill(with: 0) { $0.int64Data! })
+    case .bool: storage = .bool(fill(with: 0) { $0.boolData! })
+    case .complex128:
+      storage = .complex128(real: fill(with: 0) { $0.real }, imag: fill(with: 0) { $0.imag! })
+    }
+    return NDArray(shape: shape, storage: storage)
+  }
+
+  /// Build an array of the same dtype by reading this one with other strides.
+  ///
+  /// - Parameters:
+  ///   - shape: Shape of the result.
+  ///   - start: Flat index of the element that comes first in the result.
+  ///   - strides: Distance in this array between neighbours along each result axis.
+  internal func gathered(shape: [Int], start: Int = 0, strides: [Int]) -> NDArray {
+    let copy = StridedCopy(
+      shape: shape, sourceStart: start, sourceStrides: strides,
+      targetStrides: NDArray.rowMajorStrides(shape))
+    return NDArray.assembled(shape: shape, dtype: dtype, blocks: [(source: self, copy: copy)])
   }
 }
 

@@ -256,7 +256,7 @@ extension NDArray {
 
   /// Create a diagonal matrix from a 1-D array, or extract a diagonal from a 2-D array.
   ///
-  /// Equivalent to NumPy's `numpy.diag`. Preserves complex dtype.
+  /// Equivalent to NumPy's `numpy.diag`. Preserves the dtype.
   ///
   /// - When `values` is 1-D: returns a square matrix with `values` placed on diagonal `k`.
   /// - When `values` is 2-D: returns the 1-D array of elements on diagonal `k`.
@@ -268,56 +268,20 @@ extension NDArray {
   /// - Returns: A diagonal matrix or the extracted diagonal values.
   public static func diag(_ values: NDArray, k: Int = 0) -> NDArray {
     if values.ndim == 1 {
-      // Create diagonal matrix from 1D array
+      // Neighbours on a diagonal of an n × n matrix are n + 1 elements apart.
       let n = values.size + Swift.abs(k)
-      var data = [Double](repeating: 0, count: n * n)
-      var imagData: [Double]? =
-        values.isComplex
-        ? [Double](repeating: 0, count: n * n) : nil
-
-      for i in 0..<values.size {
-        let row = k >= 0 ? i : i - k
-        let col = k >= 0 ? i + k : i
-        if row < n && col < n {
-          data[row * n + col] = values.real[i]
-          if values.isComplex, let imagPart = values.imag {
-            imagData![row * n + col] = imagPart[i]
-          }
-        }
-      }
-
-      if values.isComplex {
-        return NDArray(
-          shape: [n, n], dtype: .complex128, real: data, imag: imagData)
-      }
-      return NDArray(shape: [n, n], data: data)
+      let copy = StridedCopy(
+        shape: values.shape, sourceStrides: [1],
+        targetStart: k >= 0 ? k : -k * n, targetStrides: [n + 1])
+      return assembled(shape: [n, n], dtype: values.dtype, blocks: [(source: values, copy: copy)])
     } else if values.ndim == 2 {
-      // Extract diagonal from 2D matrix
       let rows = values.shape[0]
       let cols = values.shape[1]
-
-      var diagValues: [Double] = []
-      var diagImag: [Double]? = values.isComplex ? [] : nil
-      let startRow = k >= 0 ? 0 : -k
-      let startCol = k >= 0 ? k : 0
-
-      var row = startRow
-      var col = startCol
-      while row < rows && col < cols {
-        diagValues.append(values.real[row * cols + col])
-        if values.isComplex, let imagPart = values.imag {
-          diagImag!.append(imagPart[row * cols + col])
-        }
-        row += 1
-        col += 1
-      }
-
-      if values.isComplex {
-        return NDArray(
-          shape: [diagValues.count], dtype: .complex128, real: diagValues,
-          imag: diagImag)
-      }
-      return NDArray(shape: [diagValues.count], data: diagValues)
+      let startRow = Swift.max(0, -k)
+      let startCol = Swift.max(0, k)
+      let length = Swift.max(0, Swift.min(rows - startRow, cols - startCol))
+      return values.gathered(
+        shape: [length], start: startRow * cols + startCol, strides: [cols + 1])
     }
 
     return values
