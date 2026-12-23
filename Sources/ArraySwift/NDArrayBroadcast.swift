@@ -204,11 +204,8 @@ internal func broadcastPower(_ a: NDArray, _ b: NDArray) -> NDArray {
 internal func broadcastMap(
   _ a: NDArray, _ b: NDArray, _ operation: (Double, Double) -> Double
 ) -> NDArray {
-  fillBroadcast(a, b) { pa, pb, out, run in
-    for i in 0..<run.count {
-      out[i] = operation(pa[i * run.stepA], pb[i * run.stepB])
-    }
-  }
+  let plan = BroadcastPlan(a.shape, b.shape)
+  return NDArray(shape: plan.shape, data: combine(a.real, b.real, plan, operation))
 }
 
 /// Build a `.float64` result by filling one run at a time.
@@ -222,12 +219,42 @@ private func fillBroadcast(
   ) -> Void
 ) -> NDArray {
   let plan = BroadcastPlan(a.shape, b.shape)
-  // Read once: for integer and bool arrays `real` converts the whole buffer.
-  let realA = a.real
-  let realB = b.real
-  let result = [Double](unsafeUninitializedCapacity: plan.size) { out, initialized in
-    realA.withUnsafeBufferPointer { bufferA in
-      realB.withUnsafeBufferPointer { bufferB in
+  // Passing `real` once matters: for integer and bool arrays it converts the whole buffer.
+  return NDArray(shape: plan.shape, data: fillRuns(a.real, b.real, plan, kernel))
+}
+
+/// Combine two buffers of any element types with `operation`, following `plan`.
+@inline(__always)
+internal func combine<A, B, Result>(
+  _ a: [A], _ b: [B], _ plan: BroadcastPlan, _ operation: (A, B) -> Result
+) -> [Result] {
+  fillRuns(a, b, plan) { pa, pb, out, run in
+    // One loop per kind of run: with a step known in advance the compiler can vectorise.
+    if run.stepA == 1 && run.stepB == 1 {
+      for i in 0..<run.count { (out + i).initialize(to: operation(pa[i], pb[i])) }
+    } else if run.stepB == 0 {
+      let repeated = pb[0]
+      for i in 0..<run.count { (out + i).initialize(to: operation(pa[i], repeated)) }
+    } else {
+      let repeated = pa[0]
+      for i in 0..<run.count { (out + i).initialize(to: operation(repeated, pb[i])) }
+    }
+  }
+}
+
+/// Allocate a result buffer for `plan` and let `kernel` fill it one run at a time.
+///
+/// `kernel` receives pointers already advanced to the start of the run.
+@inline(__always)
+private func fillRuns<A, B, Result>(
+  _ a: [A], _ b: [B], _ plan: BroadcastPlan,
+  _ kernel: (
+    UnsafePointer<A>, UnsafePointer<B>, UnsafeMutablePointer<Result>, BroadcastPlan.Run
+  ) -> Void
+) -> [Result] {
+  [Result](unsafeUninitializedCapacity: plan.size) { out, initialized in
+    a.withUnsafeBufferPointer { bufferA in
+      b.withUnsafeBufferPointer { bufferB in
         plan.forEachRun { run in
           kernel(
             bufferA.baseAddress! + run.a, bufferB.baseAddress! + run.b,
@@ -237,7 +264,6 @@ private func fillBroadcast(
     }
     initialized = plan.size
   }
-  return NDArray(shape: plan.shape, data: result)
 }
 
 // MARK: - Materialised broadcasting

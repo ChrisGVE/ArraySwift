@@ -52,60 +52,52 @@ extension NDArray {
 
   // MARK: - Bool element-wise operations
 
-  /// Element-wise logical AND.
+  /// Element-wise logical AND, with broadcasting.
   ///
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise (1.0 = true, 0.0 = false). Correctly handles complex arrays
   /// by treating an element as truthy if either real or imaginary part is non-zero.
   public func logicalAnd(_ other: NDArray) -> NDArray {
-    if case .bool(let da) = storage, case .bool(let db) = other.storage {
-      precondition(da.count == db.count, "Size mismatch in logicalAnd")
-      return NDArray(shape: shape, storage: .bool(
-        zip(da, db).map { ($0 != 0 && $1 != 0) ? UInt8(1) : UInt8(0) }))
-    }
-    // Keep original storage so isNonZero handles complex/int64 correctly
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = (a.isNonZero(at: i) && b.isNonZero(at: i)) ? 1.0 : 0.0
-    }
-    return NDArray(shape: resultShape, data: result)
+    logical(other) { $0 && $1 }
   }
 
-  /// Element-wise logical OR.
+  /// Element-wise logical OR, with broadcasting.
   ///
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise. Correctly handles complex arrays.
   public func logicalOr(_ other: NDArray) -> NDArray {
-    if case .bool(let da) = storage, case .bool(let db) = other.storage {
-      precondition(da.count == db.count, "Size mismatch in logicalOr")
-      return NDArray(shape: shape, storage: .bool(
-        zip(da, db).map { ($0 != 0 || $1 != 0) ? UInt8(1) : UInt8(0) }))
-    }
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = (a.isNonZero(at: i) || b.isNonZero(at: i)) ? 1.0 : 0.0
-    }
-    return NDArray(shape: resultShape, data: result)
+    logical(other) { $0 || $1 }
   }
 
-  /// Element-wise logical XOR.
+  /// Element-wise logical XOR, with broadcasting.
   ///
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise. Correctly handles complex arrays.
   public func logicalXor(_ other: NDArray) -> NDArray {
-    if case .bool(let da) = storage, case .bool(let db) = other.storage {
-      precondition(da.count == db.count, "Size mismatch in logicalXor")
-      return NDArray(shape: shape, storage: .bool(
-        zip(da, db).map { ($0 != 0) != ($1 != 0) ? UInt8(1) : UInt8(0) }))
+    logical(other) { $0 != $1 }
+  }
+
+  /// Combine the truth values of two arrays, with broadcasting.
+  @inline(__always)
+  private func logical(_ other: NDArray, _ operation: (Bool, Bool) -> Bool) -> NDArray {
+    let plan = BroadcastPlan(shape, other.shape)
+    let (a, b) = (truthValues, other.truthValues)
+    if dtype == .bool && other.dtype == .bool {
+      return NDArray(
+        shape: plan.shape,
+        storage: .bool(combine(a, b, plan) { operation($0, $1) ? 1 : 0 }))
     }
-    let (a, b, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: a.size)
-    for i in 0..<a.size {
-      result[i] = (a.isNonZero(at: i) != b.isNonZero(at: i)) ? 1.0 : 0.0
+    return NDArray(shape: plan.shape, data: combine(a, b, plan) { operation($0, $1) ? 1.0 : 0.0 })
+  }
+
+  /// Whether each element is non-zero, in storage order. See ``isNonZero(at:)``.
+  internal var truthValues: [Bool] {
+    switch storage {
+    case .float64(let d), .date(let d): return d.map { $0 != 0 }
+    case .int64(let d): return d.map { $0 != 0 }
+    case .bool(let d): return d.map { $0 != 0 }
+    case .complex128(let re, let im): return zip(re, im).map { $0 != 0 || $1 != 0 }
     }
-    return NDArray(shape: resultShape, data: result)
   }
 
   /// Element-wise logical NOT.
