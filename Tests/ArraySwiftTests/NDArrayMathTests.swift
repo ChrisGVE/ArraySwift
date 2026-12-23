@@ -11,11 +11,11 @@ import XCTest
 
 final class NDArrayMathTests: XCTestCase {
 
-    private typealias Function = (NDArray) -> NDArray
+    private typealias Function = (NDArray) throws -> NDArray
 
     // MARK: - Real input
 
-    func testRealFunctions() {
+    func testRealFunctions() throws {
         let x = NDArray([0.1, 0.5, 1.0])
         // numpy.<name>([0.1, 0.5, 1.0])
         let cases: [(String, Function, [Double])] = [
@@ -42,7 +42,7 @@ final class NDArrayMathTests: XCTestCase {
             ("arctanh", { $0.arctanh() }, [0.1003353477310756, 0.5493061443340549, .infinity]),
         ]
         for (name, function, want) in cases {
-            assertClose(function(x), want, name)
+            try assertClose(function(x), want, name)
         }
         // numpy.arccosh([1, 1.5, 10])
         assertClose(
@@ -59,7 +59,7 @@ final class NDArrayMathTests: XCTestCase {
             "arctan2")
     }
 
-    func testDomainBoundaries() {
+    func testDomainBoundaries() throws {
         let inf = Double.infinity
         let cases: [(String, Function, [Double], [Double])] = [
             // numpy.<name>(input)
@@ -78,7 +78,7 @@ final class NDArrayMathTests: XCTestCase {
             ("tanh", { $0.tanh() }, [inf, -inf], [1, -1]),
         ]
         for (name, function, input, want) in cases {
-            assertClose(function(NDArray(input)), want, name)
+            try assertClose(function(NDArray(input)), want, name)
         }
         // numpy.emath.sqrt(-4) is 2j; csqrt gives the complex answer on request.
         let root = NDArray([-4.0]).csqrt()
@@ -121,7 +121,7 @@ final class NDArrayMathTests: XCTestCase {
         ] {
             let float = NDArray(a.real)
             for (name, function) in functions {
-                let (got, want) = (function(a), function(float))
+                let (got, want) = try (function(a), function(float))
                 XCTAssertEqual(got.dtype, want.dtype, "\(name) of \(a.dtype)")
                 XCTAssertEqual(
                     got.real.map { $0.bitPattern }, want.real.map { $0.bitPattern },
@@ -138,7 +138,7 @@ final class NDArrayMathTests: XCTestCase {
     /// One point in the first, one in the second, and one in the third quadrant.
     private let points = try! NDArray.complexArray(shape: [3], real: [1, -3, -0.5], imag: [2, 0.5, -1.5])
 
-    func testComplexFunctions() {
+    func testComplexFunctions() throws {
         // numpy.<name>([1+2j, -3+0.5j, -0.5-1.5j])
         let cases: [(String, Function, [Double], [Double])] = [
             (
@@ -253,7 +253,7 @@ final class NDArrayMathTests: XCTestCase {
             ),
         ]
         for (name, function, re, im) in cases {
-            assertClose(function(points), re, im, name)
+            try assertClose(function(points), re, im, name)
         }
         assertClose(points.abs(), [2.23606797749979, 3.0413812651491092, 1.5811388300841898], "abs")
     }
@@ -304,7 +304,7 @@ final class NDArrayMathTests: XCTestCase {
             ),
         ]
         for (name, function, re, im) in cases {
-            assertClose(function(axes), re, im, name)
+            try assertClose(function(axes), re, im, name)
         }
     }
 
@@ -332,14 +332,14 @@ final class NDArrayMathTests: XCTestCase {
             ("sqrt", { $0.sqrt() }, { $0.square() }),
         ]
         for (name, inverse, function) in pairs {
-            let w = inverse(z)
-            for (got, want) in zip(function(w).real, re) {
+            let w = try inverse(z)
+            for (got, want) in try zip(function(w).real, re) {
                 XCTAssertEqual(got, want, accuracy: 1e-13, "real part, \(name)")
             }
-            for (got, want) in zip(function(w).imag!, im) {
+            for (got, want) in try zip(function(w).imag!, im) {
                 XCTAssertEqual(got, want, accuracy: 1e-13, "imaginary part, \(name)")
             }
-            XCTAssertTrue(
+            try XCTAssertTrue(
                 NDArray.allclose(inverse(z.conjugate()), w.conjugate(), rtol: 1e-13, atol: 1e-13),
                 "\(name) of the conjugate")
         }

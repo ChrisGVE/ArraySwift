@@ -217,7 +217,7 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         let a = try NDArray(shape: [2, 1, 2], int64Data: [1, 2, 3, 0])
         let isOne = try NDArray(shape: [2, 1, 2], boolData: [true, false, false, false])
         let b = try NDArray(shape: [3, 1], int64Data: [1, 2, 0])
-        let comparisons: [((NDArray, NDArray) -> NDArray, [Double], [Double])] = [
+        let comparisons: [((NDArray, NDArray) throws -> NDArray, [Double], [Double])] = [
             // a == b, then (a == 1) == b
             ({ $0.equal($1) }, [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1]),
             // a != b, then (a == 1) != b
@@ -232,9 +232,9 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
             ({ $0.greaterEqual($1) }, [1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1], [1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1]),
         ]
         for (compare, integers, bools) in comparisons {
-            XCTAssertEqual(compare(a, b).shape, [2, 3, 2])
-            XCTAssertEqual(compare(a, b).real, integers)
-            XCTAssertEqual(compare(isOne, b).real, bools)
+            try XCTAssertEqual(compare(a, b).shape, [2, 3, 2])
+            try XCTAssertEqual(compare(a, b).real, integers)
+            try XCTAssertEqual(compare(isOne, b).real, bools)
         }
     }
 
@@ -307,9 +307,9 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
             for a in try operands(shapeA, 1) {
                 for b in try operands(shapeB, 2) {
                     let context = "\(a.dtype) \(shapeA), \(b.dtype) \(shapeB)"
-                    let and = pairs.map { a.isNonZero(at: $0) && b.isNonZero(at: $1) }
-                    let or = pairs.map { a.isNonZero(at: $0) || b.isNonZero(at: $1) }
-                    let xor = pairs.map { a.isNonZero(at: $0) != b.isNonZero(at: $1) }
+                    let and = try pairs.map { try a.isNonZero(at: $0) && b.isNonZero(at: $1) }
+                    let or = try pairs.map { try a.isNonZero(at: $0) || b.isNonZero(at: $1) }
+                    let xor = try pairs.map { try a.isNonZero(at: $0) != b.isNonZero(at: $1) }
                     let dtype: ArrayDType = a.dtype == .bool && b.dtype == .bool ? .bool : .float64
                     for (result, truth) in [
                         (a.logicalAnd(b), and), (a.logicalOr(b), or), (a.logicalXor(b), xor),
@@ -325,7 +325,7 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
 
     /// Broadcasting gives the same bits as expanding the operands first.
     func testComplexOperationsMatchExpandedOperands() throws {
-        let operations: [(String, (NDArray, NDArray) -> NDArray)] = [
+        let operations: [(String, (NDArray, NDArray) throws -> NDArray)] = [
             ("+", { $0.add($1) }), ("-", { $0.subtract($1) }), ("*", { $0.multiply($1) }),
             ("/", { $0.divide($1) }), ("**", { $0.power($1) }), ("==", { $0.equal($1) }),
             ("!=", { $0.notEqual($1) }),
@@ -334,11 +334,11 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
             let (shape, pairs) = reference(shapeA, shapeB)
             for a in try operands(shapeA, 1) {
                 for b in try operands(shapeB, 2) where a.isComplex || b.isComplex {
-                    let expandedA = gather(a, pairs.map { $0.0 }, shape)
-                    let expandedB = gather(b, pairs.map { $0.1 }, shape)
+                    let expandedA = try gather(a, pairs.map { $0.0 }, shape)
+                    let expandedB = try gather(b, pairs.map { $0.1 }, shape)
                     for (name, operation) in operations {
                         let context = "\(a.dtype) \(shapeA) \(name) \(b.dtype) \(shapeB)"
-                        assertSameBits(operation(a, b), operation(expandedA, expandedB), context)
+                        try assertSameBits(operation(a, b), operation(expandedA, expandedB), context)
                     }
                 }
             }
@@ -379,8 +379,8 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                 for condition in try operands(shapeC, 1) {
                     for x in try operands(shapeX, 2) {
                         for y in try operands(shapeY, 3) {
-                            let picks = second.map { pair in
-                                condition.isNonZero(at: first[pair.0].0)
+                            let picks = try second.map { pair in
+                                try condition.isNonZero(at: first[pair.0].0)
                                     ? x.getComplex(at: first[pair.0].1) : y.getComplex(at: pair.1)
                             }
                             let r = NDArray.where(condition, x, y)
@@ -449,8 +449,8 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         ]
     }
 
-    private func gather(_ a: NDArray, _ indices: [Int], _ shape: [Int]) -> NDArray {
-        a[indices: indices].reshape(shape)
+    private func gather(_ a: NDArray, _ indices: [Int], _ shape: [Int]) throws -> NDArray {
+        try a[indices: indices].reshape(shape)
     }
 
     private func assertSameBits(

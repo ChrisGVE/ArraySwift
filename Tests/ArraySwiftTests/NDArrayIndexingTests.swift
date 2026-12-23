@@ -32,12 +32,12 @@ final class NDArrayIndexingTests: XCTestCase {
         XCTAssertEqual(m[-1, 0], 4.0)
     }
 
-    func testNormaliseIndexHelper() {
+    func testNormaliseIndexHelper() throws {
         let a = NDArray([0.0, 1.0, 2.0, 3.0])
-        XCTAssertEqual(a.normalizeIndex(-1, size: 4), 3)
-        XCTAssertEqual(a.normalizeIndex(-4, size: 4), 0)
-        XCTAssertEqual(a.normalizeIndex(0, size: 4), 0)
-        XCTAssertEqual(a.normalizeIndex(3, size: 4), 3)
+        try XCTAssertEqual(a.normalizeIndex(-1, size: 4), 3)
+        try XCTAssertEqual(a.normalizeIndex(-4, size: 4), 0)
+        try XCTAssertEqual(a.normalizeIndex(0, size: 4), 0)
+        try XCTAssertEqual(a.normalizeIndex(3, size: 4), 3)
     }
 
     // MARK: - Boolean indexing (getter via subscript(mask:))
@@ -45,7 +45,7 @@ final class NDArrayIndexingTests: XCTestCase {
     func testBooleanIndexingBasic() throws {
         let a = NDArray([10.0, 20.0, 30.0, 40.0, 50.0])
         let mask = try NDArray(shape: [5], boolData: [true, false, true, false, true])
-        let result = a[mask: mask]
+        let result = try a[mask: mask]
         XCTAssertEqual(result.shape, [3])
         XCTAssertEqual(result.real, [10.0, 30.0, 50.0])
     }
@@ -53,7 +53,7 @@ final class NDArrayIndexingTests: XCTestCase {
     func testBooleanIndexingAllFalse() throws {
         let a = NDArray([1.0, 2.0, 3.0])
         let mask = try NDArray(shape: [3], boolData: [false, false, false])
-        let result = a[mask: mask]
+        let result = try a[mask: mask]
         XCTAssertEqual(result.shape, [0])
         XCTAssertEqual(result.size, 0)
     }
@@ -61,14 +61,14 @@ final class NDArrayIndexingTests: XCTestCase {
     func testBooleanIndexingAllTrue() throws {
         let a = NDArray([7.0, 8.0, 9.0])
         let mask = try NDArray(shape: [3], boolData: [true, true, true])
-        let result = a[mask: mask]
+        let result = try a[mask: mask]
         XCTAssertEqual(result.real, [7.0, 8.0, 9.0])
     }
 
     func testBooleanIndexingInt64() throws {
         let a = try NDArray(shape: [4], int64Data: [10, 20, 30, 40])
         let mask = try NDArray(shape: [4], boolData: [false, true, false, true])
-        let result = a[mask: mask]
+        let result = try a[mask: mask]
         XCTAssertEqual(result.dtype, .int64)
         XCTAssertEqual(result.int64Data, [20, 40])
     }
@@ -76,7 +76,7 @@ final class NDArrayIndexingTests: XCTestCase {
     func testBooleanIndexingComplex() throws {
         let a = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [4, 5, 6])
         let mask = try NDArray(shape: [3], boolData: [true, false, true])
-        let result = a[mask: mask]
+        let result = try a[mask: mask]
         XCTAssertEqual(result.dtype, .complex128)
         XCTAssertEqual(result.real, [1.0, 3.0])
         XCTAssertEqual(result.imag, [4.0, 6.0])
@@ -87,55 +87,55 @@ final class NDArrayIndexingTests: XCTestCase {
     func testBooleanIndexingSetterFloat64() throws {
         var a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
         let mask = try NDArray(shape: [5], boolData: [false, true, false, true, false])
-        a.maskSet(mask, value: 99.0)
+        try a.maskSet(mask, value: 99.0)
         XCTAssertEqual(a.real, [1.0, 99.0, 3.0, 99.0, 5.0])
     }
 
     func testBooleanIndexingSetterInt64() throws {
         var a = try NDArray(shape: [4], int64Data: [1, 2, 3, 4])
         let mask = try NDArray(shape: [4], boolData: [true, false, false, true])
-        a.booleanSetInt64(mask, to: 0)
+        try a.booleanSetInt64(mask, to: 0)
         XCTAssertEqual(a.int64Data, [0, 2, 3, 0])
     }
 
     // MARK: - Fancy indexing ([Int])
 
-    func testFancyIndexingBasic() {
+    func testFancyIndexingBasic() throws {
         let a = NDArray([10.0, 20.0, 30.0, 40.0, 50.0])
-        let result = a[indices: [0, 2, 4]]
+        let result = try a[indices: [0, 2, 4]]
         XCTAssertEqual(result.real, [10.0, 30.0, 50.0])
     }
 
-    func testFancyIndexingNegative() {
+    func testFancyIndexingNegative() throws {
         let a = NDArray([10.0, 20.0, 30.0, 40.0, 50.0])
-        let result = a[indices: [-1, -3, 0]]
+        let result = try a[indices: [-1, -3, 0]]
         XCTAssertEqual(result.real, [50.0, 30.0, 10.0])
     }
 
-    func testFancyIndexingRepeat() {
+    func testFancyIndexingRepeat() throws {
         let a = NDArray([1.0, 2.0, 3.0])
-        let result = a[indices: [0, 0, 2, 2]]
+        let result = try a[indices: [0, 0, 2, 2]]
         XCTAssertEqual(result.real, [1.0, 1.0, 3.0, 3.0])
     }
 
     func testFancyIndexingInt64() throws {
         let a = try NDArray(shape: [4], int64Data: [10, 20, 30, 40])
-        let result = a[indices: [3, 1]]
+        let result = try a[indices: [3, 1]]
         XCTAssertEqual(result.dtype, .int64)
         XCTAssertEqual(result.int64Data, [40, 20])
     }
 
     func testFancyIndexingComplex() throws {
         let a = try NDArray.complexArray(shape: [3], real: [1, 2, 3], imag: [4, 5, 6])
-        let result = a[indices: [2, 0]]
+        let result = try a[indices: [2, 0]]
         XCTAssertEqual(result.dtype, .complex128)
         XCTAssertEqual(result.real, [3.0, 1.0])
         XCTAssertEqual(result.imag, [6.0, 4.0])
     }
 
-    func testFancyIndexingEmptyResult() {
+    func testFancyIndexingEmptyResult() throws {
         let a = NDArray([1.0, 2.0, 3.0])
-        let result = a[indices: []]
+        let result = try a[indices: []]
         XCTAssertEqual(result.shape, [0])
     }
 
@@ -144,7 +144,7 @@ final class NDArrayIndexingTests: XCTestCase {
     func testFancyIndexingNDArray() throws {
         let a = NDArray([10.0, 20.0, 30.0, 40.0])
         let idx = try NDArray(shape: [3], int64Data: [3, 0, 2])
-        let result = a[ndIndices: idx]
+        let result = try a[ndIndices: idx]
         XCTAssertEqual(result.real, [40.0, 10.0, 30.0])
     }
 }

@@ -20,10 +20,13 @@ extension NDArray {
   ///   - index: The index to normalise (may be negative).
   ///   - size: The buffer length to normalise against.
   /// - Returns: A non-negative index in `[0, size)`.
+  /// - Throws: `NDArrayError.indexOutOfBounds` if `index` is outside `-size..<size`.
   @inline(__always)
-  public func normalizeIndex(_ index: Int, size: Int) -> Int {
-    let n = index < 0 ? index + size : index
-    precondition(n >= 0 && n < size, "Index \(index) is out of bounds for size \(size)")
+  public func normalizeIndex(_ index: Int, size: Int) throws -> Int {
+    let n = index < 0 ? index &+ size : index
+    guard n >= 0 && n < size else {
+      throw NDArrayError.indexOutOfBounds(index: index, size: size)
+    }
     return n
   }
 }
@@ -44,12 +47,13 @@ extension NDArray {
   /// - Parameter index: Zero-based or negative flat index.
   public subscript(index: Int) -> Double {
     get {
-      let i = normalizeIndex(index, size: size)
-      return getReal(at: i)
+      real(uncheckedAt: trapping { try normalizeIndex(index, size: size) })
     }
     set {
-      let i = normalizeIndex(index, size: size)
-      applyScalar(newValue, at: CollectionOfOne(i))
+      trapping {
+        let i = try normalizeIndex(index, size: size)
+        try store(newValue, at: CollectionOfOne(i), operation: "[index]")
+      }
     }
   }
 
@@ -60,16 +64,10 @@ extension NDArray {
   ///   - col: Zero-based or negative column index.
   public subscript(row: Int, col: Int) -> Double {
     get {
-      precondition(ndim == 2, "2D subscript requires 2D array")
-      let r = normalizeIndex(row, size: shape[0])
-      let c = normalizeIndex(col, size: shape[1])
-      return getReal(at: r * shape[1] + c)
+      real(uncheckedAt: trapping { try position(row, col) })
     }
     set {
-      precondition(ndim == 2, "2D subscript requires 2D array")
-      let r = normalizeIndex(row, size: shape[0])
-      let c = normalizeIndex(col, size: shape[1])
-      self[r * shape[1] + c] = newValue
+      self[trapping { try position(row, col) }] = newValue
     }
   }
 
@@ -81,18 +79,10 @@ extension NDArray {
   ///   - d2: Index along the third dimension (may be negative).
   public subscript(d0: Int, d1: Int, d2: Int) -> Double {
     get {
-      precondition(ndim == 3, "3D subscript requires 3D array")
-      let i0 = normalizeIndex(d0, size: shape[0])
-      let i1 = normalizeIndex(d1, size: shape[1])
-      let i2 = normalizeIndex(d2, size: shape[2])
-      return getReal(at: (i0 * shape[1] + i1) * shape[2] + i2)
+      real(uncheckedAt: trapping { try position(d0, d1, d2) })
     }
     set {
-      precondition(ndim == 3, "3D subscript requires 3D array")
-      let i0 = normalizeIndex(d0, size: shape[0])
-      let i1 = normalizeIndex(d1, size: shape[1])
-      let i2 = normalizeIndex(d2, size: shape[2])
-      self[(i0 * shape[1] + i1) * shape[2] + i2] = newValue
+      self[trapping { try position(d0, d1, d2) }] = newValue
     }
   }
 
@@ -101,14 +91,10 @@ extension NDArray {
   /// - Parameter indices: One index per dimension; count must equal `ndim`.
   public subscript(indices: [Int]) -> Double {
     get {
-      precondition(indices.count == ndim, "Index count must match dimensions")
-      let normalised = indices.enumerated().map { normalizeIndex($1, size: shape[$0]) }
-      return getReal(at: flatIndex(normalised))
+      real(uncheckedAt: trapping { try position(indices) })
     }
     set {
-      precondition(indices.count == ndim, "Index count must match dimensions")
-      let normalised = indices.enumerated().map { normalizeIndex($1, size: shape[$0]) }
-      self[flatIndex(normalised)] = newValue
+      self[trapping { try position(indices) }] = newValue
     }
   }
 }
@@ -119,33 +105,29 @@ extension NDArray {
 
   /// Gather elements where a boolean mask is `true`, returning a 1-D array.
   ///
-  /// Both `self` and `mask` must have the same `size`. The result dtype matches `self`.
+  /// The result dtype matches `self`.
   ///
-  /// - Parameter mask: A `.bool` NDArray; non-zero values select elements.
+  /// - Parameter mask: A `.bool` NDArray of the same shape as `self`.
   /// - Returns: A 1-D `NDArray` containing the selected elements.
-  public func booleanIndex(_ mask: NDArray) -> NDArray {
-    precondition(mask.dtype == .bool, "Boolean indexing requires a .bool mask")
-    precondition(mask.size == size, "Mask size \(mask.size) must match array size \(size)")
-    guard case .bool(let flags) = mask.storage else {
-      preconditionFailure("Mask storage is not .bool")
-    }
-    let selected = flags.enumerated().compactMap { $0.element != 0 ? $0.offset : nil }
-    return gatherElements(at: selected)
+  /// - Throws: `NDArrayError.unsupportedDtype` if `mask` is not `.bool`;
+  ///   `NDArrayError.shapeMismatch` if its shape is not the one of `self`.
+  public func booleanIndex(_ mask: NDArray) throws -> NDArray {
+    gatherElements(at: try positions(selectedBy: mask, operation: "booleanIndex"))
   }
 
   /// Set elements where a boolean mask is `true` to a `Double` scalar.
   ///
+  /// The array keeps its dtype: an `.int64` array truncates the value toward zero.
+  ///
   /// - Parameters:
-  ///   - mask: A `.bool` NDArray of the same size as `self`.
+  ///   - mask: A `.bool` NDArray of the same shape as `self`.
   ///   - value: Scalar to assign at each selected position.
-  public mutating func booleanSet(_ mask: NDArray, to value: Double) {
-    precondition(mask.dtype == .bool, "Boolean indexing requires a .bool mask")
-    precondition(mask.size == size, "Mask size must match array size")
-    guard case .bool(let flags) = mask.storage else {
-      preconditionFailure("Mask storage is not .bool")
-    }
-    let selected = flags.enumerated().compactMap { $0.element != 0 ? $0.offset : nil }
-    applyScalar(value, at: selected)
+  /// - Throws: `NDArrayError.unsupportedDtype` if `mask` is not `.bool`;
+  ///   `NDArrayError.shapeMismatch` if its shape is not the one of `self`;
+  ///   `NDArrayError.invalidArgument` if an `.int64` array cannot store `value`.
+  public mutating func booleanSet(_ mask: NDArray, to value: Double) throws {
+    let selected = try positions(selectedBy: mask, operation: "booleanSet")
+    try store(value, at: selected, operation: "booleanSet")
   }
 
   /// Set elements where a boolean mask is `true` to an `Int64` scalar.
@@ -153,19 +135,28 @@ extension NDArray {
   /// Requires `self` to be an `.int64` array.
   ///
   /// - Parameters:
-  ///   - mask: A `.bool` NDArray of the same size as `self`.
+  ///   - mask: A `.bool` NDArray of the same shape as `self`.
   ///   - value: `Int64` scalar to assign at each selected position.
-  public mutating func booleanSetInt64(_ mask: NDArray, to value: Int64) {
-    precondition(dtype == .int64, "booleanSetInt64 requires an .int64 array")
-    precondition(mask.dtype == .bool, "Mask must be .bool")
-    precondition(mask.size == size, "Mask size must match array size")
-    guard case .bool(let flags) = mask.storage, case .int64(var d) = storage else {
-      preconditionFailure("Storage mismatch in booleanSetInt64")
+  /// - Throws: `NDArrayError.unsupportedDtype` if `self` is not `.int64` or `mask` is not
+  ///   `.bool`; `NDArrayError.shapeMismatch` if the shapes differ.
+  public mutating func booleanSetInt64(_ mask: NDArray, to value: Int64) throws {
+    let selected = try positions(selectedBy: mask, operation: "booleanSetInt64")
+    guard case .int64(var d) = storage else {
+      throw NDArrayError.unsupportedDtype(operation: "booleanSetInt64", dtype: dtype)
     }
-    for (i, flag) in flags.enumerated() where flag != 0 {
-      d[i] = value
-    }
+    for i in selected { d[i] = value }
     storage = .int64(d)
+  }
+
+  /// The flat indices where `mask` is `true`, after checking that it fits this array.
+  private func positions(selectedBy mask: NDArray, operation: String) throws -> [Int] {
+    guard case .bool(let flags) = mask.storage else {
+      throw NDArrayError.unsupportedDtype(operation: "\(operation) mask", dtype: mask.dtype)
+    }
+    guard mask.shape == shape else {
+      throw NDArrayError.shapeMismatch(operation: operation, shapes: [shape, mask.shape])
+    }
+    return flags.enumerated().compactMap { $0.element != 0 ? $0.offset : nil }
   }
 }
 
@@ -175,22 +166,20 @@ extension NDArray {
 
   /// Subscript form of ``booleanIndex(_:)``.
   ///
-  /// Usage: `let selected = a[mask: boolArray]`
+  /// Usage: `let selected = try a[mask: boolArray]`
   ///
-  /// - Parameter mask: A `.bool` NDArray of the same size.
+  /// - Parameter mask: A `.bool` NDArray of the same shape.
   /// - Returns: 1-D `NDArray` of selected elements.
+  /// - Throws: The errors of ``booleanIndex(_:)``.
   public subscript(mask mask: NDArray) -> NDArray {
-    booleanIndex(mask)
+    get throws { try booleanIndex(mask) }
   }
 
-  /// Subscript setter form of ``booleanSet(_:to:)`` for `Double` scalars.
+  /// Another name for ``booleanSet(_:to:)``.
   ///
-  /// Usage: `a[mask: boolArray] = 99.0`
-  ///
-  /// Implemented as a separate named setter since Swift subscripts cannot have
-  /// different return types for get/set on the same subscript label.
-  public mutating func maskSet(_ mask: NDArray, value: Double) {
-    booleanSet(mask, to: value)
+  /// - Throws: The errors of ``booleanSet(_:to:)``.
+  public mutating func maskSet(_ mask: NDArray, value: Double) throws {
+    try booleanSet(mask, to: value)
   }
 }
 
@@ -205,25 +194,29 @@ extension NDArray {
   ///
   /// - Parameter indices: Flat indices of elements to gather.
   /// - Returns: A 1-D `NDArray` with `indices.count` elements.
+  /// - Throws: `NDArrayError.indexOutOfBounds` if there is no element at one of them.
   public subscript(indices indices: [Int]) -> NDArray {
-    let normalised = indices.map { normalizeIndex($0, size: size) }
-    return gatherElements(at: normalised)
+    get throws {
+      gatherElements(at: try indices.map { try normalizeIndex($0, size: size) })
+    }
   }
 
   /// Gather elements using a 1-D `.int64` NDArray as the index list.
   ///
-  /// Equivalent to `a[indices: idx.int64Data!.map(Int.init)]`, but avoids the
+  /// Equivalent to `try a[indices: idx.int64Data!.map(Int.init)]`, but avoids the
   /// conversion at the call site. Negative indices are supported.
   ///
   /// - Parameter ndIndices: A 1-D `.int64` NDArray of flat indices.
   /// - Returns: A 1-D `NDArray` with the gathered elements.
+  /// - Throws: `NDArrayError.unsupportedDtype` if `ndIndices` is not `.int64`;
+  ///   `NDArrayError.indexOutOfBounds` if there is no element at one of the indices.
   public subscript(ndIndices ndIndices: NDArray) -> NDArray {
-    precondition(ndIndices.dtype == .int64, "ndIndices must be .int64")
-    guard case .int64(let idxData) = ndIndices.storage else {
-      preconditionFailure("ndIndices storage is not .int64")
+    get throws {
+      guard case .int64(let indices) = ndIndices.storage else {
+        throw NDArrayError.unsupportedDtype(operation: "[ndIndices:]", dtype: ndIndices.dtype)
+      }
+      return gatherElements(at: try indices.map { try normalizeIndex(Int($0), size: size) })
     }
-    let normalised = idxData.map { normalizeIndex(Int($0), size: size) }
-    return gatherElements(at: normalised)
   }
 }
 
@@ -250,11 +243,24 @@ extension NDArray {
     }
   }
 
-  /// Assign a `Double` scalar to the given flat indices, keeping the dtype.
+  /// Assign a `Double` scalar to the given valid flat indices, keeping the dtype.
   ///
   /// The write happens in place unless another array shares the buffers.
-  private mutating func applyScalar<Indices: Sequence>(_ value: Double, at indices: Indices)
-  where Indices.Element == Int {
+  ///
+  /// - Throws: `NDArrayError.invalidArgument` if an `.int64` array cannot store `value`. The
+  ///   array is then unchanged.
+  internal mutating func store<Indices: Sequence>(
+    _ value: Double, at indices: Indices, operation: String
+  ) throws where Indices.Element == Int {
+    var integer: Int64 = 0
+    if case .int64 = storage {
+      guard let truncated = Int64(exactly: value.rounded(.towardZero)) else {
+        throw NDArrayError.invalidArgument(
+          operation: operation, reason: "an .int64 array cannot store \(value)")
+      }
+      integer = truncated
+    }
+
     switch takeStorage() {
     case .float64(var d):
       for i in indices { d[i] = value }
@@ -263,9 +269,6 @@ extension NDArray {
       for i in indices { d[i] = value }
       storage = .date(d)
     case .int64(var d):
-      guard let integer = Int64(exactly: value.rounded(.towardZero)) else {
-        preconditionFailure("Cannot store \(value) in an .int64 array")
-      }
       for i in indices { d[i] = integer }
       storage = .int64(d)
     case .bool(var d):

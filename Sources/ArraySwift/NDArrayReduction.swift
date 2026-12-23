@@ -49,11 +49,12 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce. The result has one fewer dimension.
   /// - Returns: An `NDArray` with the specified axis reduced.
-  public func sum(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func sum(axis: Int) throws -> NDArray {
     let real = self.real
     if isComplex {
       let imagPart = imag!
-      return reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
+      return try reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
         var realSum = 0.0
         var imagSum = 0.0
         for i in 0..<count {
@@ -63,7 +64,7 @@ extension NDArray {
         return (realSum, imagSum)
       }
     }
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = 0.0
       for i in 0..<count { result += real[base + i * axisStride] }
       return result
@@ -116,11 +117,12 @@ extension NDArray {
   /// Equivalent to NumPy's `numpy.prod(axis:)`. Supports complex arrays and negative indexing.
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
-  public func prod(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func prod(axis: Int) throws -> NDArray {
     let real = self.real
     if isComplex {
       let imagPart = imag!
-      return reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
+      return try reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
         guard count > 0 else { return (1, 0) }
         var resultReal = real[base]
         var resultImag = imagPart[base]
@@ -136,7 +138,7 @@ extension NDArray {
         return (resultReal, resultImag)
       }
     }
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = 1.0
       for i in 0..<count { result *= real[base + i * axisStride] }
       return result
@@ -172,11 +174,12 @@ extension NDArray {
   /// Equivalent to NumPy's `numpy.mean(axis:)`. Supports complex arrays and negative indexing.
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
-  public func mean(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func mean(axis: Int) throws -> NDArray {
     let real = self.real
     if isComplex {
       let imagPart = imag!
-      return reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
+      return try reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
         var realSum = 0.0
         var imagSum = 0.0
         for i in 0..<count {
@@ -187,7 +190,7 @@ extension NDArray {
         return (realSum / n, imagSum / n)
       }
     }
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = 0.0
       for i in 0..<count { result += real[base + i * axisStride] }
       return result / Double(count)
@@ -243,12 +246,10 @@ extension NDArray {
   ///   - axis: Axis along which to compute variance.
   ///   - ddof: Delta degrees of freedom (default 0 for population variance).
   ///     Must be non-negative and strictly less than the slice length along `axis`.
-  public func variance(axis: Int, ddof: Int = 0) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func variance(axis: Int, ddof: Int = 0) throws -> NDArray {
     precondition(ddof >= 0, "ddof must be non-negative")
-    let normalizedAxis = axis < 0 ? ndim + axis : axis
-    guard normalizedAxis >= 0 && normalizedAxis < ndim else {
-      preconditionFailure("Axis \(axis) out of bounds for array with \(ndim) dimensions")
-    }
+    let normalizedAxis = try normalizeAxis(axis)
     let axisLen = shape[normalizedAxis]
     precondition(
       ddof < axisLen,
@@ -257,7 +258,7 @@ extension NDArray {
     let real = self.real
     if isComplex {
       let imagPart = imag!
-      return reduceAlongAxisComplexToReal(axis: axis) { base, axisStride, count in
+      return try reduceAlongAxisComplexToReal(axis: axis) { base, axisStride, count in
         // Pass 1: compute complex mean
         var realSum = 0.0
         var imagSum = 0.0
@@ -279,7 +280,7 @@ extension NDArray {
         return sumSq / Double(count - ddof)
       }
     }
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       // Pass 1: compute mean
       var sum = 0.0
       for i in 0..<count { sum += real[base + i * axisStride] }
@@ -307,8 +308,9 @@ extension NDArray {
   ///   - axis: Axis to reduce.
   ///   - ddof: Delta degrees of freedom (default `0` for population std).
   /// - Returns: An `NDArray` of standard deviations with the specified axis removed.
-  public func std(axis: Int, ddof: Int = 0) -> NDArray {
-    let v = variance(axis: axis, ddof: ddof)
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func std(axis: Int, ddof: Int = 0) throws -> NDArray {
+    let v = try variance(axis: axis, ddof: ddof)
     return v.sqrt()
   }
 
@@ -334,9 +336,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
-  public func min(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func min(axis: Int) throws -> NDArray {
     let real = self.real
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
@@ -366,9 +369,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce. Supports negative indexing.
   /// - Returns: An `NDArray` with the specified axis removed.
-  public func max(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func max(axis: Int) throws -> NDArray {
     let real = self.real
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       var result = real[base]
       for i in 1..<count {
         let v = real[base + i * axisStride]
@@ -425,12 +429,13 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis along which to compute the range (supports negative indexing).
   /// - Returns: Array with `axis` dimension removed, containing the peak-to-peak values.
-  public func ptp(axis: Int) -> NDArray {
-    let ax = normalizeAxis(axis)
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func ptp(axis: Int) throws -> NDArray {
+    let ax = try normalizeAxis(axis)
     let real = self.real
     if isComplex {
       let imagPart = imag!
-      return reduceAlongAxisComplex(axis: ax) { base, axisStride, count in
+      return try reduceAlongAxisComplex(axis: ax) { base, axisStride, count in
         var maxMag = -Double.infinity
         var minMag = Double.infinity
         var maxReal = 0.0
@@ -456,7 +461,7 @@ extension NDArray {
         return (maxReal - minReal, maxImag - minImag)
       }
     }
-    return reduceAlongAxis(axis: ax) { base, axisStride, count in
+    return try reduceAlongAxis(axis: ax) { base, axisStride, count in
       var maxVal = real[base]
       var minVal = real[base]
       for i in 1..<count {
@@ -542,10 +547,11 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
   /// - Returns: Array with the same shape as `self`.
-  public func cumsum(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func cumsum(axis: Int) throws -> NDArray {
     var resultReal = real
     var resultImag = imag
-    forEachAccumulationStep(axis: normalizeAxis(axis)) { i, previous in
+    forEachAccumulationStep(axis: try normalizeAxis(axis)) { i, previous in
       resultReal[i] += resultReal[previous]
       if resultImag != nil { resultImag![i] += resultImag![previous] }
     }
@@ -563,10 +569,11 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
   /// - Returns: Array with the same shape as `self`.
-  public func cumprod(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func cumprod(axis: Int) throws -> NDArray {
     var resultReal = real
     var resultImag = imag
-    forEachAccumulationStep(axis: normalizeAxis(axis)) { i, previous in
+    forEachAccumulationStep(axis: try normalizeAxis(axis)) { i, previous in
       if resultImag != nil {
         // (a + bi)(c + di) = (ac - bd) + (ad + bc)i
         let a = resultReal[previous]
@@ -613,8 +620,9 @@ extension NDArray {
   ///   - n: Order of differences (default 1).
   ///   - axis: Axis along which to compute differences (supports negative indexing).
   /// - Returns: Array whose `axis` dimension is `shape[axis] - n`.
-  public func diff(n: Int = 1, axis: Int) -> NDArray {
-    let ax = normalizeAxis(axis)
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func diff(n: Int = 1, axis: Int) throws -> NDArray {
+    let ax = try normalizeAxis(axis)
     guard shape[ax] > n else {
       var zeroShape = shape
       zeroShape[ax] = 0
@@ -740,9 +748,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce.
   /// - Returns: A real `NDArray` with the specified axis removed.
-  public func all(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func all(axis: Int) throws -> NDArray {
     let real = self.real
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       for i in 0..<count {
         if real[base + i * axisStride] == 0 { return 0 }
       }
@@ -766,9 +775,10 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce.
   /// - Returns: A real `NDArray` with the specified axis removed.
-  public func any(axis: Int) -> NDArray {
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func any(axis: Int) throws -> NDArray {
     let real = self.real
-    return reduceAlongAxis(axis: axis) { base, axisStride, count in
+    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
       for i in 0..<count {
         if real[base + i * axisStride] != 0 { return 1 }
       }
@@ -923,11 +933,8 @@ extension NDArray {
   private func reduceAlongAxisComplex(
     axis: Int,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> (Double, Double)
-  ) -> NDArray {
-    let normalizedAxis = axis < 0 ? ndim + axis : axis
-    guard normalizedAxis >= 0 && normalizedAxis < ndim else {
-      fatalError("Axis \(axis) out of bounds for array with \(ndim) dimensions")
-    }
+  ) throws -> NDArray {
+    let normalizedAxis = try normalizeAxis(axis)
 
     var resultShape = shape
     resultShape.remove(at: normalizedAxis)
@@ -968,11 +975,8 @@ extension NDArray {
   private func reduceAlongAxisComplexToReal(
     axis: Int,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
-  ) -> NDArray {
-    let normalizedAxis = axis < 0 ? ndim + axis : axis
-    guard normalizedAxis >= 0 && normalizedAxis < ndim else {
-      fatalError("Axis \(axis) out of bounds for array with \(ndim) dimensions")
-    }
+  ) throws -> NDArray {
+    let normalizedAxis = try normalizeAxis(axis)
 
     var resultShape = shape
     resultShape.remove(at: normalizedAxis)
@@ -1010,11 +1014,8 @@ extension NDArray {
   private func reduceAlongAxis(
     axis: Int,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
-  ) -> NDArray {
-    let normalizedAxis = axis < 0 ? ndim + axis : axis
-    guard normalizedAxis >= 0 && normalizedAxis < ndim else {
-      fatalError("Axis \(axis) out of bounds for array with \(ndim) dimensions")
-    }
+  ) throws -> NDArray {
+    let normalizedAxis = try normalizeAxis(axis)
 
     var resultShape = shape
     resultShape.remove(at: normalizedAxis)
@@ -1050,19 +1051,25 @@ extension NDArray {
 public func sum(_ array: NDArray) -> Double { array.sum() }
 
 /// Sum along axis.
-public func sum(_ array: NDArray, axis: Int) -> NDArray { array.sum(axis: axis) }
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func sum(_ array: NDArray, axis: Int) throws -> NDArray { try array.sum(axis: axis) }
 
 /// Product of array elements.
 public func prod(_ array: NDArray) -> Double { array.prod() }
 
 /// Product along axis.
-public func prod(_ array: NDArray, axis: Int) -> NDArray { array.prod(axis: axis) }
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func prod(_ array: NDArray, axis: Int) throws -> NDArray { try array.prod(axis: axis) }
 
 /// Mean of array elements.
 public func mean(_ array: NDArray) -> Double { array.mean() }
 
 /// Mean along axis.
-public func mean(_ array: NDArray, axis: Int) -> NDArray { array.mean(axis: axis) }
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func mean(_ array: NDArray, axis: Int) throws -> NDArray { try array.mean(axis: axis) }
 
 /// Variance of array elements.
 public func variance(_ array: NDArray, ddof: Int = 0) -> Double { array.variance(ddof: ddof) }
@@ -1083,26 +1090,34 @@ public func argmin(_ array: NDArray) -> Int { array.argmin() }
 public func argmax(_ array: NDArray) -> Int { array.argmax() }
 
 /// Peak-to-peak (max - min) along an axis.
-public func ptp(_ array: NDArray, axis: Int) -> NDArray { array.ptp(axis: axis) }
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func ptp(_ array: NDArray, axis: Int) throws -> NDArray { try array.ptp(axis: axis) }
 
 /// Cumulative sum.
 public func cumsum(_ array: NDArray) -> NDArray { array.cumsum() }
 
 /// Cumulative sum along an axis.
-public func cumsum(_ array: NDArray, axis: Int) -> NDArray { array.cumsum(axis: axis) }
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func cumsum(_ array: NDArray, axis: Int) throws -> NDArray { try array.cumsum(axis: axis) }
 
 /// Cumulative product.
 public func cumprod(_ array: NDArray) -> NDArray { array.cumprod() }
 
 /// Cumulative product along an axis.
-public func cumprod(_ array: NDArray, axis: Int) -> NDArray { array.cumprod(axis: axis) }
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func cumprod(_ array: NDArray, axis: Int) throws -> NDArray { try array.cumprod(axis: axis) }
 
 /// Differences between consecutive elements.
 public func diff(_ array: NDArray, n: Int = 1) -> NDArray { array.diff(n: n) }
 
 /// Differences along an axis.
-public func diff(_ array: NDArray, n: Int = 1, axis: Int) -> NDArray {
-  array.diff(n: n, axis: axis)
+///
+/// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+public func diff(_ array: NDArray, n: Int = 1, axis: Int) throws -> NDArray {
+  try array.diff(n: n, axis: axis)
 }
 
 /// True if all elements are non-zero.
@@ -1150,44 +1165,44 @@ extension NDArray {
 
   /// Give the result of a reduction along `axis` the shape it has in this array, with
   /// that axis kept at length 1.
-  private func withKeepdims(_ result: NDArray, axis: Int) -> NDArray {
+  private func withKeepdims(_ result: NDArray, axis: Int) throws -> NDArray {
     var newShape = shape
-    newShape[normalizeAxis(axis)] = 1
+    newShape[try normalizeAxis(axis)] = 1
     return result.reshape(newShape)
   }
 
-  public func sum(axis: Int, keepdims: Bool) -> NDArray {
-    let result = sum(axis: axis)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func sum(axis: Int, keepdims: Bool) throws -> NDArray {
+    let result = try sum(axis: axis)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
-  public func prod(axis: Int, keepdims: Bool) -> NDArray {
-    let result = prod(axis: axis)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func prod(axis: Int, keepdims: Bool) throws -> NDArray {
+    let result = try prod(axis: axis)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
-  public func mean(axis: Int, keepdims: Bool) -> NDArray {
-    let result = mean(axis: axis)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func mean(axis: Int, keepdims: Bool) throws -> NDArray {
+    let result = try mean(axis: axis)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
-  public func variance(axis: Int, ddof: Int = 0, keepdims: Bool) -> NDArray {
-    let result = variance(axis: axis, ddof: ddof)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func variance(axis: Int, ddof: Int = 0, keepdims: Bool) throws -> NDArray {
+    let result = try variance(axis: axis, ddof: ddof)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
-  public func std(axis: Int, ddof: Int = 0, keepdims: Bool) -> NDArray {
-    let result = std(axis: axis, ddof: ddof)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func std(axis: Int, ddof: Int = 0, keepdims: Bool) throws -> NDArray {
+    let result = try std(axis: axis, ddof: ddof)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
-  public func min(axis: Int, keepdims: Bool) -> NDArray {
-    let result = min(axis: axis)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func min(axis: Int, keepdims: Bool) throws -> NDArray {
+    let result = try min(axis: axis)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 
-  public func max(axis: Int, keepdims: Bool) -> NDArray {
-    let result = max(axis: axis)
-    return keepdims ? withKeepdims(result, axis: axis) : result
+  public func max(axis: Int, keepdims: Bool) throws -> NDArray {
+    let result = try max(axis: axis)
+    return keepdims ? try withKeepdims(result, axis: axis) : result
   }
 }

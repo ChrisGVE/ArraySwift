@@ -60,7 +60,7 @@ final class NDArrayProductTests: XCTestCase {
 
     /// A dimension of length 0 leaves nothing to sum, or nothing to fill.
     func testMatrixProductsWithEmptyDimensions() throws {
-        for convert in [{ $0 }, { $0.promoteToComplex() }] as [(NDArray) -> NDArray] {
+        for convert in [{ $0 }, { $0.promoteToComplex() }] as [(NDArray) throws -> NDArray] {
             func product(_ m: Int, _ k: Int, _ n: Int) throws -> NDArray {
                 try convert(NDArray.ones([m, k])).matmul(convert(NDArray.ones([k, n])))
             }

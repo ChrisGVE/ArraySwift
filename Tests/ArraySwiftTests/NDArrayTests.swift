@@ -238,8 +238,8 @@ final class NDArrayTests: XCTestCase {
 
     func testSumAxis() throws {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-        let sumAxis0 = a.sum(axis: 0)
-        let sumAxis1 = a.sum(axis: 1)
+        let sumAxis0 = try a.sum(axis: 0)
+        let sumAxis1 = try a.sum(axis: 1)
 
         XCTAssertEqual(sumAxis0.shape, [3])
         XCTAssertEqual(sumAxis0.real, [5, 7, 9])
@@ -693,14 +693,14 @@ final class NDArrayTests: XCTestCase {
         )
 
         // Sum along axis 0 (columns)
-        let sum0 = a.sum(axis: 0)
+        let sum0 = try a.sum(axis: 0)
         XCTAssertTrue(sum0.isComplex)
         XCTAssertEqual(sum0.shape, [2])
         XCTAssertEqual(sum0.real, [4, 6])  // 1+3, 2+4
         XCTAssertEqual(sum0.imag, [12, 14])  // 5+7, 6+8
 
         // Sum along axis 1 (rows)
-        let sum1 = a.sum(axis: 1)
+        let sum1 = try a.sum(axis: 1)
         XCTAssertTrue(sum1.isComplex)
         XCTAssertEqual(sum1.shape, [2])
         XCTAssertEqual(sum1.real, [3, 7])  // 1+2, 3+4
@@ -756,19 +756,19 @@ final class NDArrayTests: XCTestCase {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])  // 2x3
 
         // Row access
-        let row0 = a[row: 0]
+        let row0 = try a[row: 0]
         XCTAssertEqual(row0.shape, [3])
         XCTAssertEqual(row0.real, [1, 2, 3])
 
-        let row1 = a[row: 1]
+        let row1 = try a[row: 1]
         XCTAssertEqual(row1.real, [4, 5, 6])
 
         // Column access
-        let col0 = a[col: 0]
+        let col0 = try a[col: 0]
         XCTAssertEqual(col0.shape, [2])
         XCTAssertEqual(col0.real, [1, 4])
 
-        let col2 = a[col: 2]
+        let col2 = try a[col: 2]
         XCTAssertEqual(col2.real, [3, 6])
     }
 
@@ -783,7 +783,7 @@ final class NDArrayTests: XCTestCase {
     func testSubscriptRange2D() throws {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])  // 3x3
 
-        let slice = a[0..<2, 1..<3]
+        let slice = try a[0..<2, 1..<3]
         XCTAssertEqual(slice.shape, [2, 2])
         XCTAssertEqual(slice.real, [2, 3, 5, 6])
     }
@@ -811,13 +811,13 @@ final class NDArrayTests: XCTestCase {
         )
 
         // Row access
-        let row0 = a[row: 0]
+        let row0 = try a[row: 0]
         XCTAssertTrue(row0.isComplex)
         XCTAssertEqual(row0.real, [1, 2])
         XCTAssertEqual(row0.imag, [5, 6])
 
         // Column access
-        let col1 = a[col: 1]
+        let col1 = try a[col: 1]
         XCTAssertTrue(col1.isComplex)
         XCTAssertEqual(col1.real, [2, 4])
         XCTAssertEqual(col1.imag, [6, 8])
@@ -1340,7 +1340,7 @@ final class NDArrayTests: XCTestCase {
 
     func testCumsumAxis() throws {
         let a = try NDArray([[1, 2, 3], [4, 5, 6]])
-        let result = a.cumsum(axis: 1)
+        let result = try a.cumsum(axis: 1)
         XCTAssertEqual(result.shape, [2, 3])
         XCTAssertEqual(result.real[0], 1.0) // row 0: [1, 3, 6]
         XCTAssertEqual(result.real[1], 3.0)
@@ -1354,14 +1354,14 @@ final class NDArrayTests: XCTestCase {
 
     func testSumKeepdims() throws {
         let a = try NDArray([[1, 2, 3], [4, 5, 6]])
-        let result = a.sum(axis: 0, keepdims: true)
+        let result = try a.sum(axis: 0, keepdims: true)
         XCTAssertEqual(result.shape, [1, 3])
         XCTAssertEqual(result.real[0], 5.0, accuracy: 1e-10)
     }
 
     func testMeanKeepdims() throws {
         let a = try NDArray([[1, 2], [3, 4]])
-        let result = a.mean(axis: 1, keepdims: true)
+        let result = try a.mean(axis: 1, keepdims: true)
         XCTAssertEqual(result.shape, [2, 1])
         XCTAssertEqual(result.real[0], 1.5, accuracy: 1e-10)
     }
@@ -1370,7 +1370,7 @@ final class NDArrayTests: XCTestCase {
 
     func testDiffAxis() throws {
         let a = try NDArray([[1, 2, 4], [3, 5, 9]])
-        let result = a.diff(n: 1, axis: 1)
+        let result = try a.diff(n: 1, axis: 1)
         XCTAssertEqual(result.shape, [2, 2])
         XCTAssertEqual(result.real[0], 1.0) // 2-1
         XCTAssertEqual(result.real[1], 2.0) // 4-2
@@ -1446,8 +1446,8 @@ final class NDArrayTests: XCTestCase {
 
     func testNegativeAxis() throws {
         let a = try NDArray([[1, 2, 3], [4, 5, 6]])
-        let sumLast = a.sum(axis: -1)  // same as axis: 1
-        let sumExplicit = a.sum(axis: 1)
+        let sumLast = try a.sum(axis: -1)  // same as axis: 1
+        let sumExplicit = try a.sum(axis: 1)
         XCTAssertEqual(sumLast.real, sumExplicit.real)
     }
 
@@ -1468,9 +1468,9 @@ final class NDArrayTests: XCTestCase {
 
     func testIsNonZeroComplex() throws {
         let a = try NDArray.complexArray(shape: [3], real: [0, 0, 1], imag: [0, 1, 0])
-        XCTAssertFalse(a.isNonZero(at: 0))  // 0+0i
-        XCTAssertTrue(a.isNonZero(at: 1))   // 0+1i
-        XCTAssertTrue(a.isNonZero(at: 2))   // 1+0i
+        try XCTAssertFalse(a.isNonZero(at: 0))  // 0+0i
+        try XCTAssertTrue(a.isNonZero(at: 1))   // 0+1i
+        try XCTAssertTrue(a.isNonZero(at: 2))   // 1+0i
     }
 
     // MARK: - NumPy Cross-Validation
@@ -1478,7 +1478,7 @@ final class NDArrayTests: XCTestCase {
     // np.sum([[1,2,3],[4,5,6]], axis=0) == [5, 7, 9]
     func testNumpyCrossValidationSumAxis0() throws {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-        let result = a.sum(axis: 0)
+        let result = try a.sum(axis: 0)
         XCTAssertEqual(result.shape, [3])
         XCTAssertEqual(result.real[0], 5.0, accuracy: 1e-10)
         XCTAssertEqual(result.real[1], 7.0, accuracy: 1e-10)
@@ -1488,7 +1488,7 @@ final class NDArrayTests: XCTestCase {
     // np.mean([[1,2,3],[4,5,6]], axis=1) == [2.0, 5.0]
     func testNumpyCrossValidationMeanAxis1() throws {
         let a = try NDArray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-        let result = a.mean(axis: 1)
+        let result = try a.mean(axis: 1)
         XCTAssertEqual(result.shape, [2])
         XCTAssertEqual(result.real[0], 2.0, accuracy: 1e-10)
         XCTAssertEqual(result.real[1], 5.0, accuracy: 1e-10)
