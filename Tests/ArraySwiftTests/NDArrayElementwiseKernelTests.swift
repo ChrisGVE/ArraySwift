@@ -110,6 +110,32 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
         XCTAssertEqual(tens.divide(units).int64Data, [10, 5, 20, 10, 40, 20, 3, 2, 6, 5, 13, 10])
     }
 
+    func testComparisonsOfIntegersAndBoolsInThreeDimensions() {
+        // a = np.array([[[1, 2]], [[3, 0]]]); b = np.array([[1], [2], [0]])
+        let a = NDArray(shape: [2, 1, 2], int64Data: [1, 2, 3, 0])
+        let isOne = NDArray(shape: [2, 1, 2], boolData: [true, false, false, false])
+        let b = NDArray(shape: [3, 1], int64Data: [1, 2, 0])
+        let comparisons: [((NDArray, NDArray) -> NDArray, [Double], [Double])] = [
+            // a == b, then (a == 1) == b
+            ({ $0.equal($1) }, [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1]),
+            // a != b, then (a == 1) != b
+            ({ $0.notEqual($1) }, [0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0], [0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0]),
+            // a < b, then (a == 1) < b
+            ({ $0.less($1) }, [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0], [0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0]),
+            // a <= b, then (a == 1) <= b
+            ({ $0.lessEqual($1) }, [1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1], [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]),
+            // a > b, then (a == 1) > b
+            ({ $0.greater($1) }, [0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+            // a >= b, then (a == 1) >= b
+            ({ $0.greaterEqual($1) }, [1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1], [1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1]),
+        ]
+        for (compare, integers, bools) in comparisons {
+            XCTAssertEqual(compare(a, b).shape, [2, 3, 2])
+            XCTAssertEqual(compare(a, b).real, integers)
+            XCTAssertEqual(compare(isOne, b).real, bools)
+        }
+    }
+
     func testBoolOperationsBroadcastInThreeDimensions() {
         let p = NDArray(shape: [2, 1, 2], boolData: [true, false, false, false])
         let q = NDArray(shape: [3, 1], boolData: [true, false, true])
