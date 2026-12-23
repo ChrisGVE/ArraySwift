@@ -88,31 +88,43 @@ extension NDArray {
 
   /// Element-wise sign. Equivalent to NumPy's `numpy.sign`.
   ///
-  /// - For real arrays: returns `-1`, `0`, or `1`.
+  /// - For real arrays: returns `-1`, `0`, or `1`, and `NaN` for `NaN`.
   /// - For complex arrays: returns `z / |z|` (unit vector in the complex plane), or `0`
-  ///   when `z == 0`.
+  ///   when `z == 0`. When exactly one part is infinite, the result is the unit on that
+  ///   axis (`-inf + 2i` gives `-1`). Two infinite parts have no single direction and
+  ///   give `NaN` in both parts, as does a `NaN` beside a finite part.
   ///
   /// - Returns: An `NDArray` of sign values (preserves complex dtype).
   public func sign() -> NDArray {
     if isComplex, let imagPart = imag {
       // sign(z) = z / |z| (normalized to unit circle, 0 if z = 0)
+      let real = self.real
       var resultReal = [Double](repeating: 0, count: size)
       var resultImag = [Double](repeating: 0, count: size)
 
       for i in 0..<size {
-        let r = hypot(real[i], imagPart[i])
-        if r > 0 {
-          resultReal[i] = real[i] / r
-          resultImag[i] = imagPart[i] / r
+        let (re, im) = (real[i], imagPart[i])
+        if re.isInfinite != im.isInfinite {
+          // The infinite part outweighs the other one, whatever that is.
+          resultReal[i] = re.isInfinite ? (re > 0 ? 1 : -1) : 0
+          resultImag[i] = im.isInfinite ? (im > 0 ? 1 : -1) : 0
+        } else {
+          // Dividing inf by inf, or by NaN, gives the NaN that is wanted here.
+          let r = hypot(re, im)
+          if r != 0 {
+            resultReal[i] = re / r
+            resultImag[i] = im / r
+          }
         }
       }
 
       return NDArray.complexArray(shape: shape, real: resultReal, imag: resultImag)
     }
 
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size {
-      if real[i] > 0 { result[i] = 1 } else if real[i] < 0 { result[i] = -1 } else { result[i] = 0 }
+    let result = real.map { x -> Double in
+      if x > 0 { return 1 }
+      if x < 0 { return -1 }
+      return x == 0 ? 0 : x  // What is left is NaN.
     }
     return NDArray(shape: shape, data: result)
   }

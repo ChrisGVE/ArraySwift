@@ -211,7 +211,48 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
             NDArray.allclose(real, NDArray.complexArray(shape: [1], real: [3], imag: [1])))
     }
 
+    // MARK: - sign
+
+    func testSignOfRealSpecialValues() {
+        // numpy.sign([-numpy.inf, -3, -0.0, 0, 5e-324, numpy.inf, numpy.nan])
+        let r = NDArray(
+            [-Double.infinity, -3, -0.0, 0, .leastNonzeroMagnitude, .infinity, .nan]
+        ).sign().real
+        XCTAssertEqual(Array(r.prefix(6)), [-1, -1, 0, 0, 1, 1])
+        XCTAssertTrue(r[6].isNaN)
+    }
+
+    func testSignOfComplexSpecialValues() {
+        let inf = Double.infinity
+        let nan = Double.nan
+        let cases: [(Double, Double, Double, Double)] = [
+            // numpy.sign(complex(a, b)); two infinite parts, or a NaN, give nan+nanj
+            (3, 4, 0.6, 0.8), (0, 0, 0, 0),
+            (-inf, 2, -1, 0), (inf, -2, 1, 0), (2, -inf, 0, -1), (0, inf, 0, 1),
+            (inf, inf, nan, nan), (inf, -inf, nan, nan),
+            (nan, 1, nan, nan), (1, nan, nan, nan), (nan, nan, nan, nan),
+            // An infinite part decides even beside a NaN: numpy.sign(complex(inf, nan)) is 1+0j
+            (inf, nan, 1, 0), (nan, -inf, 0, -1),
+        ]
+        for (a, b, re, im) in cases {
+            let r = NDArray.complexArray(shape: [1], real: [a], imag: [b]).sign()
+            assertSame(r.real[0], re, "real part of sign(\(a), \(b))")
+            assertSame(r.imag![0], im, "imaginary part of sign(\(a), \(b))")
+        }
+    }
+
     // MARK: - Helpers
+
+    private func assertSame(
+        _ actual: Double, _ expected: Double, _ message: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        if expected.isNaN {
+            XCTAssertTrue(actual.isNaN, "\(actual): \(message)", file: file, line: line)
+        } else {
+            XCTAssertEqual(actual, expected, accuracy: 1e-15, message, file: file, line: line)
+        }
+    }
 
     private func assertClose(
         _ actual: [Double], _ expected: [Double],
