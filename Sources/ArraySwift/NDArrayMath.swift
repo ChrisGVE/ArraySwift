@@ -383,11 +383,7 @@ extension NDArray {
   /// - Parameter other: The x (denominator) array (broadcast-compatible).
   /// - Returns: Angles in radians in the range `[-π, π]`.
   public func arctan2(_ other: NDArray) -> NDArray {
-    let (y, x, resultShape) = broadcast(self, other)
-    var result = [Double](repeating: 0, count: y.size)
-    var count = Int32(y.size)
-    vvatan2(&result, y.real, x.real, &count)
-    return NDArray(shape: resultShape, data: result)
+    broadcastArctan2(self, other)
   }
 
   // MARK: - Hyperbolic Functions

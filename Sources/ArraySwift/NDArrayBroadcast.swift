@@ -224,6 +224,24 @@ internal func broadcastPower(_ a: NDArray, _ b: NDArray) -> NDArray {
   }
 }
 
+/// The angle of each point (`x`, `y`), from the real values of two arrays, with broadcasting.
+internal func broadcastArctan2(_ y: NDArray, _ x: NDArray) -> NDArray {
+  fillBroadcast(y, x) { py, px, out, run in
+    var n = Int32(run.count)
+    // vForce has no scalar form, but may write over its input. A repeated element is
+    // therefore spread over the output first.
+    if run.stepA == 0 {
+      out.update(repeating: py[0], count: run.count)
+      vvatan2(out, out, px, &n)
+    } else if run.stepB == 0 {
+      out.update(repeating: px[0], count: run.count)
+      vvatan2(out, py, out, &n)
+    } else {
+      vvatan2(out, py, px, &n)
+    }
+  }
+}
+
 /// Combine the real values of two arrays with `operation`, with broadcasting.
 @inline(__always)
 internal func broadcastMap(
@@ -475,52 +493,5 @@ private func selectRun(
     fill(1, 1, 1)
   } else {
     fill(run.stepA, run.stepB, run.stepC)
-  }
-}
-
-// MARK: - Materialised broadcasting
-
-/// Expand two arrays to their common shape.
-///
-/// For operations without a strided kernel. An operand that already has the
-/// common shape is returned as is, sharing its storage.
-internal func broadcast(_ a: NDArray, _ b: NDArray) -> (NDArray, NDArray, [Int]) {
-  if a.shape == b.shape { return (a, b, a.shape) }
-  let shape = BroadcastPlan(a.shape, b.shape).shape
-  return (broadcastTo(a, shape: shape), broadcastTo(b, shape: shape), shape)
-}
-
-/// Expand an array to `shape`, preserving its dtype.
-internal func broadcastTo(_ array: NDArray, shape: [Int]) -> NDArray {
-  if array.shape == shape { return array }
-  let plan = BroadcastPlan(array.shape, shape)
-  precondition(plan.shape == shape, "Cannot broadcast shape \(array.shape) to \(shape)")
-
-  let storage: ArrayStorage
-  switch array.storage {
-  case .float64(let d): storage = .float64(expand(d, plan))
-  case .int64(let d): storage = .int64(expand(d, plan))
-  case .bool(let d): storage = .bool(expand(d, plan))
-  case .date(let d): storage = .date(expand(d, plan))
-  case .complex128(let re, let im):
-    storage = .complex128(real: expand(re, plan), imag: expand(im, plan))
-  }
-  return NDArray(shape: shape, storage: storage)
-}
-
-/// Copy the plan's first operand into result order.
-private func expand<Element>(_ source: [Element], _ plan: BroadcastPlan) -> [Element] {
-  [Element](unsafeUninitializedCapacity: plan.size) { out, initialized in
-    source.withUnsafeBufferPointer { buffer in
-      plan.forEachRun { run in
-        let destination = out.baseAddress! + run.out
-        if run.stepA == 0 {
-          destination.initialize(repeating: buffer[run.a], count: run.count)
-        } else {
-          destination.initialize(from: buffer.baseAddress! + run.a, count: run.count)
-        }
-      }
-    }
-    initialized = plan.size
   }
 }
