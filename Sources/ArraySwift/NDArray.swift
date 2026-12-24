@@ -46,14 +46,22 @@ public enum ArrayDType: String, CaseIterable, Sendable {
   /// Whether this dtype represents integer values (int64 or bool).
   public var isInteger: Bool { self == .int64 || self == .bool }
 
-  /// Create dtype from string, defaulting to float64 for unknown values.
-  public init(from string: String?) {
+  /// Create a dtype from its name, in upper or lower case.
+  ///
+  /// - Parameter string: `float64` (also `float` and `double`), `int64` (`int`), `bool`
+  ///   (`boolean`), `complex128` (`complex`) or `date`. `nil` stands for `float64`, as `None`
+  ///   does in NumPy.
+  /// - Throws: `NDArrayError.invalidArgument` for any other name.
+  public init(from string: String?) throws {
     switch string?.lowercased() {
     case "complex128", "complex": self = .complex128
     case "int64", "int": self = .int64
     case "bool", "boolean": self = .bool
     case "date": self = .date
-    default: self = .float64
+    case "float64", "float", "double", nil: self = .float64
+    case let name?:
+      throw NDArrayError.invalidArgument(
+        operation: "ArrayDType", reason: "there is no dtype named \(name)")
     }
   }
 

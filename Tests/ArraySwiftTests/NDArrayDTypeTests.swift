@@ -44,14 +44,17 @@ final class NDArrayDTypeTests: XCTestCase {
         XCTAssertFalse(ArrayDType.date.isInteger)
     }
 
-    func testDTypeInit() {
-        XCTAssertEqual(ArrayDType(from: "int64"), .int64)
-        XCTAssertEqual(ArrayDType(from: "bool"), .bool)
-        XCTAssertEqual(ArrayDType(from: "date"), .date)
-        XCTAssertEqual(ArrayDType(from: "float64"), .float64)
-        XCTAssertEqual(ArrayDType(from: "complex128"), .complex128)
-        XCTAssertEqual(ArrayDType(from: nil), .float64)
-        XCTAssertEqual(ArrayDType(from: "unknown"), .float64)
+    func testDTypeInit() throws {
+        try XCTAssertEqual(ArrayDType(from: "int64"), .int64)
+        try XCTAssertEqual(ArrayDType(from: "bool"), .bool)
+        try XCTAssertEqual(ArrayDType(from: "date"), .date)
+        try XCTAssertEqual(ArrayDType(from: "float64"), .float64)
+        try XCTAssertEqual(ArrayDType(from: "complex128"), .complex128)
+        try XCTAssertEqual(ArrayDType(from: nil), .float64)
+        try XCTAssertEqual(ArrayDType(from: "Float"), .float64)
+        // numpy.dtype("unknown") raises, and numpy.dtype(None) is float64.
+        assertInvalidArgument(try ArrayDType(from: "unknown"), "ArrayDType")
+        assertInvalidArgument(try ArrayDType(from: ""), "ArrayDType")
     }
 
     // MARK: - Dtype Promotion Tests
