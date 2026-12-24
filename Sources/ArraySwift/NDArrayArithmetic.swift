@@ -794,13 +794,19 @@ extension NDArray {
   }
 
   /// Element-wise equality with scalar.
-  public func equal(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { $0 == scalar ? 1.0 : 0.0 }))
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func equal(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "equal")
+    return NDArray(shape: shape, storage: .float64(real.map { $0 == scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise inequality with scalar.
-  public func notEqual(_ scalar: Double) -> NDArray {
-    NDArray(shape: shape, storage: .float64(real.map { $0 != scalar ? 1.0 : 0.0 }))
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func notEqual(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "notEqual")
+    return NDArray(shape: shape, storage: .float64(real.map { $0 != scalar ? 1.0 : 0.0 }))
   }
 
   /// Element-wise less than with scalar.

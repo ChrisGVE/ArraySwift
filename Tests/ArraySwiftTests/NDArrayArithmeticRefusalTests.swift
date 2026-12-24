@@ -139,6 +139,7 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
             ("scalarDivide", { try dates.scalarDivide(1) }), ("power", { try dates.power(2) }),
             ("add", { try dates += 1 }), ("subtract", { try dates -= 1 }),
             ("multiply", { try dates *= 1 }), ("divide", { try dates /= 1 }),
+            ("equal", { try dates.equal(1) }), ("notEqual", { try dates.notEqual(1) }),
             ("less", { try dates.less(1) }), ("lessEqual", { try dates.lessEqual(1) }),
             ("greater", { try dates.greater(1) }),
             ("greaterEqual", { try dates.greaterEqual(1) }),

@@ -123,26 +123,22 @@ final class NDArrayProductTests: XCTestCase {
     // MARK: - Comparison with a scalar
 
     func testScalarComparisonsForEachDtype() throws {
-        let arrays = try [
-            NDArray([0.0, 1, 2]), NDArray(shape: [3], int64Data: [0, 1, 2]),
-            NDArray(shape: [3], dateIntervals: [0, 1, 2]),
-        ]
+        let arrays = try [NDArray([0.0, 1, 2]), NDArray(shape: [3], int64Data: [0, 1, 2])]
         for a in arrays {
-            assertEqual(a.equal(1), [3], [0, 1, 0])  // (np.arange(3) == 1).astype(float)
-            assertEqual(a.notEqual(1), [3], [1, 0, 1])
-            if a.dtype == .date { continue }  // no order between dates and numbers
+            try assertEqual(a.equal(1), [3], [0, 1, 0])  // (np.arange(3) == 1).astype(float)
+            try assertEqual(a.notEqual(1), [3], [1, 0, 1])
             try assertEqual(a.less(1), [3], [1, 0, 0])
             try assertEqual(a.lessEqual(1), [3], [1, 1, 0])
             try assertEqual(a.greater(1), [3], [0, 0, 1])
             try assertEqual(a.greaterEqual(1), [3], [0, 1, 1])
         }
         let flags = try NDArray(shape: [1, 2], boolData: [false, true])
-        assertEqual(flags.equal(1), [1, 2], [0, 1])  // (np.array([[False, True]]) == 1)
+        try assertEqual(flags.equal(1), [1, 2], [0, 1])  // (np.array([[False, True]]) == 1)
         try assertEqual(flags.less(1), [1, 2], [1, 0])
         // NaN differs from everything: (np.array([np.nan]) == np.nan), and so on
         let nan = NDArray([Double.nan])
-        assertEqual(nan.equal(.nan), [1], [0])
-        assertEqual(nan.notEqual(.nan), [1], [1])
+        try assertEqual(nan.equal(.nan), [1], [0])
+        try assertEqual(nan.notEqual(.nan), [1], [1])
         try assertEqual(nan.lessEqual(0), [1], [0])
         try assertEqual(nan.greaterEqual(0), [1], [0])
     }

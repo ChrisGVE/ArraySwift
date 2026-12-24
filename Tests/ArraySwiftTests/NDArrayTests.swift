@@ -857,8 +857,8 @@ final class NDArrayTests: XCTestCase {
     func testScalarComparisons() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
 
-        XCTAssertEqual(a.equal(3.0).real, [0, 0, 1, 0, 0])
-        XCTAssertEqual(a.notEqual(3.0).real, [1, 1, 0, 1, 1])
+        try XCTAssertEqual(a.equal(3.0).real, [0, 0, 1, 0, 0])
+        try XCTAssertEqual(a.notEqual(3.0).real, [1, 1, 0, 1, 1])
         try XCTAssertEqual(a.less(3.0).real, [1, 1, 0, 0, 0])
         try XCTAssertEqual(a.lessEqual(3.0).real, [1, 1, 1, 0, 0])
         try XCTAssertEqual(a.greater(3.0).real, [0, 0, 0, 1, 1])
