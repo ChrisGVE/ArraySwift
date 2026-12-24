@@ -229,6 +229,10 @@ final class NDArrayReductionRefusalTests: XCTestCase {
             let rows = try NDArray.zeros([1 << 40, 0], dtype: dtype)
             try XCTAssertEqual(rows[0..<(1 << 40), 0..<0].shape, [1 << 40, 0])
         }
+        let (long, none) = try (NDArray.zeros([1 << 40, 0]), NDArray.zeros([0, 0]))
+        try XCTAssertEqual(long.inner(none).shape, [1 << 40, 0])
+        try XCTAssertEqual(long.dot(none).shape, [1 << 40, 0])
+        try XCTAssertEqual(NDArray.zeros([1 << 40, 1, 0]).dot(none).shape, [1 << 40, 1, 0])
         let a = try NDArray.zeros([0, 1 << 40])
         try XCTAssertEqual(a.diff(n: (1 << 40) - 1, axis: 1).shape, [0, 1])
         try XCTAssertEqual(a.diff(n: 2, axis: 1).shape, [0, (1 << 40) - 2])

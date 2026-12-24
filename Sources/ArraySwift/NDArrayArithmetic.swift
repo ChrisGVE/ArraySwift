@@ -45,7 +45,8 @@ extension NDArray {
   ///
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.unsupportedDtype` if both arrays hold dates; `NDArrayError.dtypeMismatch`
-  ///   if one does and the other is neither `.int64` nor `.bool`.
+  ///   if one does and the other is neither `.int64` nor `.bool`;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func add(_ other: NDArray) throws -> NDArray {
     try arithmetic(.add, other)
   }
@@ -58,7 +59,8 @@ extension NDArray {
   ///
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.unsupportedDtype` if both arrays are `.bool`; `NDArrayError.dtypeMismatch`
-  ///   for dates and anything but dates, or integers on the right.
+  ///   for dates and anything but dates, or integers on the right;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func subtract(_ other: NDArray) throws -> NDArray {
     try arithmetic(.subtract, other)
   }
@@ -155,8 +157,8 @@ extension NDArray {
   /// - Returns: An `NDArray` where each element is `self[i] ** other[i]`.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
   ///   `NDArrayError.invalidArgument` for a negative exponent if both arrays are integers,
-  ///   because the result would not be; `NDArrayError.broadcastFailure` if the shapes are
-  ///   incompatible.
+  ///   because the result would not be, or if the result would be too large;
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
   public func power(_ other: NDArray) throws -> NDArray {
     try refuse(.date, operation: "power")
     try other.refuse(.date, operation: "power")
@@ -312,7 +314,8 @@ extension NDArray {
   /// - For N-D arrays: sum product over last axis of a and second-to-last of b
   /// - If either has no dimensions: every element times that single value
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
-  ///   `NDArrayError.shapeMismatch` if the lengths of the contracted dimensions differ.
+  ///   `NDArrayError.shapeMismatch` if the lengths of the contracted dimensions differ;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func dot(_ other: NDArray) throws -> NDArray {
     try refuse(.date, operation: "dot")
     try other.refuse(.date, operation: "dot")
@@ -365,8 +368,9 @@ extension NDArray {
   /// Matrix multiplication (2D x 2D). Supports complex arrays.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
-  ///   `NDArrayError.invalidArgument` if either is not 2-D; `NDArrayError.shapeMismatch` if the
-  ///   first has another number of columns than the second has rows.
+  ///   `NDArrayError.invalidArgument` if either is not 2-D or the result would be too large;
+  ///   `NDArrayError.shapeMismatch` if the first has another number of columns than the
+  ///   second has rows.
   public func matmul(_ other: NDArray) throws -> NDArray {
     try refuse(.date, operation: "matmul")
     try other.refuse(.date, operation: "matmul")
@@ -486,6 +490,7 @@ extension NDArray {
     }
     if resultShape.isEmpty { resultShape = [1] }
     let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: "dot")
+    guard resultSize > 0 else { return NDArray(shape: resultShape, storage: .float64([])) }
 
     let k = shape[aLastAxis]  // contracting dimension
 
@@ -573,7 +578,8 @@ extension NDArray {
   /// - Parameter other: Second operand. Last dimensions must match.
   /// - Returns: A new `NDArray` inner product.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
-  ///   `NDArrayError.shapeMismatch` if the last dimensions differ in length.
+  ///   `NDArrayError.shapeMismatch` if the last dimensions differ in length;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func inner(_ other: NDArray) throws -> NDArray {
     try refuse(.date, operation: "inner")
     try other.refuse(.date, operation: "inner")
@@ -593,6 +599,7 @@ extension NDArray {
     }
     if resultShape.isEmpty { resultShape = [1] }
     let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: "inner")
+    guard resultSize > 0 else { return NDArray(shape: resultShape, storage: .float64([])) }
 
     let k = shape[ndim - 1]  // contracting dimension
     let aOuterSize = shape.dropLast().reduce(1, *)

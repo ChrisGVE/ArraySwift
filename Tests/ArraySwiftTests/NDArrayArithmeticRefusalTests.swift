@@ -308,7 +308,16 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
                     // NumPy accepts bool += bool and bool *= bool, which give float64 here,
                     // and refuses the others for any array on the left. The same holds for
                     // the date += int64 above.
-                    XCTAssertThrowsError(try operation(&a, b), "\(left) \(name) \(right)")
+                    if left == .bool && name != "-=" {
+                        assertRefused(
+                            try operation(&a, b),
+                            .dtypeMismatch(operation: name, lhs: .bool, rhs: .float64))
+                    } else {
+                        let refusals = ["+=": "add", "-=": "subtract", "*=": "multiply", "/=": "divide"]
+                        assertRefused(
+                            try operation(&a, b),
+                            .unsupportedDtype(operation: refusals[name] ?? "", dtype: left))
+                    }
                     XCTAssertEqual(a, try NDArray.ones([2], dtype: left), "changed by \(name)")
                 } else {
                     XCTAssertNoThrow(try operation(&a, b), "\(left) \(name) \(right)")

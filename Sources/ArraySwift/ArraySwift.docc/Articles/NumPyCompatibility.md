@@ -76,15 +76,15 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 
 | Mistake | NumPy | ArraySwift |
 |---|---|---|
-| Wrong number of elements for a shape | `ValueError` | ``NDArrayError/invalidShape(shape:dataCount:)`` |
+| Wrong number of elements for a shape, also a negative dimension if the elements are given | `ValueError` | ``NDArrayError/invalidShape(shape:dataCount:)`` |
 | Shapes that do not broadcast | `ValueError` | ``NDArrayError/broadcastFailure(shapes:)`` |
 | Shapes that do not fit a product, a join or a mask | `ValueError`, `IndexError` | ``NDArrayError/shapeMismatch(operation:shapes:)`` |
 | An axis that does not exist | `AxisError` | ``NDArrayError/invalidAxis(axis:ndim:)`` |
 | An index that does not exist | `IndexError` | ``NDArrayError/indexOutOfBounds(index:size:)`` |
-| A dtype the function does not support | `TypeError` | ``NDArrayError/unsupportedDtype(operation:dtype:)`` |
-| Dates together with numbers | `TypeError` | ``NDArrayError/dtypeMismatch(operation:lhs:rhs:)`` |
+| A dtype the function does not support, also dates with a single number | `TypeError` | ``NDArrayError/unsupportedDtype(operation:dtype:)`` |
+| An array of dates together with an array of numbers | `TypeError` | ``NDArrayError/dtypeMismatch(operation:lhs:rhs:)`` |
 | The minimum or a percentile of nothing | `ValueError`, `IndexError` | ``NDArrayError/insufficientSize(operation:size:requirement:)`` |
-| A negative dimension, a result too large for the memory, or any other argument out of its range | `ValueError`, `OverflowError` | ``NDArrayError/invalidArgument(operation:reason:)`` |
+| A negative dimension in `zeros` and its kind, a result too large for the memory, or any other argument out of its range | `ValueError`, `OverflowError` | ``NDArrayError/invalidArgument(operation:reason:)`` |
 | `log(-1)`, `1 / 0`, `std` with too large a `ddof` | `RuntimeWarning` | `NaN` or infinity |
 
 ## Known Differences from NumPy
