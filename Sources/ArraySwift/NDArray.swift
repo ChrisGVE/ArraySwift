@@ -220,39 +220,25 @@ public struct NDArray: Sendable {
   /// For `float64` and `date` arrays this is the actual stored data. For `int64`
   /// and `bool` arrays the integer values are cast to `Double` on each access.
   /// For `complex128` arrays this returns the real component buffer.
+  ///
+  /// Read-only, because a Swift property that can be assigned to cannot refuse a buffer of
+  /// the wrong length. Write elements with ``set(_:at:)-(Double,Int...)``, or make a new array
+  /// from a whole buffer: `try NDArray(shape: a.shape, data: buffer)`.
   public var real: [Double] {
-    get {
-      switch storage {
-      case .float64(let d): return d
-      case .int64(let d): return d.map { Double($0) }
-      case .bool(let d): return d.map { Double($0) }
-      case .complex128(let r, _): return r
-      case .date(let d): return d
-      }
-    }
-    set {
-      switch storage {
-      case .float64: storage = .float64(newValue)
-      case .complex128(_, let im): storage = .complex128(real: newValue, imag: im)
-      case .date: storage = .date(newValue)
-      default:
-        // int64/bool: store as float64 when set via real accessor
-        storage = .float64(newValue)
-      }
+    switch storage {
+    case .float64(let d): return d
+    case .int64(let d): return d.map { Double($0) }
+    case .bool(let d): return d.map { Double($0) }
+    case .complex128(let r, _): return r
+    case .date(let d): return d
     }
   }
 
-  /// Imaginary part for `.complex128` arrays; `nil` for all other dtypes.
+  /// Imaginary part for `.complex128` arrays; `nil` for all other dtypes. Read-only, as
+  /// ``real`` is.
   public var imag: [Double]? {
-    get {
-      if case .complex128(_, let im) = storage { return im }
-      return nil
-    }
-    set {
-      if case .complex128(let r, _) = storage, let newImag = newValue {
-        storage = .complex128(real: r, imag: newImag)
-      }
-    }
+    if case .complex128(_, let im) = storage { return im }
+    return nil
   }
 
   /// Number of dimensions (axes) in the array. Equivalent to NumPy's `ndarray.ndim`.
@@ -265,10 +251,7 @@ public struct NDArray: Sendable {
   public var isComplex: Bool { dtype.isComplex }
 
   /// Backward-compatibility alias for `real`. Equivalent to accessing the real part directly.
-  public var data: [Double] {
-    get { real }
-    set { real = newValue }
-  }
+  public var data: [Double] { real }
 
   // MARK: - Typed data accessors
 

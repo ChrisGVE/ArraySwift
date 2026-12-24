@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   let v = try a[0, 1]
   ```
 
+- `real`, `imag` and `data` are read-only. They took a buffer of any length, and one of the
+  wrong length stopped the program later. Write elements with `set(_:at:)`, or make a new
+  array: `try NDArray(shape: a.shape, data: buffer)`
 - Without `try`, as they cannot fail: properties, `==`, `copy`, `flatten`, `ravel`,
   `transpose()`, `T`, `squeeze()`, `zerosLike` and its kind, `promoteToComplex` and the
   initializer from a `[Double]`
