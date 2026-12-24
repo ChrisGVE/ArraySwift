@@ -1040,3 +1040,8 @@ extension NDArray {
     return normalized
   }
 }
+
+// MARK: - Type Alias for backward compatibility
+
+/// Backward compatibility alias - ArrayData was the internal name
+public typealias ArrayData = NDArray
