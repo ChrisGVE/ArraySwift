@@ -190,7 +190,8 @@ extension NDArray {
   ///   - axis: Axis along which to concatenate (default `0`). Supports negative indexing.
   /// - Returns: A new `NDArray` whose `axis` dimension is the sum of the input dimensions.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.invalidArgument` if `arrays` is empty or its arrays have no dimensions;
+  ///   `NDArrayError.invalidArgument` if `arrays` is empty, if its arrays have no dimensions or
+  ///   if the result would be too large;
   ///   `NDArrayError.shapeMismatch` if the shapes do not match; `NDArrayError.dtypeMismatch` if
   ///   only some of the arrays hold dates.
   public static func concatenate(_ arrays: [NDArray], axis: Int = 0) throws -> NDArray {
@@ -271,8 +272,8 @@ extension NDArray {
   ///     indexing.
   /// - Returns: A new `NDArray` with one additional dimension of size `arrays.count`.
   /// - Throws: `NDArrayError.invalidAxis` if `axis` is not a position in the result;
-  ///   `NDArrayError.invalidArgument` if `arrays` is empty; `NDArrayError.shapeMismatch` if the
-  ///   shapes do not match; `NDArrayError.dtypeMismatch` if only some of the arrays hold dates.
+  ///   `NDArrayError.invalidArgument` if `arrays` is empty or the result would be too large;
+  ///   `NDArrayError.shapeMismatch` if the shapes do not match; `NDArrayError.dtypeMismatch` if only some of the arrays hold dates.
   public static func stack(_ arrays: [NDArray], axis: Int = 0) throws -> NDArray {
     guard let first = arrays.first else {
       throw NDArrayError.invalidArgument(operation: "stack", reason: "needs at least one array")

@@ -60,7 +60,8 @@ extension NDArray {
   /// NDArray otherwise (1.0 = true, 0.0 = false). Correctly handles complex arrays
   /// by treating an element as truthy if either real or imaginary part is non-zero.
   ///
-  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalAnd(_ other: NDArray) throws -> NDArray {
     try logical(other) { $0 && $1 }
   }
@@ -70,7 +71,8 @@ extension NDArray {
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise. Correctly handles complex arrays.
   ///
-  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalOr(_ other: NDArray) throws -> NDArray {
     try logical(other) { $0 || $1 }
   }
@@ -80,7 +82,8 @@ extension NDArray {
   /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
   /// NDArray otherwise. Correctly handles complex arrays.
   ///
-  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalXor(_ other: NDArray) throws -> NDArray {
     try logical(other) { $0 != $1 }
   }
@@ -193,8 +196,9 @@ extension NDArray {
   ///
   /// - Parameter other: Another `.date` array with the same shape.
   /// - Returns: A `.float64` NDArray of differences (seconds).
-  /// - Throws: `NDArrayError.dtypeMismatch` if `other` is not `.date`;
-  ///   `NDArrayError.shapeMismatch` if shapes differ.
+  /// - Throws: `NDArrayError.unsupportedDtype` if this array is not `.date`;
+  ///   `NDArrayError.dtypeMismatch` if `other` is not; `NDArrayError.shapeMismatch` if the
+  ///   shapes differ.
   public func subtractDates(_ other: NDArray) throws -> NDArray {
     guard case .date(let da) = storage else {
       throw NDArrayError.unsupportedDtype(operation: "subtractDates", dtype: dtype)
@@ -217,7 +221,8 @@ extension NDArray {
   /// - Parameter other: Array to add.
   /// - Returns: A new NDArray with the promoted dtype.
   /// - Throws: `NDArrayError.dtypeMismatch` if either array holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func addArray(_ other: NDArray) throws -> NDArray {
     if dtype == .date || other.dtype == .date {
       throw NDArrayError.dtypeMismatch(operation: "addArray", lhs: dtype, rhs: other.dtype)

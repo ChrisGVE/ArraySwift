@@ -40,8 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wrong length stopped the program later. Write elements with `set(_:at:)`, or make a new
   array: `try NDArray(shape: a.shape, data: buffer)`
 - Without `try`, as they cannot fail: properties, `==`, `copy`, `flatten`, `ravel`,
-  `transpose()`, `T`, `squeeze()`, `zerosLike` and its kind, `promoteToComplex` and the
-  initializer from a `[Double]`
+  `transpose()`, `T`, `squeeze()`, `zerosLike` and its kind, `promoteToComplex`,
+  `realPart()`, `imagPart()`, `isnan()`, `isinf()`, `isfinite()`, `argsort()`, `all()`,
+  `any()`, a range of flat indices such as `a[1..<3]`, and the initializer from a `[Double]`
 - `NDArrayError` has two more cases: `invalidArgument(operation:reason:)` and
   `indexOutOfBounds(index:size:)`. A `switch` over the cases needs them, or a `default`
 - `+=`, `-=`, `*=` and `/=` with an array throw if the result has another shape or dtype than
@@ -52,10 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `floor`, `ceil`, `trunc`, `arctan2`, `mod` and `floorMod` throw for complex arrays, whose
   imaginary part they dropped. Writing a complex element into a real array throws as well
 - These returned a value for a mistake and now throw: `concatenate([])`, `stack([])`,
-  `geomspace` from or to 0, `percentile` and `quantile` of an empty array or outside their
-  range, `squeeze(axis:)` of an axis longer than 1, `expandDims` beyond the last axis,
-  `tile` with a negative count, `flatIndex` with fewer indices than dimensions, a mask of another shape with the same number of elements, and
-  `allclose` for shapes that do not broadcast
+  `geomspace` from or to 0, `percentile` and `quantile` of an empty, complex or bool array
+  or outside their range, `ptp` and `sign` of a bool array, `isposinf` and `isneginf` of a
+  complex array, `squeeze(axis:)` of an axis that is missing or longer than 1, `expandDims`
+  beyond the last axis, `tile` with a negative count, `flatIndex` with fewer indices than
+  dimensions, a mask of another shape with the same number of elements, `allclose` for shapes
+  that do not broadcast, and `ArrayDType(from:)` with an unknown name, which gave `.float64`
 - These stopped the program or gave another result, and now give what NumPy gives:
   `geomspace` between bounds of opposite sign (`NaN` between them), `variance` and `std`
   with a `ddof` as large as the number of elements, `clip` with `min` above `max`,
@@ -64,7 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   negative length in `reshape`, which is inferred
 
 ### Fixed
-- Writing a scalar through a subscript, `booleanSet`, `maskSet` or `setReal` no longer
+- Writing a scalar with `set(_:at:)`, `booleanSet`, `maskSet` or `setReal` no longer
   turns the array into `.float64`: complex arrays keep their imaginary data, and int64
   and bool arrays keep their dtype. An int64 array truncates the value toward zero
 - `mean()`, `variance()` and `std()` of an empty array return `NaN`; `min()`, `max()`,

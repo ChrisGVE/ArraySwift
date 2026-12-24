@@ -380,7 +380,8 @@ extension NDArray {
   /// - Parameter other: The x (denominator) array (broadcast-compatible).
   /// - Returns: Angles in radians in the range `[-π, π]`.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func arctan2(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "arctan2")
     try other.refuse(.complex128, .date, operation: "arctan2")

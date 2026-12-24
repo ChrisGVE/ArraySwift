@@ -76,7 +76,7 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 
 | Mistake | NumPy | ArraySwift |
 |---|---|---|
-| Wrong number of elements for a shape, or a negative dimension | `ValueError` | ``NDArrayError/invalidShape(shape:dataCount:)`` |
+| Wrong number of elements for a shape | `ValueError` | ``NDArrayError/invalidShape(shape:dataCount:)`` |
 | Shapes that do not broadcast | `ValueError` | ``NDArrayError/broadcastFailure(shapes:)`` |
 | Shapes that do not fit a product, a join or a mask | `ValueError`, `IndexError` | ``NDArrayError/shapeMismatch(operation:shapes:)`` |
 | An axis that does not exist | `AxisError` | ``NDArrayError/invalidAxis(axis:ndim:)`` |
@@ -84,7 +84,7 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 | A dtype the function does not support | `TypeError` | ``NDArrayError/unsupportedDtype(operation:dtype:)`` |
 | Dates together with numbers | `TypeError` | ``NDArrayError/dtypeMismatch(operation:lhs:rhs:)`` |
 | The minimum or a percentile of nothing | `ValueError`, `IndexError` | ``NDArrayError/insufficientSize(operation:size:requirement:)`` |
-| Any other argument out of its range | `ValueError`, `OverflowError` | ``NDArrayError/invalidArgument(operation:reason:)`` |
+| A negative dimension, a result too large for the memory, or any other argument out of its range | `ValueError`, `OverflowError` | ``NDArrayError/invalidArgument(operation:reason:)`` |
 | `log(-1)`, `1 / 0`, `std` with too large a `ddof` | `RuntimeWarning` | `NaN` or infinity |
 
 ## Known Differences from NumPy
@@ -98,7 +98,7 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 7. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `try NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy.
 8. **Remainders are `float64`**: `mod` and `floorMod` convert `int64` arrays to `Double`. A zero divisor gives `NaN`, where NumPy gives 0, and integers above 2^53 lose digits.
 9. **Elements are written with a method**: NumPy's `a[0, 1] = 5` is `try a.set(5, at: 0, 1)`, because a Swift subscript that can be assigned to cannot throw. For the same reason `real`, `imag` and `data` are read-only: `a.real = b` is `a = try NDArray(shape: a.shape, data: b)`.
-10. **In-place operators follow the dtypes of ArraySwift**: `a += b` throws if the result of `a + b` has another shape or dtype than `a`. As in NumPy, `a /= b` throws for `int64` arrays. Unlike in NumPy, `a += b` also throws for two `bool` arrays, whose sum is `.float64` here, and for a date array and an `int64` array of seconds.
+10. **In-place operators follow the dtypes of ArraySwift**: `a += b` throws if the result of `a + b` has another shape or dtype than `a`. As in NumPy, `a /= b` throws for `int64` arrays. Unlike in NumPy, `a += b` and `a *= b` also throw for two `bool` arrays, whose sum and product are `.float64` here, and `a += b` throws for a date array and an `int64` array of seconds.
 
 ## Not Implemented
 

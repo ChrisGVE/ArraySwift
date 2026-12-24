@@ -69,7 +69,8 @@ extension NDArray {
   /// broadcasting, complex, int64, and bool arrays.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func multiply(_ other: NDArray) throws -> NDArray {
     try arithmetic(.multiply, other)
   }
@@ -81,7 +82,8 @@ extension NDArray {
   /// quotients use ``floorDivide(_:)``. Supports broadcasting.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func divide(_ other: NDArray) throws -> NDArray {
     try arithmetic(.divide, other)
   }
@@ -256,7 +258,8 @@ extension NDArray {
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: An `NDArray` of whole quotients.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func floorDivide(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "floorDivide")
     try other.refuse(.complex128, .date, operation: "floorDivide")
@@ -274,7 +277,8 @@ extension NDArray {
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: A real `NDArray` of remainders.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func mod(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "mod")
     try other.refuse(.complex128, .date, operation: "mod")
@@ -288,7 +292,8 @@ extension NDArray {
   /// - Parameter other: Divisor array (broadcast-compatible).
   /// - Returns: A real `NDArray` of floor remainders.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func floorMod(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "floorMod")
     try other.refuse(.complex128, .date, operation: "floorMod")
@@ -726,7 +731,8 @@ extension NDArray {
   /// Returns NDArray with 1.0 where equal, 0.0 where not equal.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func equal(_ other: NDArray) throws -> NDArray {
     try requireDatesOnlyWithDates(other, operation: "equal")
     guard isComplex || other.isComplex else {
@@ -742,7 +748,8 @@ extension NDArray {
   /// For complex arrays, checks both real and imaginary parts.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func notEqual(_ other: NDArray) throws -> NDArray {
     try requireDatesOnlyWithDates(other, operation: "notEqual")
     guard isComplex || other.isComplex else {
@@ -757,7 +764,8 @@ extension NDArray {
   /// Returns NDArray with 1.0 where a < b, 0.0 otherwise.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func less(_ other: NDArray) throws -> NDArray {
     try requireDatesOnlyWithDates(other, operation: "less")
     return try broadcastMap(self, other) { $0 < $1 ? 1.0 : 0.0 }
@@ -767,7 +775,8 @@ extension NDArray {
   /// Returns NDArray with 1.0 where a <= b, 0.0 otherwise.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func lessEqual(_ other: NDArray) throws -> NDArray {
     try requireDatesOnlyWithDates(other, operation: "lessEqual")
     return try broadcastMap(self, other) { $0 <= $1 ? 1.0 : 0.0 }
@@ -777,7 +786,8 @@ extension NDArray {
   /// Returns NDArray with 1.0 where a > b, 0.0 otherwise.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func greater(_ other: NDArray) throws -> NDArray {
     try requireDatesOnlyWithDates(other, operation: "greater")
     return try broadcastMap(self, other) { $0 > $1 ? 1.0 : 0.0 }
@@ -787,7 +797,8 @@ extension NDArray {
   /// Returns NDArray with 1.0 where a >= b, 0.0 otherwise.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func greaterEqual(_ other: NDArray) throws -> NDArray {
     try requireDatesOnlyWithDates(other, operation: "greaterEqual")
     return try broadcastMap(self, other) { $0 >= $1 ? 1.0 : 0.0 }
@@ -849,7 +860,8 @@ extension NDArray {
   /// Preserves complex dtype if either x or y is complex.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of `x` and `y` holds dates;
-  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible.
+  ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public static func `where`(_ condition: NDArray, _ x: NDArray, _ y: NDArray) throws -> NDArray {
     try x.requireDatesOnlyWithDates(y, operation: "where")
     return try broadcastSelect(condition, x, y)

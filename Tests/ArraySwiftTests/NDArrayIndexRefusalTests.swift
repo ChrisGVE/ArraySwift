@@ -166,7 +166,8 @@ final class NDArrayIndexRefusalTests: XCTestCase {
                 assertRefused(try a.maskSet(mask, value: 1), refusal("booleanSet mask"))
                 assertRefused(try a.booleanSetInt64(mask, to: 1), refusal("booleanSetInt64 mask"))
             }
-            // a[numpy.ones(shape, bool)] raises for each of these shapes.
+            // a[numpy.ones(shape, bool)] raises for each of these shapes but [0]: NumPy lets a
+            // mask cover the leading dimensions only.
             for shape in [[5], [7], [6], [3, 2], [2, 3, 1], [0]] {
                 let mask = try NDArray.ones(shape, dtype: .bool)
                 let refusal = { NDArrayError.shapeMismatch(operation: $0, shapes: [[2, 3], shape]) }

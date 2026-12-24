@@ -291,7 +291,7 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
             (.int64, .bool, ["/="]), (.bool, .int64, ["+=", "-=", "*=", "/="]),
             (.bool, .float64, ["+=", "-=", "*=", "/="]), (.bool, .bool, ["/="]),
             (.float64, .complex128, ["+=", "-=", "*=", "/="]), (.float64, .int64, []),
-            (.complex128, .float64, []), (.date, .date, ["-="]),
+            (.complex128, .float64, []), (.date, .date, ["-="]), (.date, .int64, ["+=", "-="]),
         ]
         for (left, right, names) in refused {
             for (name, operation) in inPlace {
@@ -304,7 +304,13 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
                         }
                     }
                     XCTAssertEqual(a, try NDArray.ones([2], dtype: left), "changed by \(name)")
-                } else if left != .bool && left != .date {
+                } else if left == .bool || left == .date {
+                    // NumPy accepts bool += bool and bool *= bool, which give float64 here,
+                    // and refuses the others for any array on the left. The same holds for
+                    // the date += int64 above.
+                    XCTAssertThrowsError(try operation(&a, b), "\(left) \(name) \(right)")
+                    XCTAssertEqual(a, try NDArray.ones([2], dtype: left), "changed by \(name)")
+                } else {
                     XCTAssertNoThrow(try operation(&a, b), "\(left) \(name) \(right)")
                     XCTAssertEqual(a.dtype, left)
                 }
