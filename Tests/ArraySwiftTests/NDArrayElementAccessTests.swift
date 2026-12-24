@@ -104,11 +104,11 @@ final class NDArrayElementAccessTests: XCTestCase {
 
     /// The position of an index tuple is its dot product with the strides.
     func testFlatIndexMatchesStrides() throws {
-        for shape in [[5], [2, 3], [4, 1, 3], [2, 3, 4, 5], [1, 1], [3, 0, 2]] {
+        for shape in [[], [5], [2, 3], [4, 1, 3], [2, 3, 4, 5], [1, 1]] {
             let a = try NDArray.zeros(shape)
-            // The empty tuple and leading indices alone address the start of a block.
-            for length in 0...shape.count {
-                let indices = shape.prefix(length).map { max($0 - 1, 0) }
+            for last in 0...shape.count {
+                // The last element along the first dimensions, the first along the others
+                let indices = shape.enumerated().map { $0.offset < last ? $0.element - 1 : 0 }
                 let expected = zip(indices, a.strides).reduce(0) { $0 + $1.0 * $1.1 }
                 try XCTAssertEqual(a.flatIndex(indices), expected, "\(indices) in \(shape)")
             }

@@ -63,10 +63,14 @@ final class NDArrayIndexRefusalTests: XCTestCase {
         assertRefused(try a.flatIndex([2, 0]), .indexOutOfBounds(index: 2, size: 2))
         assertRefused(try a.flatIndex([0, 3]), .indexOutOfBounds(index: 3, size: 3))
         assertRefused(try a.flatIndex([-1, 0]), .indexOutOfBounds(index: -1, size: 2))
-        assertRefused(try a.flatIndex([.max]), .indexOutOfBounds(index: .max, size: 2))
-        assertInvalidArgument(try a.flatIndex([0, 0, 0]), "flatIndex")
+        assertRefused(try a.flatIndex([.max, 0]), .indexOutOfBounds(index: .max, size: 2))
+        for indices in [[], [0], [0, 0, 0]] {
+            assertInvalidArgument(try a.flatIndex(indices), "flatIndex")
+        }
         assertRefused(
             try NDArray.zeros([0]).flatIndex([1]), .indexOutOfBounds(index: 1, size: 0))
+        assertRefused(
+            try NDArray.zeros([0]).flatIndex([0]), .indexOutOfBounds(index: 0, size: 0))
     }
 
     // MARK: - Values that an array cannot store

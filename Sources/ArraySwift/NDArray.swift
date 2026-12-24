@@ -304,28 +304,25 @@ public struct NDArray: Sendable {
   }
 
   /// Convert a multi-dimensional index to a flat (linear) storage index.
-  /// - Parameter indices: One index per dimension, counted from 0. Missing ones at the end
-  ///   stand for 0.
+  ///
+  /// Equivalent to NumPy's `numpy.ravel_multi_index`.
+  ///
+  /// - Parameter indices: One index per dimension, counted from 0.
   /// - Returns: The corresponding flat index into `real` (and `imag`).
-  /// - Throws: `NDArrayError.invalidArgument` if there are more indices than dimensions;
+  /// - Throws: `NDArrayError.invalidArgument` if the number of indices is not `ndim`;
   ///   `NDArrayError.indexOutOfBounds` for a negative index or one past its dimension.
   public func flatIndex(_ indices: [Int]) throws -> Int {
-    guard indices.count <= ndim else {
+    guard indices.count == ndim else {
       throw NDArrayError.invalidArgument(
         operation: "flatIndex", reason: "\(indices.count) indices for an array of shape \(shape)")
     }
     // Scale by each dimension in turn, which needs no `strides` array.
     var index = 0
     for d in 0..<indices.count {
-      // Index 0 is where a dimension begins, also one of length 0.
-      guard indices[d] == 0 || indices[d] > 0 && indices[d] < shape[d] else {
+      guard indices[d] >= 0 && indices[d] < shape[d] else {
         throw NDArrayError.indexOutOfBounds(index: indices[d], size: shape[d])
       }
       index = index * shape[d] + indices[d]
-    }
-    // Dimensions without an index stay at 0 but still scale the ones before them.
-    for d in indices.count..<shape.count {
-      index *= shape[d]
     }
     return index
   }

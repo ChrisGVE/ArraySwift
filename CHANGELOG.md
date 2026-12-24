@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - These returned a value for a mistake and now throw: `concatenate([])`, `stack([])`,
   `geomspace` from or to 0, `percentile` and `quantile` of an empty array or outside their
   range, `squeeze(axis:)` of an axis longer than 1, `expandDims` beyond the last axis,
-  `tile` with a negative count, a mask of another shape with the same number of elements, and
+  `tile` with a negative count, `flatIndex` with fewer indices than dimensions, a mask of another shape with the same number of elements, and
   `allclose` for shapes that do not broadcast
 - These stopped the program or gave another result, and now give what NumPy gives:
   `geomspace` between bounds of opposite sign (`NaN` between them), `variance` and `std`
