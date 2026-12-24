@@ -58,7 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   complex array, `squeeze(axis:)` of an axis that is missing or longer than 1, `expandDims`
   beyond the last axis, `tile` with a negative count, `flatIndex` with fewer indices than
   dimensions, a mask of another shape with the same number of elements, `allclose` for shapes
-  that do not broadcast, and `ArrayDType(from:)` with an unknown name, which gave `.float64`
+  that do not broadcast, and `ArrayDType(from:)` with a
+  name of no dtype here, such as `float32`, which gave `.float64`
 - These stopped the program or gave another result, and now give what NumPy gives:
   `geomspace` between bounds of opposite sign (`NaN` between them), `variance` and `std`
   with a `ddof` as large as the number of elements, `clip` with `min` above `max`,

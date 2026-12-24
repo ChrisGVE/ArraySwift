@@ -52,6 +52,14 @@ final class NDArrayDTypeTests: XCTestCase {
         try XCTAssertEqual(ArrayDType(from: "complex128"), .complex128)
         try XCTAssertEqual(ArrayDType(from: nil), .float64)
         try XCTAssertEqual(ArrayDType(from: "Float"), .float64)
+        // The short names of NumPy
+        for (name, dtype) in [
+            ("f8", ArrayDType.float64), ("i8", .int64), ("b1", .bool), ("c16", .complex128),
+        ] {
+            try XCTAssertEqual(ArrayDType(from: name), dtype)
+        }
+        // NumPy has float32, ArraySwift does not.
+        assertInvalidArgument(try ArrayDType(from: "float32"), "ArrayDType")
         // numpy.dtype("unknown") raises, and numpy.dtype(None) is float64.
         assertInvalidArgument(try ArrayDType(from: "unknown"), "ArrayDType")
         assertInvalidArgument(try ArrayDType(from: ""), "ArrayDType")
