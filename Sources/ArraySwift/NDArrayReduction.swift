@@ -54,7 +54,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce. The result has one fewer dimension.
   /// - Returns: An `NDArray` with the specified axis reduced.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func sum(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "sum")
     let real = self.real
@@ -128,7 +129,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func prod(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "prod")
     let real = self.real
@@ -191,7 +193,8 @@ extension NDArray {
   /// - Parameter axis: Axis to reduce.
   /// - Returns: An `NDArray` with the specified axis reduced.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func mean(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "mean")
     let real = self.real
@@ -272,7 +275,8 @@ extension NDArray {
   ///   - ddof: Delta degrees of freedom (default 0 for population variance).
   ///     The divisor is the length of `axis` minus `ddof`, but never less than 0.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func variance(axis: Int, ddof: Int = 0) throws -> NDArray {
     try refuse(.date, operation: "variance")
     let divisor = try NDArray.degreesOfFreedom(shape[normalizeAxis(axis)], ddof: ddof)
@@ -334,7 +338,8 @@ extension NDArray {
   ///   - ddof: Delta degrees of freedom (default `0` for population std).
   /// - Returns: An `NDArray` of standard deviations with the specified axis removed.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.unsupportedDtype` if the array holds dates.
+  ///   `NDArrayError.unsupportedDtype` if the array holds dates;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func std(axis: Int, ddof: Int = 0) throws -> NDArray {
     try refuse(.date, operation: "std")
     let v = try variance(axis: axis, ddof: ddof)
@@ -678,9 +683,9 @@ extension NDArray {
     try NDArray.requireOrder(n)
     if n == 0 { return self }
     let ax = try normalizeAxis(axis)
-    guard shape[ax] > n else {
+    guard size > 0, shape[ax] > n else {
       var zeroShape = shape
-      zeroShape[ax] = 0
+      zeroShape[ax] = Swift.max(0, shape[ax] - n)
       if isComplex {
         return NDArray(shape: zeroShape, storage: .complex128(real: [], imag: []))
       }
@@ -820,7 +825,8 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce.
   /// - Returns: A real `NDArray` with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func all(axis: Int) throws -> NDArray {
     let real = self.real
     return try reduceAlongAxis(axis: axis) { base, axisStride, count in
@@ -847,7 +853,8 @@ extension NDArray {
   ///
   /// - Parameter axis: Axis to reduce.
   /// - Returns: A real `NDArray` with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func any(axis: Int) throws -> NDArray {
     let real = self.real
     return try reduceAlongAxis(axis: axis) { base, axisStride, count in
@@ -1030,6 +1037,7 @@ extension NDArray {
   /// of an int64 or bool array on every access.
   private func reduceAlongAxisComplex(
     axis: Int,
+    operation: String = #function,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> (Double, Double)
   ) throws -> NDArray {
     let normalizedAxis = try normalizeAxis(axis)
@@ -1038,7 +1046,8 @@ extension NDArray {
     resultShape.remove(at: normalizedAxis)
     if resultShape.isEmpty { resultShape = [1] }
 
-    let resultSize = resultShape.reduce(1, *)
+    // Without its axis of length 0, an empty array can have a result of any size.
+    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: operation)
     var resultReal = [Double](repeating: 0, count: resultSize)
     var resultImag = [Double](repeating: 0, count: resultSize)
 
@@ -1072,6 +1081,7 @@ extension NDArray {
   /// of an int64 or bool array on every access.
   private func reduceAlongAxisComplexToReal(
     axis: Int,
+    operation: String = #function,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
   ) throws -> NDArray {
     let normalizedAxis = try normalizeAxis(axis)
@@ -1080,7 +1090,8 @@ extension NDArray {
     resultShape.remove(at: normalizedAxis)
     if resultShape.isEmpty { resultShape = [1] }
 
-    let resultSize = resultShape.reduce(1, *)
+    // Without its axis of length 0, an empty array can have a result of any size.
+    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: operation)
     var resultData = [Double](repeating: 0, count: resultSize)
 
     var srcStrides = [Int](repeating: 1, count: ndim)
@@ -1111,6 +1122,7 @@ extension NDArray {
   /// bool array on every access.
   private func reduceAlongAxis(
     axis: Int,
+    operation: String = #function,
     reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
   ) throws -> NDArray {
     let normalizedAxis = try normalizeAxis(axis)
@@ -1119,7 +1131,8 @@ extension NDArray {
     resultShape.remove(at: normalizedAxis)
     if resultShape.isEmpty { resultShape = [1] }
 
-    let resultSize = resultShape.reduce(1, *)
+    // Without its axis of length 0, an empty array can have a result of any size.
+    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: operation)
     var resultData = [Double](repeating: 0, count: resultSize)
 
     var srcStrides = [Int](repeating: 1, count: ndim)

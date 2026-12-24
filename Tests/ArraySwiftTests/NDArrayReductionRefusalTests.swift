@@ -201,4 +201,37 @@ final class NDArrayReductionRefusalTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Empty arrays with a long axis
+
+    /// numpy.zeros((1 << 59, 0)).sum(axis=1) raises MemoryError.
+    func testReductionsRefuseResultsThatAreTooLarge() throws {
+        let reductions: [(String, (NDArray) throws -> NDArray)] = [
+            ("sum(axis:)", { try $0.sum(axis: 1) }), ("prod(axis:)", { try $0.prod(axis: 1) }),
+            ("mean(axis:)", { try $0.mean(axis: 1) }),
+            ("variance(axis:ddof:)", { try $0.variance(axis: 1) }),
+            ("variance(axis:ddof:)", { try $0.std(axis: -1) }),
+            ("all(axis:)", { try $0.all(axis: 1) }), ("any(axis:)", { try $0.any(axis: 1) }),
+            ("sum(axis:)", { try $0.sum(axis: 1, keepdims: true) }),
+        ]
+        for dtype in [ArrayDType.float64, .complex128, .int64, .bool] {
+            let a = try NDArray.zeros([1 << 59, 0], dtype: dtype)
+            for (name, reduce) in reductions {
+                assertInvalidArgument(try reduce(a), name, "\(dtype) \(name)")
+            }
+            XCTAssertEqual(try a.sum(axis: 0).shape, [0])
+        }
+    }
+
+    /// The work must depend on the elements, of which there are none.
+    func testLongEmptyArraysTakeNoTime() throws {
+        for dtype in ArrayDType.allCases {
+            let rows = try NDArray.zeros([1 << 40, 0], dtype: dtype)
+            try XCTAssertEqual(rows[0..<(1 << 40), 0..<0].shape, [1 << 40, 0])
+        }
+        let a = try NDArray.zeros([0, 1 << 40])
+        try XCTAssertEqual(a.diff(n: (1 << 40) - 1, axis: 1).shape, [0, 1])
+        try XCTAssertEqual(a.diff(n: 2, axis: 1).shape, [0, (1 << 40) - 2])
+        try XCTAssertEqual(a.diff(n: 1, axis: 0).shape, [0, 1 << 40])
+    }
 }

@@ -855,28 +855,30 @@ public struct NDArray: Sendable {
       let newRows = rowRange.count
       let newCols = colRange.count
       let newSize = newRows * newCols
+      // Rows without columns can be many, and have nothing to copy.
+      let rows = newSize == 0 ? 0..<0 : rowRange
       var idx = 0
       switch storage {
       case .float64(let d):
         var result = [Double](repeating: 0, count: newSize)
-        for r in rowRange { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
+        for r in rows { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
         return NDArray(shape: [newRows, newCols], storage: .float64(result))
       case .int64(let d):
         var result = [Int64](repeating: 0, count: newSize)
-        for r in rowRange { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
+        for r in rows { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
         return NDArray(shape: [newRows, newCols], storage: .int64(result))
       case .bool(let d):
         var result = [UInt8](repeating: 0, count: newSize)
-        for r in rowRange { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
+        for r in rows { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
         return NDArray(shape: [newRows, newCols], storage: .bool(result))
       case .complex128(let r, let im):
         var rr = [Double](repeating: 0, count: newSize)
         var ri = [Double](repeating: 0, count: newSize)
-        for row in rowRange { for c in colRange { rr[idx] = r[row * cols + c]; ri[idx] = im[row * cols + c]; idx += 1 } }
+        for row in rows { for c in colRange { rr[idx] = r[row * cols + c]; ri[idx] = im[row * cols + c]; idx += 1 } }
         return NDArray(shape: [newRows, newCols], storage: .complex128(real: rr, imag: ri))
       case .date(let d):
         var result = [Double](repeating: 0, count: newSize)
-        for r in rowRange { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
+        for r in rows { for c in colRange { result[idx] = d[r * cols + c]; idx += 1 } }
         return NDArray(shape: [newRows, newCols], storage: .date(result))
       }
     }
