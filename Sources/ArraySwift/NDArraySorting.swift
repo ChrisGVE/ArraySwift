@@ -2,37 +2,102 @@
 //  NDArraySorting.swift
 //  ArraySwift
 //
-//  Functions that sort the elements of an array: the sorting positions, the median,
-//  percentiles and quantiles. NDArrayOrder.swift says how complex numbers and NaN are
-//  ordered.
+//  Functions that sort the elements of an array, or of each of its slices along an axis: the
+//  sorting positions, the median, percentiles and quantiles. NDArrayOrder.swift says how
+//  complex numbers and NaN are ordered.
 //
 
 import Foundation
 
+// MARK: - Sorted Slices
+
+extension AxisSlices {
+
+  /// Visit the slices one after the other, each with its elements in ascending order.
+  ///
+  /// - Parameters:
+  ///   - element: What to sort in the place of an element. Receives its flat index and its
+  ///     position in the slice.
+  ///   - isBefore: Whether the first of two elements comes first. Equal ones stay in order.
+  ///   - body: Receives the flat index of the first element of the slice, before sorting, and
+  ///     the sorted elements.
+  @inline(__always)
+  fileprivate func forEachSorted<Element>(
+    _ element: (_ index: Int, _ position: Int) -> Element,
+    by isBefore: (Element, Element) -> Bool,
+    _ body: (_ first: Int, _ sorted: [Element]) -> Void
+  ) {
+    var elements = [Element]()
+    forEach { first in
+      elements.removeAll(keepingCapacity: true)
+      elements.reserveCapacity(count)
+      for i in 0..<count { elements.append(element(index(i, from: first), i)) }
+      elements.sort(by: isBefore)
+      body(first, elements)
+    }
+  }
+}
+
 extension NDArray {
 
-  // MARK: - Sorting
+  // MARK: - Sorting Positions
 
-  /// The indices that would sort the flattened array in ascending order. Equivalent to
-  /// NumPy's `numpy.argsort(axis: None)`.
+  /// The positions that would sort the array along its last axis in ascending order.
+  /// Equivalent to NumPy's `numpy.argsort`.
   ///
-  /// Equal elements keep their original order, and `NaN` comes last.
+  /// ```swift
+  /// let a = try NDArray(shape: [2, 3], data: [3, 1, 2, 0, 5, 4])
+  /// a.argsort()            // [[1, 2, 0], [0, 2, 1]], for each row
+  /// a.flatten().argsort()  // [3, 1, 2, 0, 5, 4], NumPy's `axis=None`
+  /// ```
   ///
-  /// - Returns: A 1-D `.int64` array of flat indices.
+  /// Equal elements keep their order, as with `kind="stable"` in NumPy, and `NaN` comes last.
+  ///
+  /// - Returns: An `.int64` array of the same shape, with positions along the last axis. A
+  ///   single number gives shape `[1]`.
   public func argsort() -> NDArray {
-    NDArray(shape: [size], storage: .int64(sortedPositions().map { Int64($0) }))
+    sortingPositions(alongValidAxis: Swift.max(ndim, 1) - 1)
   }
 
-  /// The flat indices of all elements in ascending order of the elements.
-  private func sortedPositions() -> [Int] {
-    let positions = 0..<size
+  /// The positions that would sort the array along `axis` in ascending order. Equivalent to
+  /// NumPy's `numpy.argsort(axis:)`.
+  ///
+  /// Equal elements keep their order, as with `kind="stable"` in NumPy, and `NaN` comes last.
+  /// Without an axis NumPy sorts the flattened array: that is `a.flatten().argsort()`.
+  ///
+  /// - Parameter axis: Axis to sort along. Supports negative indexing.
+  /// - Returns: An `.int64` array of the same shape, with positions along `axis`. A single
+  ///   number gives shape `[1]`.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis.
+  public func argsort(axis: Int) throws -> NDArray {
+    // NumPy sorts a single number as if it were an array of one element.
+    sortingPositions(alongValidAxis: try normalizeAxis(axis, ndim: Swift.max(ndim, 1)))
+  }
+
+  /// The positions that sort each slice along `axis`, which must exist and not be negative.
+  private func sortingPositions(alongValidAxis axis: Int) -> NDArray {
+    let shape = ndim == 0 ? [1] : self.shape
+    guard size > 0 else { return NDArray(shape: shape, storage: .int64([])) }
+    let slices = AxisSlices(ofElementsIn: shape, along: axis)
+
+    @inline(__always)
+    func sort<Element>(
+      _ element: (Int) -> Element, _ isBefore: (Element, Element) -> Bool
+    ) -> NDArray {
+      var positions = [Int64](repeating: 0, count: size)
+      // Each element takes its position along when it moves.
+      slices.forEachSorted({ (element($0), $1) }, by: { isBefore($0.0, $1.0) }) { first, sorted in
+        for i in 0..<slices.count {
+          positions[slices.index(i, from: first)] = Int64(sorted[i].1)
+        }
+      }
+      return NDArray(shape: shape, storage: .int64(positions))
+    }
     switch storage {
-    case .float64(let d), .date(let d):
-      return positions.sorted { sortsBefore(d[$0], d[$1]) }
-    case .int64(let d): return positions.sorted { d[$0] < d[$1] }
-    case .bool(let d): return positions.sorted { d[$0] < d[$1] }
-    case .complex128(let re, let im):
-      return positions.sorted { sortsBefore((re[$0], im[$0]), (re[$1], im[$1])) }
+    case .float64(let d), .date(let d): return sort({ d[$0] }, sortsBefore)
+    case .int64(let d): return sort({ d[$0] }, <)
+    case .bool(let d): return sort({ d[$0] }, <)
+    case .complex128(let re, let im): return sort({ (re: re[$0], im: im[$0]) }, sortsBefore)
     }
   }
 
@@ -53,7 +118,7 @@ extension NDArray {
     guard size > 0 else { return try mean() }
     let middle = (size - 1) / 2...size / 2
     if isComplex {
-      let positions = sortedPositions()
+      let positions = (flatten().argsort().int64Data ?? []).map { Int($0) }
       let last = gatherElements(at: [positions[size - 1]], shape: [])
       return last.isnan().any() ? last : try gatherElements(at: Array(positions[middle])).mean()
     }

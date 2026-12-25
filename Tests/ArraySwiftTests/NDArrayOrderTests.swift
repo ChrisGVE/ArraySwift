@@ -150,11 +150,13 @@ final class NDArrayOrderTests: XCTestCase {
             ),
             (.reals([]), []), (.reals([5], []), [0]),
             // np.argsort(np.array([[3, 1], [2, 0]]), axis=None)
-            (.ints([3, 1, 2, 0], [2, 2]), [3, 1, 2, 0]),
+            (NDArray.ints([3, 1, 2, 0], [2, 2]).flatten(), [3, 1, 2, 0]),
         ]
         for (a, positions) in cases {
             assertSame(a.argsort(), .ints(positions), "\(a.storage)")
         }
+        // np.argsort(np.array([[3, 1], [2, 0]]))
+        assertSame(NDArray.ints([3, 1, 2, 0], [2, 2]).argsort(), .ints([1, 0, 1, 0], [2, 2]))
     }
 
     // MARK: - Median

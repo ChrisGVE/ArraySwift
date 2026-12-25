@@ -149,6 +149,8 @@ let result = try matrix.dot(vector)
 - ``NDArray/ptp(axis:)``
 - ``NDArray/argmin()``
 - ``NDArray/argmax()``
+- ``NDArray/argsort()``
+- ``NDArray/argsort(axis:)``
 - ``NDArray/median()``
 - ``NDArray/percentile(_:)``
 - ``NDArray/quantile(_:)``

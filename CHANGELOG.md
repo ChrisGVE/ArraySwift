@@ -183,6 +183,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `median` give are complex
 - `argsort` puts `NaN` last; its place was arbitrary. `argsort`, `argmin` and `argmax` of
   int64 arrays are exact
+- `argsort` sorts along the last axis and keeps the shape of the array. It sorted the
+  flattened array. Nothing changes for one dimension:
+
+  ```swift
+  let a = try NDArray([[3.0, 1.0], [2.0, 0.0]])
+  // Before: [3, 1, 2, 0]
+  // After: [[1, 0], [1, 0]]
+  let order = a.argsort()
+  // The result of before
+  let flatOrder = a.flatten().argsort()
+  ```
+
 - `percentile` and `quantile` can give `NaN` beside an infinity, as in NumPy, because they
   compute with the difference of two neighbours
 - `argminArray()` and `argmaxArray()` give an int64 array. Its shape is `[]`, not `[1]`, and so
@@ -242,6 +254,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `item(_:)`, `int64Item(_:)` and `complexItem(_:)` read one element as a `Double`, an
   `Int64` or a `(real:, imag:)` pair, as NumPy's `item` does. Without an index the array must
   hold exactly one element
+- `argsort(axis:)` sorts along any axis, also as a free function
 
 ### Changed
 - Broadcasting reads operands with strides instead of expanding them first, for real

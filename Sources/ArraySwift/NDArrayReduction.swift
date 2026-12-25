@@ -441,6 +441,16 @@ public func argmin(_ array: NDArray) throws -> Int { try array.argmin() }
 /// - Throws: The errors of ``NDArray/argmax()``.
 public func argmax(_ array: NDArray) throws -> Int { try array.argmax() }
 
+/// The positions that sort an array along its last axis.
+public func argsort(_ array: NDArray) -> NDArray { array.argsort() }
+
+/// The positions that sort an array along an axis.
+///
+/// - Throws: The errors of ``NDArray/argsort(axis:)``.
+public func argsort(_ array: NDArray, axis: Int) throws -> NDArray {
+  try array.argsort(axis: axis)
+}
+
 /// Peak-to-peak (max - min) along an axis.
 ///
 /// - Throws: The errors of ``NDArray/ptp(axis:)``.

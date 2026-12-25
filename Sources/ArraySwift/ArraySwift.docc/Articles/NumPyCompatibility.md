@@ -49,7 +49,8 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 - Reducing a whole array gives an array without dimensions, which goes into a formula as it is. `try a.sum().item()` reads the number
 - `sum`, `prod`, `cumsum` and `cumprod` of `int64` and `bool` arrays give `int64` and are exact. A result that does not fit wraps
 - `min`, `max` (with `axis` and `keepdims`), `all`, `any`, `ptp` (with `axis`)
-- `argmin`, `argmax`, `argsort`, `median`, `percentile`, `quantile` of the whole array
+- `argsort` along the last axis, or with `axis` along another one. `a.flatten().argsort()` is NumPy's `axis=None`. Equal elements stay in order, as with `kind="stable"`
+- `argmin`, `argmax`, `median`, `percentile`, `quantile` of the whole array
 - `cumsum`, `cumprod`, `diff` (with `axis` parameter)
 - `min`, `max` and `ptp` keep the dtype, except that the range of dates is a number of seconds. The percentiles of dates are dates
 - Complex numbers are ordered by their real parts, and by their imaginary parts if those are equal. `NaN` comes last in `argsort`, and is the result of `min`, `max`, `ptp`, `median` and percentiles if there is one
