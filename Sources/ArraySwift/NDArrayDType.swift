@@ -23,16 +23,14 @@ extension NDArray {
     }
   }
 
-  /// Apply an arithmetic operation to two `.int64` arrays, with broadcasting.
+  /// Apply an arithmetic operation to two `.int64` or `.bool` arrays, with broadcasting.
   ///
   /// Results that do not fit in an `Int64` wrap, as in NumPy. Division gives `.float64`.
   internal static func int64Arithmetic(
     _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
   ) throws -> NDArray {
-    guard case .int64(let da) = a.storage, case .int64(let db) = b.storage else {
-      preconditionFailure("int64Arithmetic requires both arrays to be int64")
-    }
     let plan = try BroadcastPlan(a.shape, b.shape)
+    let (da, db) = (a.wholeNumbers, b.wholeNumbers)
     let result: [Int64]
     switch operation {
     case .add: result = combine(da, db, plan) { $0 &+ $1 }
@@ -62,6 +60,28 @@ extension NDArray {
   }
 
   // MARK: - Bool element-wise operations
+
+  /// Apply an arithmetic operation to two `.bool` arrays, with broadcasting.
+  ///
+  /// As in NumPy, a sum is true if either operand is, a product if both are, and there is
+  /// no difference. A quotient is `.float64`.
+  internal static func boolArithmetic(
+    _ operation: ArithmeticOperation, _ a: NDArray, _ b: NDArray
+  ) throws -> NDArray {
+    guard case .bool(let da) = a.storage, case .bool(let db) = b.storage else {
+      preconditionFailure("boolArithmetic requires both arrays to be bool")
+    }
+    switch operation {
+    case .add, .multiply:
+      let plan = try BroadcastPlan(a.shape, b.shape)
+      let result = operation == .add ? combine(da, db, plan, |) : combine(da, db, plan, &)
+      return NDArray(shape: plan.shape, storage: .bool(result))
+    case .subtract:
+      throw NDArrayError.unsupportedDtype(operation: operation.rawValue, dtype: .bool)
+    case .divide:
+      return try broadcastArithmetic(operation, a, b)
+    }
+  }
 
   // An element is true if it is not zero, which includes `NaN`. A complex number is true if
   // either part is not zero.

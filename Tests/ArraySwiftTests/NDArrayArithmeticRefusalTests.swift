@@ -110,9 +110,9 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
         for other in try zerosOfEveryDtype([2]) where other.dtype != .date {
             let mixed = { NDArrayError.dtypeMismatch(operation: $0, lhs: $1, rhs: $2) }
             if other.dtype.isInteger {
-                XCTAssertEqual(try (dates + other).real, [10, 20])
-                XCTAssertEqual(try (other + dates).real, [10, 20])
-                XCTAssertEqual(try (dates - other).real, [10, 20])
+                XCTAssertEqual(try dates + other, dates)
+                XCTAssertEqual(try other + dates, dates)
+                XCTAssertEqual(try dates - other, dates)
             } else {
                 assertRefused(try dates + other, mixed("add", .date, other.dtype))
                 assertRefused(try other + dates, mixed("add", other.dtype, .date))
@@ -291,7 +291,7 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
             (.int64, .bool, ["/="]), (.bool, .int64, ["+=", "-=", "*=", "/="]),
             (.bool, .float64, ["+=", "-=", "*=", "/="]), (.bool, .bool, ["/="]),
             (.float64, .complex128, ["+=", "-=", "*=", "/="]), (.float64, .int64, []),
-            (.complex128, .float64, []), (.date, .date, ["-="]), (.date, .int64, ["+=", "-="]),
+            (.complex128, .float64, []), (.date, .date, ["-="]), (.date, .int64, []),
         ]
         for (left, right, names) in refused {
             for (name, operation) in inPlace {
@@ -304,26 +304,28 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
                         }
                     }
                     XCTAssertEqual(a, try NDArray.ones([2], dtype: left), "changed by \(name)")
-                } else if left == .bool || left == .date {
-                    // NumPy accepts bool += bool and bool *= bool, which give float64 here,
-                    // and refuses the others for any array on the left. The same holds for
-                    // the date += int64 above.
-                    if left == .bool && name != "-=" {
-                        assertRefused(
-                            try operation(&a, b),
-                            .dtypeMismatch(operation: name, lhs: .bool, rhs: .float64))
-                    } else {
-                        let refusals = ["+=": "add", "-=": "subtract", "*=": "multiply", "/=": "divide"]
-                        assertRefused(
-                            try operation(&a, b),
-                            .unsupportedDtype(operation: refusals[name] ?? "", dtype: left))
-                    }
+                } else if hasNoResult(left, name, right) {
+                    let refusals = ["+=": "add", "-=": "subtract", "*=": "multiply", "/=": "divide"]
+                    assertRefused(
+                        try operation(&a, b),
+                        .unsupportedDtype(operation: refusals[name] ?? "", dtype: left))
                     XCTAssertEqual(a, try NDArray.ones([2], dtype: left), "changed by \(name)")
                 } else {
                     XCTAssertNoThrow(try operation(&a, b), "\(left) \(name) \(right)")
                     XCTAssertEqual(a.dtype, left)
                 }
             }
+        }
+    }
+
+    /// Whether the operation is refused for any array on the left: a difference of truth
+    /// values, a sum of dates, and a product or quotient with dates.
+    private func hasNoResult(_ left: ArrayDType, _ name: String, _ right: ArrayDType) -> Bool {
+        switch (left, name) {
+        case (.bool, "-="): return true
+        case (.date, "+="), (.date, "-="): return right == .date
+        case (.date, _): return true
+        default: return false
         }
     }
 

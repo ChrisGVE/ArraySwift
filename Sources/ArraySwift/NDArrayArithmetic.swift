@@ -38,10 +38,11 @@ extension NDArray {
 
   // MARK: - Element-wise Binary Operations
 
-  /// Add two arrays element-wise.
+  /// Add two arrays element-wise. Equivalent to NumPy's `numpy.add`.
   ///
-  /// Promotes operands to their common dtype before operating. Supports
-  /// broadcasting, complex, int64, and bool arrays. The integers added to dates are seconds.
+  /// The result has the common dtype of the operands, so the sum of two `.bool` arrays is
+  /// `.bool`: true where either is. Whole numbers move dates by as many seconds, which gives
+  /// dates. Supports broadcasting.
   ///
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.unsupportedDtype` if both arrays hold dates; `NDArrayError.dtypeMismatch`
@@ -51,11 +52,11 @@ extension NDArray {
     try arithmetic(.add, other)
   }
 
-  /// Subtract two arrays element-wise.
+  /// Subtract two arrays element-wise. Equivalent to NumPy's `numpy.subtract`.
   ///
-  /// Promotes operands to their common dtype before operating. Supports
-  /// broadcasting, complex, int64, and bool arrays. Dates minus dates are seconds, and so
-  /// are the integers subtracted from dates.
+  /// The result has the common dtype of the operands. Whole numbers subtracted from dates
+  /// are seconds and give dates, while dates minus dates give the seconds between them as
+  /// `.float64`. Supports broadcasting.
   ///
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.unsupportedDtype` if both arrays are `.bool`; `NDArrayError.dtypeMismatch`
@@ -65,10 +66,10 @@ extension NDArray {
     try arithmetic(.subtract, other)
   }
 
-  /// Multiply two arrays element-wise.
+  /// Multiply two arrays element-wise. Equivalent to NumPy's `numpy.multiply`.
   ///
-  /// Promotes operands to their common dtype before operating. Supports
-  /// broadcasting, complex, int64, and bool arrays.
+  /// The result has the common dtype of the operands, so the product of two `.bool` arrays
+  /// is `.bool`: true where both are. Supports broadcasting.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if either array holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
@@ -95,24 +96,31 @@ extension NDArray {
     _ operation: ArithmeticOperation, _ other: NDArray
   ) throws -> NDArray {
     if dtype == .date || other.dtype == .date {
-      try requireDateArithmetic(operation, other)
-      return try broadcastArithmetic(
-        operation, promoted(to: .float64), other.promoted(to: .float64))
-    }
-    if operation == .subtract && dtype == .bool && other.dtype == .bool {
-      throw NDArrayError.unsupportedDtype(operation: operation.rawValue, dtype: .bool)
+      return try dateArithmetic(operation, other)
     }
     switch ArrayDType.higher(dtype, other.dtype) {
     case .complex128:
       return try broadcastComplexArithmetic(
         operation, promoteToComplex(), other.promoteToComplex())
     case .int64:
-      return try NDArray.int64Arithmetic(
-        operation, promoted(to: .int64), other.promoted(to: .int64))
-    default:
-      return try broadcastArithmetic(
-        operation, promoted(to: .float64), other.promoted(to: .float64))
+      return try NDArray.int64Arithmetic(operation, self, other)
+    case .bool:
+      return try NDArray.boolArithmetic(operation, self, other)
+    case .float64, .date:
+      return try broadcastArithmetic(operation, self, other)
     }
+  }
+
+  /// Apply an operation to two arrays of which at least one holds dates.
+  ///
+  /// The difference of two dates is a number of seconds, and a moved date is a date.
+  private func dateArithmetic(
+    _ operation: ArithmeticOperation, _ other: NDArray
+  ) throws -> NDArray {
+    try requireDateArithmetic(operation, other)
+    let seconds = try broadcastArithmetic(operation, self, other)
+    if dtype == other.dtype { return seconds }
+    return NDArray(shape: seconds.shape, storage: .date(seconds.real))
   }
 
   /// Check an operation on two arrays of which at least one holds dates.
@@ -180,72 +188,63 @@ extension NDArray {
     NDArray(shape: [], storage: .float64([value]))
   }
 
-  /// Add a scalar to every element. Uses vDSP for vectorised execution.
+  // One `Double` turns `.int64` and `.bool` arrays into `.float64`, and leaves the other
+  // dtypes as they are.
+
+  /// Add one number to every element. Equivalent to NumPy's `array + 1.5`.
+  ///
   /// - Parameter scalar: Value to add.
-  /// - Returns: A new `NDArray` with the scalar added to each element.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func add(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "add")
-    var result = [Double](repeating: 0, count: size)
-    var s = scalar
-    vDSP_vsaddD(real, 1, &s, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, storage: .float64(result))
+    return try add(NDArray.scalar(scalar))
   }
 
-  /// Subtract a scalar from every element.
+  /// Subtract one number from every element. Equivalent to NumPy's `array - 1.5`.
+  ///
   /// - Parameter scalar: Value to subtract.
-  /// - Returns: A new `NDArray` with the scalar subtracted from each element.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func subtract(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "subtract")
-    return try add(-scalar)
+    return try subtract(NDArray.scalar(scalar))
   }
 
   /// `scalar - x` for every element `x`.
   private func subtracted(from scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "subtract")
-    var result = [Double](repeating: 0, count: size)
-    var minusOne = -1.0
-    var s = scalar
-    vDSP_vsmsaD(real, 1, &minusOne, &s, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, storage: .float64(result))
+    return try NDArray.scalar(scalar).subtract(self)
   }
 
-  /// Multiply every element by a scalar. Uses vDSP for vectorised execution.
+  /// Multiply every element by one number. Equivalent to NumPy's `array * 1.5`.
+  ///
   /// - Parameter scalar: Scaling factor.
-  /// - Returns: A new `NDArray` with each element multiplied by the scalar.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func multiply(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "multiply")
-    var result = [Double](repeating: 0, count: size)
-    var s = scalar
-    vDSP_vsmulD(real, 1, &s, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, storage: .float64(result))
+    return try multiply(NDArray.scalar(scalar))
   }
 
-  /// Divide every element by a scalar. Uses vDSP for vectorised execution.
+  /// Divide every element by one number. Equivalent to NumPy's `array / 1.5`.
+  ///
   /// - Parameter scalar: Divisor.
-  /// - Returns: A new `NDArray` with each element divided by the scalar.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func divide(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "divide")
-    var result = [Double](repeating: 0, count: size)
-    var s = scalar
-    // vDSP_vsdivD multiplies by the reciprocal, which rounds differently.
-    vDSP_vdivD(&s, 0, real, 1, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, storage: .float64(result))
+    return try divide(NDArray.scalar(scalar))
   }
 
-  /// Compute `scalar / x` for every element `x`. Uses vDSP for vectorised execution.
+  /// Compute `scalar / x` for every element `x`. Equivalent to NumPy's `1.5 / array`.
+  ///
   /// - Parameter scalar: Dividend.
-  /// - Returns: A new `NDArray` where each element is `scalar / element`.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func scalarDivide(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "scalarDivide")
-    var result = [Double](repeating: 0, count: size)
-    var s = scalar
-    vDSP_svdivD(&s, real, 1, &result, 1, vDSP_Length(size))
-    return NDArray(shape: shape, storage: .float64(result))
+    return try NDArray.scalar(scalar).divide(self)
   }
 
   // MARK: - Floor Division and Modulo Operations
@@ -1097,8 +1096,8 @@ extension NDArray {
 
   // MARK: - Compound Assignment Operators
   //
-  // An array on the right must leave the array on the left its shape and dtype, because
-  // the variable is declared as what it holds. Use `a = try a + b` for anything else.
+  // What is on the right must leave the array on the left its shape and dtype, because the
+  // variable is declared as what it holds. Use `a = try a + b` for anything else.
 
   /// Add `rhs` to `lhs` in place, with broadcasting of `rhs`.
   ///
@@ -1138,30 +1137,38 @@ extension NDArray {
 
   /// Add scalar `rhs` to every element of `lhs` in place.
   ///
-  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
+  ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
+  ///   unchanged.
   public static func += (lhs: inout NDArray, rhs: Double) throws {
-    lhs = try lhs.add(rhs)
+    try lhs.replace(with: lhs + rhs, operation: "+=")
   }
 
   /// Subtract scalar `rhs` from every element of `lhs` in place.
   ///
-  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
+  ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
+  ///   unchanged.
   public static func -= (lhs: inout NDArray, rhs: Double) throws {
-    lhs = try lhs.subtract(rhs)
+    try lhs.replace(with: lhs - rhs, operation: "-=")
   }
 
   /// Multiply every element of `lhs` by scalar `rhs` in place.
   ///
-  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
+  ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
+  ///   unchanged.
   public static func *= (lhs: inout NDArray, rhs: Double) throws {
-    lhs = try lhs.multiply(rhs)
+    try lhs.replace(with: lhs * rhs, operation: "*=")
   }
 
   /// Divide every element of `lhs` by scalar `rhs` in place.
   ///
-  /// - Throws: `NDArrayError.unsupportedDtype` if `lhs` holds dates.
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
+  ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
+  ///   unchanged.
   public static func /= (lhs: inout NDArray, rhs: Double) throws {
-    lhs = try lhs.divide(rhs)
+    try lhs.replace(with: lhs / rhs, operation: "/=")
   }
 
   /// Store the result of an in-place operation that must not change the shape or dtype.

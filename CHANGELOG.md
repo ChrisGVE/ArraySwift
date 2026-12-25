@@ -87,6 +87,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `less`, `lessEqual`, `greater` and `greaterEqual` compare complex numbers by their real
   parts, and by their imaginary parts if those are equal. The imaginary part was ignored,
   also in `equal` and `notEqual` with a number
+- The sum of two `.bool` arrays is `.bool` and true where either is, and their product is
+  true where both are. Both were `.float64`
+- Dates moved by int64 or bool seconds stay dates. They became `.float64`:
+
+  ```swift
+  // Before
+  let later = try NDArray(shape: dates.shape, dateIntervals: (dates + seconds).real)
+  // After
+  let later = try dates + seconds
+  ```
+
+- Therefore `bools += bools`, `bools *= bools`, `dates += seconds` and `dates -= seconds` work
+- `+=`, `-=`, `*=` and `/=` with one number follow the rule for arrays: with a `Double` they
+  throw for int64 and bool arrays, which turned into `.float64`. Write `a = try a * 1.5`
+- Complex arrays keep their imaginary part when one number is added, subtracted, multiplied
+  or divided by, or divided by them. It was dropped
 - Two int64 arrays compare exactly. They went through `Double`, where 2^53 and 2^53 + 1 are
   equal
 
