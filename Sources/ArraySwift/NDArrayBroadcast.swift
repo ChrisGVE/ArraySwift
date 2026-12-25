@@ -323,6 +323,15 @@ internal func combine<A, B, Result>(
   }
 }
 
+/// Test pairs of elements of two buffers with `predicate`, following `plan`.
+@inline(__always)
+internal func combineIntoTruth<A, B>(
+  _ a: [A], _ b: [B], _ plan: BroadcastPlan, _ predicate: (A, B) -> Bool
+) -> NDArray {
+  NDArray(
+    shape: plan.shape, storage: .bool(combine(a, b, plan) { predicate($0, $1) ? 1 : 0 }))
+}
+
 /// Allocate a result buffer for `plan` and let `kernel` fill it one run at a time.
 ///
 /// `kernel` receives pointers already advanced to the start of the run. It may assign
@@ -389,6 +398,39 @@ internal func broadcastComplexMap(
       }
     }
   }
+}
+
+/// Test pairs of elements of two `.complex128` arrays, following `plan`.
+@inline(__always)
+internal func combineComplexIntoTruth(
+  _ a: NDArray, _ b: NDArray, _ plan: BroadcastPlan,
+  _ predicate: ((re: Double, im: Double), (re: Double, im: Double)) -> Bool
+) -> NDArray {
+  let result = [UInt8](unsafeUninitializedCapacity: plan.size) { out, initialized in
+    forEachComplexRun(a, b, plan) { pa, pb, run in
+      for i in 0..<run.count {
+        let holds = predicate(pa.element(at: i * run.stepA), pb.element(at: i * run.stepB))
+        out[run.out + i] = holds ? 1 : 0
+      }
+    }
+    initialized = plan.size
+  }
+  return NDArray(shape: plan.shape, storage: .bool(result))
+}
+
+/// Whether `a` comes before `b` in the order that NumPy gives complex numbers.
+///
+/// The real parts decide, and the imaginary parts if those are equal. A number with `NaN`
+/// in either part comes neither before nor after any other.
+internal func precedes(_ a: (re: Double, im: Double), _ b: (re: Double, im: Double)) -> Bool {
+  a.re < b.re ? !a.im.isNaN && !b.im.isNaN : a.re == b.re && a.im < b.im
+}
+
+/// Whether `a` comes before `b` or equals it, in the order of ``precedes(_:_:)``.
+internal func precedesOrEquals(
+  _ a: (re: Double, im: Double), _ b: (re: Double, im: Double)
+) -> Bool {
+  a.re < b.re ? !a.im.isNaN && !b.im.isNaN : a.re == b.re && a.im <= b.im
 }
 
 /// Test pairs of elements of two `.complex128` arrays, giving 1.0 or 0.0, with broadcasting.

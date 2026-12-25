@@ -174,6 +174,12 @@ extension NDArray {
 
   // MARK: - Scalar Operations
 
+  /// One number as an array without dimensions, which leaves any shape it is broadcast
+  /// with as it is.
+  private static func scalar(_ value: Double) -> NDArray {
+    NDArray(shape: [], storage: .float64([value]))
+  }
+
   /// Add a scalar to every element. Uses vDSP for vectorised execution.
   /// - Parameter scalar: Value to add.
   /// - Returns: A new `NDArray` with the scalar added to each element.
@@ -734,129 +740,161 @@ private func complexProduct(
 
 extension NDArray {
 
-  /// Element-wise equality comparison.
-  /// Returns NDArray with 1.0 where equal, 0.0 where not equal.
+  // Whole numbers compare exactly, and only become `Double` values next to one. Complex
+  // numbers are ordered by their real parts, and by their imaginary parts if those are
+  // equal. Nothing is less than, equal to or greater than `NaN`.
+
+  /// Whether each element is equal to the one in `other`.
+  /// Equivalent to NumPy's `numpy.equal`.
   ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func equal(_ other: NDArray) throws -> NDArray {
-    try requireDatesOnlyWithDates(other, operation: "equal")
-    guard isComplex || other.isComplex else {
-      return try broadcastMap(self, other) { $0 == $1 ? 1.0 : 0.0 }
-    }
-    return try broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
-      $0.re == $1.re && $0.im == $1.im
-    }
+    try compare(
+      other, operation: "equal", integers: ==, reals: ==, complexes: { $0 == $1 })
   }
 
-  /// Element-wise inequality comparison.
-  /// Returns NDArray with 1.0 where not equal, 0.0 where equal.
-  /// For complex arrays, checks both real and imaginary parts.
+  /// Whether each element is different from the one in `other`.
+  /// Equivalent to NumPy's `numpy.not_equal`.
   ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func notEqual(_ other: NDArray) throws -> NDArray {
-    try requireDatesOnlyWithDates(other, operation: "notEqual")
-    guard isComplex || other.isComplex else {
-      return try broadcastMap(self, other) { $0 != $1 ? 1.0 : 0.0 }
-    }
-    return try broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
-      $0.re != $1.re || $0.im != $1.im
-    }
+    try compare(
+      other, operation: "notEqual", integers: !=, reals: !=, complexes: { $0 != $1 })
   }
 
-  /// Element-wise less than comparison.
-  /// Returns NDArray with 1.0 where a < b, 0.0 otherwise.
+  /// Whether each element is less than the one in `other`.
+  /// Equivalent to NumPy's `numpy.less`.
   ///
+  /// Complex numbers are ordered by their real parts, and by their imaginary parts if those
+  /// are equal.
+  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func less(_ other: NDArray) throws -> NDArray {
-    try requireDatesOnlyWithDates(other, operation: "less")
-    return try broadcastMap(self, other) { $0 < $1 ? 1.0 : 0.0 }
+    try compare(
+      other, operation: "less", integers: <, reals: <, complexes: precedes)
   }
 
-  /// Element-wise less than or equal comparison.
-  /// Returns NDArray with 1.0 where a <= b, 0.0 otherwise.
+  /// Whether each element is less than or equal to the one in `other`.
+  /// Equivalent to NumPy's `numpy.less_equal`.
   ///
+  /// Complex numbers are ordered by their real parts, and by their imaginary parts if those
+  /// are equal.
+  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func lessEqual(_ other: NDArray) throws -> NDArray {
-    try requireDatesOnlyWithDates(other, operation: "lessEqual")
-    return try broadcastMap(self, other) { $0 <= $1 ? 1.0 : 0.0 }
+    try compare(
+      other, operation: "lessEqual", integers: <=, reals: <=, complexes: precedesOrEquals)
   }
 
-  /// Element-wise greater than comparison.
-  /// Returns NDArray with 1.0 where a > b, 0.0 otherwise.
+  /// Whether each element is greater than the one in `other`.
+  /// Equivalent to NumPy's `numpy.greater`.
   ///
+  /// Complex numbers are ordered by their real parts, and by their imaginary parts if those
+  /// are equal.
+  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func greater(_ other: NDArray) throws -> NDArray {
-    try requireDatesOnlyWithDates(other, operation: "greater")
-    return try broadcastMap(self, other) { $0 > $1 ? 1.0 : 0.0 }
+    try compare(
+      other, operation: "greater", integers: >, reals: >, complexes: { precedes($1, $0) })
   }
 
-  /// Element-wise greater than or equal comparison.
-  /// Returns NDArray with 1.0 where a >= b, 0.0 otherwise.
+  /// Whether each element is greater than or equal to the one in `other`.
+  /// Equivalent to NumPy's `numpy.greater_equal`.
   ///
+  /// Complex numbers are ordered by their real parts, and by their imaginary parts if those
+  /// are equal.
+  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.dtypeMismatch` if only one of the arrays holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func greaterEqual(_ other: NDArray) throws -> NDArray {
-    try requireDatesOnlyWithDates(other, operation: "greaterEqual")
-    return try broadcastMap(self, other) { $0 >= $1 ? 1.0 : 0.0 }
+    try compare(
+      other, operation: "greaterEqual", integers: >=, reals: >=,
+      complexes: { precedesOrEquals($1, $0) })
   }
 
-  /// Element-wise equality with scalar.
+  /// Compare with the rule for the dtype that both operands are promoted to.
+  @inline(__always)
+  private func compare(
+    _ other: NDArray, operation: String,
+    integers: (Int64, Int64) -> Bool, reals: (Double, Double) -> Bool,
+    complexes: ((re: Double, im: Double), (re: Double, im: Double)) -> Bool
+  ) throws -> NDArray {
+    try requireDatesOnlyWithDates(other, operation: operation)
+    let plan = try BroadcastPlan(shape, other.shape)
+    switch ArrayDType.higher(dtype, other.dtype) {
+    case .complex128:
+      return combineComplexIntoTruth(
+        promoteToComplex(), other.promoteToComplex(), plan, complexes)
+    case .int64, .bool:
+      return combineIntoTruth(wholeNumbers, other.wholeNumbers, plan, integers)
+    case .float64, .date:
+      return combineIntoTruth(real, other.real, plan, reals)
+    }
+  }
+
+  /// ``equal(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func equal(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "equal")
-    return NDArray(shape: shape, storage: .float64(real.map { $0 == scalar ? 1.0 : 0.0 }))
+    return try equal(NDArray.scalar(scalar))
   }
 
-  /// Element-wise inequality with scalar.
+  /// ``notEqual(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func notEqual(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "notEqual")
-    return NDArray(shape: shape, storage: .float64(real.map { $0 != scalar ? 1.0 : 0.0 }))
+    return try notEqual(NDArray.scalar(scalar))
   }
 
-  /// Element-wise less than with scalar.
+  /// ``less(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func less(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "less")
-    return NDArray(shape: shape, storage: .float64(real.map { $0 < scalar ? 1.0 : 0.0 }))
+    return try less(NDArray.scalar(scalar))
   }
 
-  /// Element-wise less than or equal with scalar.
+  /// ``lessEqual(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func lessEqual(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "lessEqual")
-    return NDArray(shape: shape, storage: .float64(real.map { $0 <= scalar ? 1.0 : 0.0 }))
+    return try lessEqual(NDArray.scalar(scalar))
   }
 
-  /// Element-wise greater than with scalar.
+  /// ``greater(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func greater(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "greater")
-    return NDArray(shape: shape, storage: .float64(real.map { $0 > scalar ? 1.0 : 0.0 }))
+    return try greater(NDArray.scalar(scalar))
   }
 
-  /// Element-wise greater than or equal with scalar.
+  /// ``greaterEqual(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func greaterEqual(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "greaterEqual")
-    return NDArray(shape: shape, storage: .float64(real.map { $0 >= scalar ? 1.0 : 0.0 }))
+    return try greaterEqual(NDArray.scalar(scalar))
   }
 
   // MARK: - Where (conditional selection)

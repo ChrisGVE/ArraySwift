@@ -14,6 +14,15 @@ extension NDArray {
 
   // MARK: - Int64 element-wise operations
 
+  /// The elements of an `.int64` or `.bool` array as whole numbers, in storage order.
+  internal var wholeNumbers: [Int64] {
+    switch storage {
+    case .int64(let d): return d
+    case .bool(let d): return d.map { Int64($0) }
+    default: preconditionFailure("wholeNumbers requires an int64 or bool array")
+    }
+  }
+
   /// Apply an arithmetic operation to two `.int64` arrays, with broadcasting.
   ///
   /// Results that do not fit in an `Int64` wrap, as in NumPy. Division gives `.float64`.

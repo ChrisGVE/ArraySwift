@@ -67,6 +67,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `getReal`, `setReal` and their kind, negative axes in `transpose(axes:)`, and any
   negative length in `reshape`, which is inferred
 
+### Changed: dtypes and values as in NumPy (breaking)
+- Comparisons give a `.bool` array instead of a `.float64` one with 1.0 and 0.0, so their
+  result is a mask. Subtracting one from another throws, as it does for all `.bool` arrays
+
+  ```swift
+  // Before
+  let positive = try NDArray(shape: a.shape, boolData: a.greater(0).real.map { $0 != 0 })
+  let selected = try a[mask: positive]
+  // After
+  let selected = try a[mask: a.greater(0)]
+  ```
+
+- `less`, `lessEqual`, `greater` and `greaterEqual` compare complex numbers by their real
+  parts, and by their imaginary parts if those are equal. The imaginary part was ignored,
+  also in `equal` and `notEqual` with a number
+- Two int64 arrays compare exactly. They went through `Double`, where 2^53 and 2^53 + 1 are
+  equal
+
 ### Fixed
 - Writing a scalar with `set(_:at:)`, `booleanSet`, `maskSet` or `setReal` no longer
   turns the array into `.float64`: complex arrays keep their imaginary data, and int64

@@ -99,6 +99,13 @@ let col = try arr[col: 1]     // [9, 5]
 let sub = try arr[0..<2, 1..<3]  // [[9, 3], [5, 0]]
 ```
 
+A comparison gives an array of truth values, which selects elements as a mask:
+
+```swift
+let isLarge = try arr.greater(3)  // [[false, true, false], [true, true, false]]
+try arr[mask: isLarge]            // [9, 4, 5]
+```
+
 Elements are written with a method and not with `arr[0, 1] = 9`, because Swift does not allow a subscript that can be assigned to to throw. Use ``NDArray/setComplex(at:re:im:)-(Int...,_,_)`` to write a complex element.
 
 ## Arithmetic Operations
@@ -120,6 +127,10 @@ let shifted = try a + 1  // [2, 3, 4]
 // In-place operations
 var c = NDArray([1.0, 2.0, 3.0])
 try c += b  // c is now [5, 7, 9]
+
+// Comparisons are methods, because == compares two whole arrays
+try a.less(b)     // [true, true, true]
+try a.equal(2)    // [false, true, false]
 ```
 
 ## Errors

@@ -211,7 +211,7 @@ try complex.arcsin()      // Complex inverse sine
 // Complex comparisons check both parts
 let a = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 4])
 let b = try NDArray.complexArray(shape: [2], real: [1, 2], imag: [3, 0])
-try a.equal(b)            // [1.0, 0.0] — second element differs in imag
+try a.equal(b)            // [true, false] — second element differs in imag
 ```
 
 ### Reading and Writing Elements

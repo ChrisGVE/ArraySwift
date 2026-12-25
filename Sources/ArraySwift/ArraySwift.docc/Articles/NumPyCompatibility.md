@@ -13,7 +13,7 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 | `float64` | `ArrayDType.float64` | Default type |
 | `complex128` | `ArrayDType.complex128` | Split storage (real/imag arrays) |
 | `int64` | `ArrayDType.int64` | Exact integer storage |
-| `bool` | `ArrayDType.bool` | Used for masks |
+| `bool` | `ArrayDType.bool` | Truth values, such as the result of a comparison |
 | `datetime64` | `ArrayDType.date` | Seconds since the reference date |
 | `float32`, other `int*` | Not supported | |
 
@@ -56,6 +56,11 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 ### Power
 - `power` with a scalar or array exponent, including complex bases and exponents (principal branch)
 
+### Comparisons
+- `equal`, `notEqual`, `less`, `lessEqual`, `greater`, `greaterEqual` for NumPy's `==`, `!=`, `<`, `<=`, `>`, `>=`, because `==` tells here whether two whole arrays are the same
+- The result is a `.bool` array, which is a mask: `try a[mask: a.greater(0)]`
+- Complex numbers are ordered by their real parts, and by their imaginary parts if those are equal
+
 ### Indexing
 - Negative indices, boolean masks (`a[mask: m]`) and integer index lists (`a[indices: [0, 2]]`)
 - `a[0, 1]` reads an element, and `a.set(5, at: 0, 1)` writes one
@@ -90,15 +95,14 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 ## Known Differences from NumPy
 
 1. **No view semantics**: All operations create copies. Reshape, transpose, and slicing allocate new arrays.
-2. **Comparisons return floats**: Comparison operations return `.float64` arrays with 0.0/1.0, not `.bool`.
-3. **Limited dtypes**: Only the dtypes listed above are supported.
-4. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
-5. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
-6. **No negative step slicing**: Only forward ranges are supported.
-7. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `try NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy.
-8. **Remainders are `float64`**: `mod` and `floorMod` convert `int64` arrays to `Double`. A zero divisor gives `NaN`, where NumPy gives 0, and integers above 2^53 lose digits.
-9. **Elements are written with a method**: NumPy's `a[0, 1] = 5` is `try a.set(5, at: 0, 1)`, because a Swift subscript that can be assigned to cannot throw. For the same reason `real`, `imag` and `data` are read-only: `a.real = b` is `a = try NDArray(shape: a.shape, data: b)`.
-10. **In-place operators follow the dtypes of ArraySwift**: `a += b` throws if the result of `a + b` has another shape or dtype than `a`. As in NumPy, `a /= b` throws for `int64` arrays. Unlike in NumPy, `a += b` and `a *= b` also throw for two `bool` arrays, whose sum and product are `.float64` here, and `a += b` throws for a date array and an `int64` array of seconds.
+2. **Limited dtypes**: Only the dtypes listed above are supported.
+3. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
+4. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
+5. **No negative step slicing**: Only forward ranges are supported.
+6. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `try NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. Two `bool` arrays give `int64`, because there is no `int8`. `/` gives decimals for `int64` arrays, as in NumPy.
+7. **Remainders are `float64`**: `mod` and `floorMod` convert `int64` arrays to `Double`. A zero divisor gives `NaN`, where NumPy gives 0, and integers above 2^53 lose digits.
+8. **Elements are written with a method**: NumPy's `a[0, 1] = 5` is `try a.set(5, at: 0, 1)`, because a Swift subscript that can be assigned to cannot throw. For the same reason `real`, `imag` and `data` are read-only: `a.real = b` is `a = try NDArray(shape: a.shape, data: b)`.
+9. **In-place operators follow the dtypes of ArraySwift**: `a += b` throws if the result of `a + b` has another shape or dtype than `a`. As in NumPy, `a /= b` throws for `int64` arrays. Unlike in NumPy, `a += b` and `a *= b` also throw for two `bool` arrays, whose sum and product are `.float64` here, and `a += b` throws for a date array and an `int64` array of seconds.
 
 ## Not Implemented
 
