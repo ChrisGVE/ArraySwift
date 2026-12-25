@@ -122,6 +122,7 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 8. **Dates are `Double` values**: They keep fractions of a second and are exact up to 2^53 seconds. A percentile between two dates is not cut to a whole number of a unit. Moving a date out of the range of an `int64` does not throw.
 9. **Powers of complex numbers with an infinite or `NaN` part** can be `NaN` where NumPy gives a number or an infinity.
 10. **`power(0.5)` is not a square root**: It gives infinity for negative infinity and 0 for -0.0, as NumPy does for an array of exponents. For the single number 0.5 NumPy takes the square root, which gives `NaN` and -0.0. Use `sqrt()` for that.
+11. **Products of complex numbers that overflow or hold an infinity**: `prod`, `cumprod`, `square` and `power` can give `NaN` in a part where NumPy gives an infinity, and an infinity where NumPy gives a very large number. Each part is the sum or difference of two products. Here both products are rounded first, and two of them that overflow in opposite directions leave `NaN`, while NumPy rounds only once for one of them. In `dot` and `matmul` it can be the other way around: NumPy gives `NaN` where ArraySwift gives an infinity or a number. `*` and `/` give the same values as NumPy.
 
 ## Not Implemented
 
