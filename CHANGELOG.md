@@ -71,8 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Operators and methods that take one number now have a form for an `Int`: `+`, `-`, `*`,
   `/`, `+=`, `-=`, `*=`, `/=`, `add`, `subtract`, `multiply`, `divide`, `scalarDivide`,
   `power`, `set(_:at:)` and the comparisons. A literal without a decimal point picks it. An
-  `Int` keeps int64 arrays, turns bool arrays into int64, moves dates by whole seconds, and
-  is exact in all of them. A `Double` still turns int64 and bool arrays into `.float64`:
+  `Int` keeps int64 arrays and all their digits, turns bool arrays into int64, and moves
+  dates by whole seconds. A `Double` still turns int64 and bool arrays into `.float64`:
 
   ```swift
   let a = try NDArray(shape: [2], int64Data: [1, 2])
@@ -116,7 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ```
 
 - `dates + 60` and `dates - 60` give the dates 60 seconds later and earlier. They threw
-- Therefore `bools += bools`, `bools *= bools`, `dates += seconds` and `dates -= seconds` work
+- `bools += bools`, `bools *= bools`, `dates += seconds` and `dates -= seconds` work, because
+  the result now has the dtype of the left side. They threw
 - `+=`, `-=`, `*=` and `/=` with one number follow the rule for arrays: with a `Double` they
   throw for int64 and bool arrays, which turned into `.float64`. Write `a = try a * 1.5`
 - Complex arrays keep their imaginary part when one number is added, subtracted, multiplied
