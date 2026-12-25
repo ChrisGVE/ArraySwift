@@ -340,8 +340,7 @@ extension NDArray {
   /// or when `b` is finite and `|a - b| <= atol + rtol * |b|`. For complex elements `| |`
   /// is the modulus. `NaN` is close to nothing, and an infinity only to itself.
   ///
-  /// Unlike NumPy, this function does not broadcast: arrays of different shapes are never
-  /// close, also where NumPy would repeat one of them.
+  /// Arrays of different shapes are broadcast.
   ///
   /// - Parameters:
   ///   - a: First array.
@@ -350,7 +349,8 @@ extension NDArray {
   ///   - atol: Absolute tolerance (default `1e-8`).
   /// - Returns: `true` when all element-wise differences are within tolerance.
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
-  ///   `NDArrayError.unsupportedDtype` if either array holds dates.
+  ///   `NDArrayError.unsupportedDtype` if either array holds dates;
+  ///   `NDArrayError.invalidArgument` if the broadcast shape would be too large.
   public static func allclose(
     _ a: NDArray,
     _ b: NDArray,
@@ -359,23 +359,18 @@ extension NDArray {
   ) throws -> Bool {
     try a.refuse(.date, operation: "allclose")
     try b.refuse(.date, operation: "allclose")
-    guard BroadcastPlan.commonShape(a.shape, b.shape) != nil else {
-      throw NDArrayError.broadcastFailure(shapes: [a.shape, b.shape])
+    let plan = try BroadcastPlan(a.shape, b.shape)
+    // Equal infinities are close, although their difference is NaN. An infinite `b` beside
+    // another number would make the tolerance infinite and accept everything.
+    guard a.isComplex || b.isComplex else {
+      return combineIntoTruth(a.real, b.real, plan) { x, y in
+        x == y || y.isFinite && Swift.abs(x - y) <= atol + rtol * Swift.abs(y)
+      }.all()
     }
-    guard a.shape == b.shape else { return false }
-    let (aReal, aImag) = (a.real, a.imag)
-    let (bReal, bImag) = (b.real, b.imag)
-
-    for i in 0..<a.size {
-      let (x, xi) = (aReal[i], aImag?[i] ?? 0)
-      let (y, yi) = (bReal[i], bImag?[i] ?? 0)
-      // Equal infinities are close, although their difference is NaN.
-      if x == y && xi == yi { continue }
-      // An infinite b would make the tolerance infinite and accept everything.
-      guard y.isFinite && yi.isFinite else { return false }
-      guard hypot(x - y, xi - yi) <= atol + rtol * hypot(y, yi) else { return false }
-    }
-    return true
+    return combineComplexIntoTruth(a.promoteToComplex(), b.promoteToComplex(), plan) { x, y in
+      x == y || y.re.isFinite && y.im.isFinite
+        && hypot(x.re - y.re, x.im - y.im) <= atol + rtol * hypot(y.re, y.im)
+    }.all()
   }
 
   // MARK: - Axis Reduction Helpers
@@ -628,8 +623,7 @@ public func quantile(_ array: NDArray, _ q: Double) throws -> Double { try array
 /// or when `b` is finite and `|a - b| <= atol + rtol * |b|`. For complex elements `| |`
 /// is the modulus. `NaN` is close to nothing, and an infinity only to itself.
 ///
-/// Unlike NumPy, this function does not broadcast: arrays of different shapes are never
-/// close, also where NumPy would repeat one of them.
+/// Arrays of different shapes are broadcast.
 ///
 /// - Parameters:
 ///   - a: First array.

@@ -203,6 +203,26 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
             NDArray.allclose(real, NDArray.complexArray(shape: [1], real: [3], imag: [1])))
     }
 
+    func testAllcloseBroadcasts() throws {
+        // numpy.allclose(a, b)
+        let cases: [(NDArray, NDArray, Bool)] = [
+            (.reals([1, 1], [2, 1]), .reals([1, 1, 1]), true),
+            (.reals([1, 2], [2, 1]), .reals([1, 1, 1]), false),
+            (.reals([1, 2]), .reals([1], []), false), (.ints([5], []), .ints([5, 5]), true),
+            (.reals([], [0, 3]), .reals([1, 1, 1], [1, 3]), true),
+            (.complexes([1, 1], [1, 1], [2, 1]), .complexes([1, 1], [1, 1]), true),
+            (.complexes([1, 1], [1, 2], [2, 1]), .reals([1], []), false),
+        ]
+        for (a, b, want) in cases {
+            try XCTAssertEqual(NDArray.allclose(a, b), want, "\(a.shape) and \(b.shape)")
+            try XCTAssertEqual(allclose(b, a), want, "\(b.shape) and \(a.shape)")
+        }
+        // numpy.allclose(numpy.zeros((0, 3)), numpy.zeros((2, 3))) raises.
+        assertRefused(
+            try NDArray.allclose(.reals([], [0, 3]), .reals([0, 0, 0, 0, 0, 0], [2, 3])),
+            .broadcastFailure(shapes: [[0, 3], [2, 3]]))
+    }
+
     // MARK: - sign
 
     func testSignOfRealSpecialValues() throws {

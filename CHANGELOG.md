@@ -166,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `std` do not, all as in NumPy
 - `diff` of too few elements keeps the dtype, and `cumsum(axis:)` and `cumprod(axis:)` accept
   axis 0 of a single number, which gives an array of one element
+- `allclose` broadcasts arrays of different shapes, such as `[2, 1]` and `[3]`. It gave `false`
 - Two int64 arrays compare exactly. They went through `Double`, where 2^53 and 2^53 + 1 are
   equal
 

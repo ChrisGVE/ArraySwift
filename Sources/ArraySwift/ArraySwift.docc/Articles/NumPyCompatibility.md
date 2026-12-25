@@ -51,7 +51,7 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 - `min`, `max`, `argmin`, `argmax` (with `axis` and `keepdims`)
 - `all`, `any`, `ptp`, `median`, `percentile`, `quantile`
 - `cumsum`, `cumprod`, `diff` (with `axis` parameter)
-- `allclose` for tolerance-based comparison
+- `allclose` for tolerance-based comparison, with broadcasting
 
 ### Linear Algebra
 - `dot`, `matmul`, `inner`, `outer`, `cross` (with complex support)
