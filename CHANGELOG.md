@@ -79,6 +79,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   let selected = try a[mask: a.greater(0)]
   ```
 
+- `logicalAnd`, `logicalOr`, `logicalXor`, `logicalNot`, `all(axis:)` and `any(axis:)` give
+  `.bool` arrays for every dtype. They gave `.float64` ones, except for two `.bool` arrays
+- A complex number is true if either part is not zero, now also in `all` and `any`, which
+  looked at the real part only. In the same way `isnan` and `isinf` hold if they do for
+  either part, and `isfinite` if it does for both
 - `less`, `lessEqual`, `greater` and `greaterEqual` compare complex numbers by their real
   parts, and by their imaginary parts if those are equal. The imaginary part was ignored,
   also in `equal` and `notEqual` with a number

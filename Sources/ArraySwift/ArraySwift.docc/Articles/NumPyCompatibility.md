@@ -61,6 +61,10 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 - The result is a `.bool` array, which is a mask: `try a[mask: a.greater(0)]`
 - Complex numbers are ordered by their real parts, and by their imaginary parts if those are equal
 
+### Logic
+- `logicalAnd`, `logicalOr`, `logicalXor`, `logicalNot`, `isnan`, `isinf`, `isfinite`, `isposinf`, `isneginf`, all with a `.bool` result
+- Every value but zero is true, also `NaN`. A complex number is true if either part is not zero
+
 ### Indexing
 - Negative indices, boolean masks (`a[mask: m]`) and integer index lists (`a[indices: [0, 2]]`)
 - `a[0, 1]` reads an element, and `a.set(5, at: 0, 1)` writes one

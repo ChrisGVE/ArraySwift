@@ -311,11 +311,10 @@ final class NDArrayElementwiseKernelTests: XCTestCase {
                     let and = try pairs.map { try a.isNonZero(at: $0) && b.isNonZero(at: $1) }
                     let or = try pairs.map { try a.isNonZero(at: $0) || b.isNonZero(at: $1) }
                     let xor = try pairs.map { try a.isNonZero(at: $0) != b.isNonZero(at: $1) }
-                    let dtype: ArrayDType = a.dtype == .bool && b.dtype == .bool ? .bool : .float64
                     for (result, truth) in try [
                         (a.logicalAnd(b), and), (a.logicalOr(b), or), (a.logicalXor(b), xor),
                     ] {
-                        XCTAssertEqual(result.dtype, dtype, context)
+                        XCTAssertEqual(result.dtype, .bool, context)
                         XCTAssertEqual(result.shape, shape, context)
                         XCTAssertEqual(result.real, truth.map { $0 ? 1 : 0 }, context)
                     }

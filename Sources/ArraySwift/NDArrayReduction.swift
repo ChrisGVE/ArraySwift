@@ -809,59 +809,72 @@ extension NDArray {
 
   // MARK: - Boolean Reductions
 
-  /// Test whether all elements are non-zero. Equivalent to NumPy's `numpy.all`.
-  /// - Returns: `true` if every element's real (and imaginary, for complex) part is non-zero.
-  public func all() -> Bool {
-    let real = self.real
-    for i in 0..<size {
-      if real[i] == 0 { return false }
-    }
-    return true
-  }
+  /// Whether every element is true, which is any value but zero. Equivalent to NumPy's
+  /// `numpy.all`.
+  ///
+  /// A complex number is true if either part is not zero.
+  ///
+  /// - Returns: `false` if an element is zero, and `true` for an empty array.
+  public func all() -> Bool { !contains(truth: false) }
 
-  /// Test whether all elements along `axis` are non-zero. Equivalent to NumPy's `numpy.all(axis:)`.
+  /// Whether every element along `axis` is true. Equivalent to NumPy's `numpy.all(axis:)`.
   ///
-  /// Returns `1.0` where true and `0.0` where false.
-  ///
-  /// - Parameter axis: Axis to reduce.
-  /// - Returns: A real `NDArray` with the specified axis removed.
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: A `.bool` array with the specified axis removed.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func all(axis: Int) throws -> NDArray {
-    let real = self.real
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      for i in 0..<count {
-        if real[base + i * axisStride] == 0 { return 0 }
-      }
-      return 1
-    }
+    try contains(truth: false, axis: axis, operation: "all(axis:)")
   }
 
-  /// Test whether any element is non-zero. Equivalent to NumPy's `numpy.any`.
-  /// - Returns: `true` if at least one element's real part is non-zero.
-  public func any() -> Bool {
-    let real = self.real
-    for i in 0..<size {
-      if real[i] != 0 { return true }
-    }
-    return false
-  }
+  /// Whether at least one element is true, which is any value but zero. Equivalent to
+  /// NumPy's `numpy.any`.
+  ///
+  /// A complex number is true if either part is not zero.
+  ///
+  /// - Returns: `true` if an element is not zero, and `false` for an empty array.
+  public func any() -> Bool { contains(truth: true) }
 
-  /// Test whether any element along `axis` is non-zero. Equivalent to NumPy's `numpy.any(axis:)`.
+  /// Whether at least one element along `axis` is true. Equivalent to NumPy's
+  /// `numpy.any(axis:)`.
   ///
-  /// Returns `1.0` where true and `0.0` where false.
-  ///
-  /// - Parameter axis: Axis to reduce.
-  /// - Returns: A real `NDArray` with the specified axis removed.
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: A `.bool` array with the specified axis removed.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func any(axis: Int) throws -> NDArray {
-    let real = self.real
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      for i in 0..<count {
-        if real[base + i * axisStride] != 0 { return 1 }
+    try contains(truth: true, axis: axis, operation: "any(axis:)")
+  }
+
+  /// Whether an element has the given truth value. The search ends at the first one.
+  private func contains(truth: Bool) -> Bool {
+    switch storage {
+    case .float64(let d), .date(let d): return d.contains { ($0 != 0) == truth }
+    case .int64(let d): return d.contains { ($0 != 0) == truth }
+    case .bool(let d): return d.contains { ($0 != 0) == truth }
+    case .complex128(let re, let im):
+      return zip(re, im).contains { ($0 != 0 || $1 != 0) == truth }
+    }
+  }
+
+  /// Search each slice along `axis` for an element with the given truth value.
+  ///
+  /// - Returns: A `.bool` array with that truth value for each slice that has one, and the
+  ///   opposite for the others.
+  private func contains(truth: Bool, axis: Int, operation: String) throws -> NDArray {
+    @inline(__always)
+    func search(_ isTrue: (Int) -> Bool) throws -> NDArray {
+      let result = try reduceAlongAxis(axis: axis, operation: operation) { base, step, count in
+        for i in 0..<count where isTrue(base + i * step) == truth { return truth ? 1 : 0 }
+        return truth ? 0 : 1
       }
-      return 0
+      return NDArray(shape: result.shape, storage: .bool(result.real.map { UInt8($0) }))
+    }
+    switch storage {
+    case .float64(let d), .date(let d): return try search { d[$0] != 0 }
+    case .int64(let d): return try search { d[$0] != 0 }
+    case .bool(let d): return try search { d[$0] != 0 }
+    case .complex128(let re, let im): return try search { re[$0] != 0 || im[$0] != 0 }
     }
   }
 

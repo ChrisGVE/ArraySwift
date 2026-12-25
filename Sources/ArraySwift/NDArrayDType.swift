@@ -63,34 +63,30 @@ extension NDArray {
 
   // MARK: - Bool element-wise operations
 
-  /// Element-wise logical AND, with broadcasting.
+  // An element is true if it is not zero, which includes `NaN`. A complex number is true if
+  // either part is not zero.
+
+  /// Whether both elements are true. Equivalent to NumPy's `numpy.logical_and`.
   ///
-  /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
-  /// NDArray otherwise (1.0 = true, 0.0 = false). Correctly handles complex arrays
-  /// by treating an element as truthy if either real or imaginary part is non-zero.
-  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalAnd(_ other: NDArray) throws -> NDArray {
     try logical(other) { $0 && $1 }
   }
 
-  /// Element-wise logical OR, with broadcasting.
+  /// Whether at least one element is true. Equivalent to NumPy's `numpy.logical_or`.
   ///
-  /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
-  /// NDArray otherwise. Correctly handles complex arrays.
-  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalOr(_ other: NDArray) throws -> NDArray {
     try logical(other) { $0 || $1 }
   }
 
-  /// Element-wise logical XOR, with broadcasting.
+  /// Whether exactly one element is true. Equivalent to NumPy's `numpy.logical_xor`.
   ///
-  /// Returns a `.bool` NDArray when both inputs are `.bool`; returns a `.float64`
-  /// NDArray otherwise. Correctly handles complex arrays.
-  ///
+  /// - Returns: A `.bool` array of the broadcast shape.
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalXor(_ other: NDArray) throws -> NDArray {
@@ -100,18 +96,8 @@ extension NDArray {
   /// Combine the truth values of two arrays, with broadcasting.
   @inline(__always)
   private func logical(_ other: NDArray, _ operation: (Bool, Bool) -> Bool) throws -> NDArray {
-    if case .bool(let a) = storage, case .bool(let b) = other.storage {
-      let plan = try BroadcastPlan(shape, other.shape)
-      return NDArray(
-        shape: plan.shape,
-        storage: .bool(combine(a, b, plan) { operation($0 != 0, $1 != 0) ? 1 : 0 }))
-    }
-    if isComplex || other.isComplex {
-      return try broadcastComplexCompare(promoteToComplex(), other.promoteToComplex()) {
-        operation($0.re != 0 || $0.im != 0, $1.re != 0 || $1.im != 0)
-      }
-    }
-    return try broadcastMap(self, other) { operation($0 != 0, $1 != 0) ? 1.0 : 0.0 }
+    let plan = try BroadcastPlan(shape, other.shape)
+    return combineIntoTruth(truthValues, other.truthValues, plan, operation)
   }
 
   /// Whether each element is non-zero, in storage order. See ``isNonZero(at:)``.
@@ -124,44 +110,54 @@ extension NDArray {
     }
   }
 
-  /// Element-wise logical NOT.
+  /// Whether each element is zero. Equivalent to NumPy's `numpy.logical_not`.
   ///
-  /// Returns a `.bool` NDArray when `self` is `.bool`; returns `.float64` otherwise.
-  ///
+  /// - Returns: A `.bool` array of the same shape.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func logicalNot() throws -> NDArray {
     try refuse(.date, operation: "logicalNot")
-    if case .bool(let da) = storage {
-      return NDArray(shape: shape, storage: .bool(da.map { $0 == 0 ? UInt8(1) : UInt8(0) }))
-    }
-    var result = [Double](repeating: 0, count: size)
-    for i in 0..<size { result[i] = isNonZero(uncheckedAt: i) ? 0.0 : 1.0 }
-    return NDArray(shape: shape, storage: .float64(result))
+    return NDArray(shape: shape, storage: .bool(truthValues.map { $0 ? 0 : 1 }))
   }
 
   // MARK: - Bool special-value checks
 
-  /// Element-wise check for NaN values.
+  /// Whether each element is `NaN`. Equivalent to NumPy's `numpy.isnan`.
   ///
-  /// Returns a `.bool` NDArray with 1 where NaN, 0 otherwise.
+  /// A complex number is if either part is.
+  ///
+  /// - Returns: A `.bool` array of the same shape.
   public func isnan() -> NDArray {
-    let result: [UInt8] = real.map { $0.isNaN ? 1 : 0 }
-    return NDArray(shape: shape, storage: .bool(result))
+    test { $0.isNaN || $1.isNaN }
   }
 
-  /// Element-wise check for infinite values.
+  /// Whether each element is infinite. Equivalent to NumPy's `numpy.isinf`.
   ///
-  /// Returns a `.bool` NDArray with 1 where infinite, 0 otherwise.
+  /// A complex number is if either part is, also if the other one is `NaN`.
+  ///
+  /// - Returns: A `.bool` array of the same shape.
   public func isinf() -> NDArray {
-    let result: [UInt8] = real.map { $0.isInfinite ? 1 : 0 }
-    return NDArray(shape: shape, storage: .bool(result))
+    test { $0.isInfinite || $1.isInfinite }
   }
 
-  /// Element-wise check for finite values.
+  /// Whether each element is neither infinite nor `NaN`. Equivalent to NumPy's
+  /// `numpy.isfinite`.
   ///
-  /// Returns a `.bool` NDArray with 1 where finite, 0 otherwise.
+  /// A complex number is if both parts are.
+  ///
+  /// - Returns: A `.bool` array of the same shape.
   public func isfinite() -> NDArray {
-    let result: [UInt8] = real.map { $0.isFinite ? 1 : 0 }
+    test { $0.isFinite && $1.isFinite }
+  }
+
+  /// Test the real and the imaginary part of each element. The latter is 0 if there is none.
+  @inline(__always)
+  private func test(_ predicate: (Double, Double) -> Bool) -> NDArray {
+    let result: [UInt8]
+    if case .complex128(let re, let im) = storage {
+      result = zip(re, im).map { predicate($0, $1) ? 1 : 0 }
+    } else {
+      result = real.map { predicate($0, 0) ? 1 : 0 }
+    }
     return NDArray(shape: shape, storage: .bool(result))
   }
 

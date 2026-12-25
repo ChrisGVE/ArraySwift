@@ -433,25 +433,6 @@ internal func precedesOrEquals(
   a.re < b.re ? !a.im.isNaN && !b.im.isNaN : a.re == b.re && a.im <= b.im
 }
 
-/// Test pairs of elements of two `.complex128` arrays, giving 1.0 or 0.0, with broadcasting.
-@inline(__always)
-internal func broadcastComplexCompare(
-  _ a: NDArray, _ b: NDArray,
-  _ predicate: ((re: Double, im: Double), (re: Double, im: Double)) -> Bool
-) throws -> NDArray {
-  let plan = try BroadcastPlan(a.shape, b.shape)
-  let result = [Double](unsafeUninitializedCapacity: plan.size) { out, initialized in
-    forEachComplexRun(a, b, plan) { pa, pb, run in
-      for i in 0..<run.count {
-        let holds = predicate(pa.element(at: i * run.stepA), pb.element(at: i * run.stepB))
-        out[run.out + i] = holds ? 1.0 : 0.0
-      }
-    }
-    initialized = plan.size
-  }
-  return NDArray(shape: plan.shape, storage: .float64(result))
-}
-
 /// Visit the runs of two `.complex128` arrays.
 ///
 /// `body` receives pointers already advanced to the start of the run.
