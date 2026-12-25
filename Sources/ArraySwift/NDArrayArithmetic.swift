@@ -153,13 +153,14 @@ extension NDArray {
   /// - Returns: An `NDArray` of powered values, complex if `self` is complex.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func power(_ exponent: Double) throws -> NDArray {
-    let result = try power(NDArray(shape: [1], storage: .float64([exponent])))
-    return NDArray(shape: shape, storage: result.storage)
+    try power(NDArray.scalar(exponent))
   }
 
   /// Element-wise power with broadcasting. Equivalent to NumPy's `numpy.power`.
   ///
-  /// If either operand is complex the result is complex, on the principal branch.
+  /// If either operand is complex the result is complex, on the principal branch. Two
+  /// `.int64` or `.bool` arrays give `.int64`, and a power that does not fit wraps. Anything
+  /// else gives `.float64`.
   ///
   /// - Parameter other: Exponent array (broadcast-compatible).
   /// - Returns: An `NDArray` where each element is `self[i] ** other[i]`.
@@ -176,8 +177,14 @@ extension NDArray {
       throw NDArrayError.invalidArgument(
         operation: "power", reason: "an integer to the power \(negative) is not an integer")
     }
-    guard isComplex || other.isComplex else { return try broadcastPower(self, other) }
-    return try broadcastComplexMap(promoteToComplex(), other.promoteToComplex(), complexPow)
+    switch ArrayDType.higher(dtype, other.dtype) {
+    case .complex128:
+      return try broadcastComplexMap(promoteToComplex(), other.promoteToComplex(), complexPow)
+    case .int64, .bool:
+      return try broadcastWholeNumbers(self, other, wrappingPower)
+    case .float64, .date:
+      return try broadcastPower(self, other)
+    }
   }
 
   // MARK: - Scalar Operations
@@ -270,10 +277,10 @@ extension NDArray {
   public func floorDivide(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "floorDivide")
     try other.refuse(.complex128, .date, operation: "floorDivide")
-    if dtype == .float64 || other.dtype == .float64 {
-      return try broadcastMap(self, other, floorQuotient)
+    if dtype.isInteger && other.dtype.isInteger {
+      return try broadcastWholeNumbers(self, other, floorQuotient)
     }
-    return try NDArray.int64FloorDivide(promoted(to: .int64), other.promoted(to: .int64))
+    return try broadcastMap(self, other, floorQuotient)
   }
 
   /// Element-wise truncating remainder (C-style `%`). Equivalent to NumPy's `numpy.fmod`.
@@ -281,14 +288,20 @@ extension NDArray {
   /// The result has the same sign as the dividend. For Python-style (floor) modulo use
   /// ``floorMod(_:)``.
   ///
+  /// Two `.int64` or `.bool` arrays give `.int64`, where the remainder by 0 is 0. Any other
+  /// pair gives `.float64`, where it is `NaN`.
+  ///
   /// - Parameter other: Divisor array (broadcast-compatible).
-  /// - Returns: A real `NDArray` of remainders.
+  /// - Returns: An `NDArray` of remainders.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func mod(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "mod")
     try other.refuse(.complex128, .date, operation: "mod")
+    if dtype.isInteger && other.dtype.isInteger {
+      return try broadcastWholeNumbers(self, other, truncatedRemainder)
+    }
     return try broadcastMap(self, other) { $0.truncatingRemainder(dividingBy: $1) }
   }
 
@@ -296,19 +309,21 @@ extension NDArray {
   ///
   /// The result has the same sign as the divisor, matching Python's `%` semantics.
   ///
+  /// Two `.int64` or `.bool` arrays give `.int64`, where the remainder by 0 is 0. Any other
+  /// pair gives `.float64`, where it is `NaN`.
+  ///
   /// - Parameter other: Divisor array (broadcast-compatible).
-  /// - Returns: A real `NDArray` of floor remainders.
+  /// - Returns: An `NDArray` of floor remainders.
   /// - Throws: `NDArrayError.unsupportedDtype` if either array is complex or holds dates;
   ///   `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func floorMod(_ other: NDArray) throws -> NDArray {
     try refuse(.complex128, .date, operation: "floorMod")
     try other.refuse(.complex128, .date, operation: "floorMod")
-    return try broadcastMap(self, other) { dividend, divisor in
-      let remainder = dividend.truncatingRemainder(dividingBy: divisor)
-      // Adjust for Python-style modulo
-      return remainder != 0 && (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder
+    if dtype.isInteger && other.dtype.isInteger {
+      return try broadcastWholeNumbers(self, other, floorRemainder)
     }
+    return try broadcastMap(self, other, floorRemainder)
   }
 
   // MARK: - Dot Product

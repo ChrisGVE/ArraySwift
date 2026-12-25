@@ -273,6 +273,16 @@ internal func broadcastMap(
   return NDArray(shape: plan.shape, storage: .float64(combine(a.real, b.real, plan, operation)))
 }
 
+/// Combine two `.int64` or `.bool` arrays into an `.int64` one, with broadcasting.
+@inline(__always)
+internal func broadcastWholeNumbers(
+  _ a: NDArray, _ b: NDArray, _ operation: (Int64, Int64) -> Int64
+) throws -> NDArray {
+  let plan = try BroadcastPlan(a.shape, b.shape)
+  let result = combine(a.wholeNumbers, b.wholeNumbers, plan, operation)
+  return NDArray(shape: plan.shape, storage: .int64(result))
+}
+
 /// The quotient rounded toward negative infinity, computed as NumPy does.
 ///
 /// Rounding `dividend / divisor` directly is wrong when that division rounds up to a
@@ -287,6 +297,53 @@ internal func floorQuotient(_ dividend: Double, _ divisor: Double) -> Double {
   // The quotient is whole except for the rounding of the division above.
   let whole = quotient.rounded(.down)
   return quotient - whole > 0.5 ? whole + 1 : whole
+}
+
+/// The quotient of two whole numbers rounded toward negative infinity, as NumPy gives it.
+///
+/// Dividing by 0, or `Int64.min` by -1, would stop the program. The first gives 0, and the
+/// second wraps.
+internal func floorQuotient(_ dividend: Int64, _ divisor: Int64) -> Int64 {
+  if divisor == 0 { return 0 }
+  if divisor == -1 { return 0 &- dividend }
+  let (quotient, remainder) = dividend.quotientAndRemainder(dividingBy: divisor)
+  return remainder != 0 && (remainder < 0) != (divisor < 0) ? quotient - 1 : quotient
+}
+
+/// The remainder of a division rounded toward zero, which has the sign of the dividend.
+///
+/// The remainder by 0 is 0, as in NumPy. By -1 it always is, but the processor would stop
+/// the program for `Int64.min`.
+internal func truncatedRemainder(_ dividend: Int64, _ divisor: Int64) -> Int64 {
+  divisor == 0 || divisor == -1 ? 0 : dividend % divisor
+}
+
+/// The remainder of a division rounded toward negative infinity, which has the sign of the
+/// divisor. The remainder by 0 is 0, as in NumPy.
+internal func floorRemainder(_ dividend: Int64, _ divisor: Int64) -> Int64 {
+  let remainder = truncatedRemainder(dividend, divisor)
+  return remainder != 0 && (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder
+}
+
+/// The remainder of a division rounded toward negative infinity, which has the sign of the
+/// divisor, also if it is zero. The remainder by 0 is `NaN`.
+internal func floorRemainder(_ dividend: Double, _ divisor: Double) -> Double {
+  let remainder = dividend.truncatingRemainder(dividingBy: divisor)
+  if remainder == 0 { return Double(signOf: divisor, magnitudeOf: 0) }
+  return (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder
+}
+
+/// A whole number to a power that is not negative. A result that does not fit wraps.
+internal func wrappingPower(_ base: Int64, _ exponent: Int64) -> Int64 {
+  var result: Int64 = 1
+  var square = base
+  var remaining = exponent
+  while remaining > 0 {
+    if remaining & 1 == 1 { result = result &* square }
+    square = square &* square
+    remaining >>= 1
+  }
+  return result
 }
 
 /// Build a `.float64` result by filling one run at a time.

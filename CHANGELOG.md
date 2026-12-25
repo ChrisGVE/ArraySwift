@@ -103,6 +103,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throw for int64 and bool arrays, which turned into `.float64`. Write `a = try a * 1.5`
 - Complex arrays keep their imaginary part when one number is added, subtracted, multiplied
   or divided by, or divided by them. It was dropped
+- `mod`, `floorMod` and `power` of two int64 or bool arrays give int64 and are exact. They
+  gave `.float64`, which loses digits above 2^53. The remainder by 0 is then 0 instead of
+  `NaN`, and a power that does not fit wraps:
+
+  ```swift
+  let base = try NDArray(shape: [2], int64Data: [3, 10])
+  let exponent = try NDArray(shape: [1], int64Data: [2])
+  // Before: [9.0, 100.0], .float64
+  // After: [9, 100], .int64
+  let squares = try base.power(exponent)
+  ```
+
+- A `floorMod` of `Double` values that is zero has the sign of the divisor
 - Two int64 arrays compare exactly. They went through `Double`, where 2^53 and 2^53 + 1 are
   equal
 
