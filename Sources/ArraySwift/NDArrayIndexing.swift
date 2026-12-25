@@ -78,6 +78,75 @@ extension NDArray {
   public subscript(indices: [Int]) -> Double {
     get throws { real(uncheckedAt: try position(indices, operation: "[indices]")) }
   }
+
+  /// One element as a Swift number. Equivalent to NumPy's `ndarray.item`.
+  ///
+  /// ```swift
+  /// let total = try a.sum().item()  // the only element of an array with one
+  /// let corner = try a.item(0, -1)  // one index per dimension
+  /// let last = try a.item(-1)       // a flat index, for an array of any shape
+  /// ```
+  ///
+  /// An `.int64` value above 2^53 loses its last digits as a `Double`; use ``int64Item(_:)``
+  /// for these. A `.bool` value is 1 or 0, and a date a number of seconds.
+  ///
+  /// - Parameter indices: Zero-based or negative indices. Without any, the array must hold
+  ///   exactly one element.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is complex; use
+  ///   ``complexItem(_:)`` then. `NDArrayError.invalidArgument` if there are no indices but
+  ///   more or fewer elements than one, or if the number of indices fits neither form;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such element.
+  public func item(_ indices: Int...) throws -> Double {
+    try refuse(.complex128, operation: "item")
+    return real(uncheckedAt: try itemPosition(indices, operation: "item"))
+  }
+
+  /// One element of an `.int64` or `.bool` array as an exact whole number. Equivalent to
+  /// NumPy's `ndarray.item`.
+  ///
+  /// - Parameter indices: Zero-based or negative indices, as in ``item(_:)``.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array has another dtype;
+  ///   `NDArrayError.invalidArgument` if there are no indices but more or fewer elements than
+  ///   one, or if the number of indices fits neither form; `NDArrayError.indexOutOfBounds` if
+  ///   there is no such element.
+  public func int64Item(_ indices: Int...) throws -> Int64 {
+    let position = try itemPosition(indices, operation: "int64Item")
+    switch storage {
+    case .int64(let d): return d[position]
+    case .bool(let d): return Int64(d[position])
+    case .float64, .complex128, .date:
+      throw NDArrayError.unsupportedDtype(operation: "int64Item", dtype: dtype)
+    }
+  }
+
+  /// One element as a pair of a real and an imaginary part, which is 0 unless the array is
+  /// complex. Equivalent to NumPy's `ndarray.item`.
+  ///
+  /// - Parameter indices: Zero-based or negative indices, as in ``item(_:)``.
+  /// - Throws: `NDArrayError.invalidArgument` if there are no indices but more or fewer
+  ///   elements than one, or if the number of indices fits neither form;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such element.
+  public func complexItem(_ indices: Int...) throws -> (real: Double, imag: Double) {
+    let position = try itemPosition(indices, operation: "complexItem")
+    if case .complex128(let re, let im) = storage { return (re[position], im[position]) }
+    return (real(uncheckedAt: position), 0)
+  }
+
+  /// The flat index of the element at `indices`: one per dimension, a single flat one, or
+  /// none for the only element.
+  private func itemPosition(_ indices: [Int], operation: String) throws -> Int {
+    switch indices.count {
+    case 0:
+      guard size == 1 else {
+        throw NDArrayError.invalidArgument(
+          operation: operation,
+          reason: "an array of shape \(shape) does not hold exactly one element")
+      }
+      return 0
+    case 1: return try normalizeIndex(indices[0], size: size)
+    default: return try position(indices, operation: operation)
+    }
+  }
 }
 
 // MARK: - Writing elements

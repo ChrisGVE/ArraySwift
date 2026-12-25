@@ -74,6 +74,9 @@ let result = try matrix.dot(vector)
 - ``NDArray/subscript(_:_:)-(Int,Int)``
 - ``NDArray/subscript(_:_:_:)``
 - ``NDArray/subscript(_:)-([Int])``
+- ``NDArray/item(_:)``
+- ``NDArray/int64Item(_:)``
+- ``NDArray/complexItem(_:)``
 - ``NDArray/subscript(complex:)``
 - ``NDArray/subscript(complex:_:)``
 - ``NDArray/set(_:at:)-(Double,Int...)``

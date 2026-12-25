@@ -76,6 +76,7 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 ### Indexing
 - Negative indices, boolean masks (`a[mask: m]`) and integer index lists (`a[indices: [0, 2]]`)
 - `a[0, 1]` reads an element, and `a.set(5, at: 0, 1)` writes one
+- `a.item()` reads the only element of an array as a `Double`, `int64Item()` as an exact `Int64`, and `complexItem()` as a pair. With indices they read any element
 - Writing a scalar keeps the array's dtype
 
 ### Set Operations

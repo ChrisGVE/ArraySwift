@@ -184,6 +184,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `power` supports complex bases and exponents, on the principal branch
 - `floorDivide(_:)`, NumPy's `//`: int64 for int64 and bool arrays, `.float64` otherwise.
   It throws for complex and date arrays, and for shapes that do not broadcast
+- `item(_:)`, `int64Item(_:)` and `complexItem(_:)` read one element as a `Double`, an
+  `Int64` or a `(real:, imag:)` pair, as NumPy's `item` does. Without an index the array must
+  hold exactly one element
 
 ### Changed
 - Broadcasting reads operands with strides instead of expanding them first, for real
