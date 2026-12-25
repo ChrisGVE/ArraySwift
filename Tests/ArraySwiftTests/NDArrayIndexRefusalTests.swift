@@ -226,6 +226,12 @@ final class NDArrayIndexRefusalTests: XCTestCase {
             ("std keepdims", { try $0.std(axis: $1, keepdims: true) }),
             ("min keepdims", { try $0.min(axis: $1, keepdims: true) }),
             ("max keepdims", { try $0.max(axis: $1, keepdims: true) }),
+            ("ptp keepdims", { try $0.ptp(axis: $1, keepdims: true) }),
+            ("argmin keepdims", { try $0.argmin(axis: $1, keepdims: true) }),
+            ("argmax keepdims", { try argmax($0, axis: $1, keepdims: true) }),
+            ("median keepdims", { try $0.median(axis: $1, keepdims: true) }),
+            ("all keepdims", { try $0.all(axis: $1, keepdims: true) }),
+            ("any keepdims", { try any($0, axis: $1, keepdims: true) }),
             ("free sum", { try sum($0, axis: $1) }), ("free prod", { try prod($0, axis: $1) }),
             ("free mean", { try mean($0, axis: $1) }), ("free ptp", { try ptp($0, axis: $1) }),
             ("free cumsum", { try cumsum($0, axis: $1) }),
@@ -255,6 +261,9 @@ final class NDArrayIndexRefusalTests: XCTestCase {
         for axis in [2, -3, .max, .min] {
             assertRefused(try a.percentile(50, axis: axis), .invalidAxis(axis: axis, ndim: 2))
             assertRefused(try a.quantile(0.5, axis: axis), .invalidAxis(axis: axis, ndim: 2))
+            assertRefused(
+                try percentile(a, 50, axis: axis, keepdims: true),
+                .invalidAxis(axis: axis, ndim: 2))
         }
         // A single number has no axis. NumPy accepts 0 and -1 for some functions, see
         // NDArrayReductionDTypeTests.

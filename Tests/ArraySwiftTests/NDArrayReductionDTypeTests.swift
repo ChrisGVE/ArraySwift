@@ -105,6 +105,23 @@ final class NDArrayReductionDTypeTests: XCTestCase {
         assertSame(try NDArray.reals([]).any(axis: 0), .bools([0], []))
     }
 
+    func testTruthAlongAnAxisThatStays() throws {
+        // a = np.array([[3, 0, 2], [0, 0, 4]]); np.all(a, axis=0, keepdims=True)
+        let a = NDArray.ints([3, 0, 2, 0, 0, 4], [2, 3])
+        assertSame(try a.all(axis: 0, keepdims: true), .bools([0, 0, 1], [1, 3]))
+        assertSame(try a.any(axis: 0, keepdims: true), .bools([1, 0, 1], [1, 3]))
+        // np.any(a, axis=1, keepdims=True)
+        assertSame(try any(a, axis: 1, keepdims: true), .bools([1, 1], [2, 1]))
+        assertSame(try all(a, axis: 1, keepdims: true), .bools([0, 0], [2, 1]))
+        assertSame(try a.all(axis: 0, keepdims: false), .bools([0, 0, 1]))
+        assertSame(try any(a, axis: 0), .bools([1, 0, 1]))
+        assertSame(try all(a, axis: 0), .bools([0, 0, 1]))
+        // np.all(np.array(5), axis=0, keepdims=True), np.any(np.zeros((2, 0)), axis=1, keepdims=True)
+        assertSame(try NDArray.ints([5], []).all(axis: 0, keepdims: true), .bools([1], []))
+        assertSame(
+            try NDArray.reals([], [2, 0]).any(axis: 1, keepdims: true), .bools([0, 0], [2, 1]))
+    }
+
     /// NumPy accepts axis 0 and -1 of a single number, except where it computes a mean.
     func testAxisOfASingleNumber() throws {
         for axis in [0, -1] {

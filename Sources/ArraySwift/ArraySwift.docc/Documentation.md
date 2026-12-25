@@ -147,18 +147,30 @@ let result = try matrix.dot(vector)
 - ``NDArray/diff(n:axis:)``
 - ``NDArray/ptp()``
 - ``NDArray/ptp(axis:)``
+- ``NDArray/ptp(axis:keepdims:)``
 - ``NDArray/argmin()``
 - ``NDArray/argmin(axis:)``
+- ``NDArray/argmin(axis:keepdims:)``
 - ``NDArray/argmax()``
 - ``NDArray/argmax(axis:)``
+- ``NDArray/argmax(axis:keepdims:)``
 - ``NDArray/argsort()``
 - ``NDArray/argsort(axis:)``
 - ``NDArray/median()``
 - ``NDArray/median(axis:)``
+- ``NDArray/median(axis:keepdims:)``
 - ``NDArray/percentile(_:)``
 - ``NDArray/percentile(_:axis:)``
+- ``NDArray/percentile(_:axis:keepdims:)``
 - ``NDArray/quantile(_:)``
 - ``NDArray/quantile(_:axis:)``
+- ``NDArray/quantile(_:axis:keepdims:)``
+- ``NDArray/all()``
+- ``NDArray/all(axis:)``
+- ``NDArray/all(axis:keepdims:)``
+- ``NDArray/any()``
+- ``NDArray/any(axis:)``
+- ``NDArray/any(axis:keepdims:)``
 - ``NDArray/allclose(_:_:rtol:atol:)``
 
 ### Linear Algebra

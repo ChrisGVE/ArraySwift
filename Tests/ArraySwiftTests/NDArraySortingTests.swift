@@ -98,8 +98,13 @@ final class NDArraySortingTests: XCTestCase {
         assertSame(try cube.median(axis: 1), .reals([3, 3, 4, 3], [2, 2]))
         assertSame(try cube.median(axis: -1), .reals([3, 3, 4.5, 3, 5, 4.5], [2, 3]))
         assertSame(try median(cube, axis: 1), .reals([3, 3, 4, 3], [2, 2]))
-        // np.median(np.array([3, 1, 2, 10]), axis=0)
+        // np.median(cube, axis=1, keepdims=True)
+        assertSame(try cube.median(axis: 1, keepdims: true), .reals([3, 3, 4, 3], [2, 1, 2]))
+        assertSame(try cube.median(axis: 1, keepdims: false), .reals([3, 3, 4, 3], [2, 2]))
+        assertSame(try median(cube, axis: 1, keepdims: true), .reals([3, 3, 4, 3], [2, 1, 2]))
+        // np.median(np.array([3, 1, 2, 10]), axis=0), and with keepdims=True
         assertSame(try NDArray.ints([3, 1, 2, 10]).median(axis: 0), .reals([2.5], []))
+        assertSame(try NDArray.ints([3, 1, 2, 10]).median(axis: 0, keepdims: true), .reals([2.5]))
     }
 
     /// `NaN` decides the result of its own slice only.
@@ -142,8 +147,12 @@ final class NDArraySortingTests: XCTestCase {
         // np.quantile(cube, 0.5, axis=1)
         assertSame(try cube.quantile(0.5, axis: 1), .reals([3, 3, 4, 3], [2, 2]))
         assertSame(try quantile(cube, 0.5, axis: 1), .reals([3, 3, 4, 3], [2, 2]))
-        // a = np.array([[3, 1, 2], [0, 5, 4]]); np.percentile(a, 25, axis=1)
+        // a = np.array([[3, 1, 2], [0, 5, 4]]); np.percentile(a, 25, axis=1, keepdims=True)
         let a = NDArray.ints([3, 1, 2, 0, 5, 4], [2, 3])
+        assertSame(try a.percentile(25, axis: 1, keepdims: true), .reals([1.5, 2], [2, 1]))
+        assertSame(try a.quantile(0.25, axis: 1, keepdims: true), .reals([1.5, 2], [2, 1]))
+        assertSame(try percentile(a, 25, axis: 1, keepdims: true), .reals([1.5, 2], [2, 1]))
+        assertSame(try quantile(a, 0.25, axis: 1, keepdims: true), .reals([1.5, 2], [2, 1]))
         assertSame(try percentile(a, 25, axis: 1), .reals([1.5, 2]))
         // np.percentile(np.array([3, 1, 2, 10]), 50, axis=0)
         assertSame(try NDArray.ints([3, 1, 2, 10]).percentile(50, axis: 0), .reals([2.5], []))
@@ -185,6 +194,8 @@ final class NDArraySortingTests: XCTestCase {
         for axis in [0, -1] {
             // np.median(np.array(5.), axis=0), np.percentile(np.array(5.), 50, axis=0)
             assertRefused(try number.median(axis: axis), .invalidAxis(axis: axis, ndim: 0))
+            assertRefused(
+                try number.median(axis: axis, keepdims: true), .invalidAxis(axis: axis, ndim: 0))
             assertRefused(try number.percentile(50, axis: axis), .invalidAxis(axis: axis, ndim: 0))
             assertRefused(try number.quantile(0.5, axis: axis), .invalidAxis(axis: axis, ndim: 0))
         }

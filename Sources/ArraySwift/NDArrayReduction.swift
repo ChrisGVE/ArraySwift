@@ -436,11 +436,11 @@ public func max(_ array: NDArray) throws -> NDArray { try array.max() }
 /// - Throws: The errors of ``NDArray/argmin()``.
 public func argmin(_ array: NDArray) throws -> Int { try array.argmin() }
 
-/// Indices of the minima along an axis.
+/// Indices of the minima along an axis, which stays with length 1 if `keepdims` is true.
 ///
 /// - Throws: The errors of ``NDArray/argmin(axis:)``.
-public func argmin(_ array: NDArray, axis: Int) throws -> NDArray {
-  try array.argmin(axis: axis)
+public func argmin(_ array: NDArray, axis: Int, keepdims: Bool = false) throws -> NDArray {
+  try array.argmin(axis: axis, keepdims: keepdims)
 }
 
 /// Index of maximum.
@@ -448,11 +448,11 @@ public func argmin(_ array: NDArray, axis: Int) throws -> NDArray {
 /// - Throws: The errors of ``NDArray/argmax()``.
 public func argmax(_ array: NDArray) throws -> Int { try array.argmax() }
 
-/// Indices of the maxima along an axis.
+/// Indices of the maxima along an axis, which stays with length 1 if `keepdims` is true.
 ///
 /// - Throws: The errors of ``NDArray/argmax(axis:)``.
-public func argmax(_ array: NDArray, axis: Int) throws -> NDArray {
-  try array.argmax(axis: axis)
+public func argmax(_ array: NDArray, axis: Int, keepdims: Bool = false) throws -> NDArray {
+  try array.argmax(axis: axis, keepdims: keepdims)
 }
 
 /// The positions that sort an array along its last axis.
@@ -465,10 +465,12 @@ public func argsort(_ array: NDArray, axis: Int) throws -> NDArray {
   try array.argsort(axis: axis)
 }
 
-/// Peak-to-peak (max - min) along an axis.
+/// Peak-to-peak (max - min) along an axis, which stays with length 1 if `keepdims` is true.
 ///
 /// - Throws: The errors of ``NDArray/ptp(axis:)``.
-public func ptp(_ array: NDArray, axis: Int) throws -> NDArray { try array.ptp(axis: axis) }
+public func ptp(_ array: NDArray, axis: Int, keepdims: Bool = false) throws -> NDArray {
+  try array.ptp(axis: axis, keepdims: keepdims)
+}
 
 /// Cumulative sum.
 ///
@@ -505,19 +507,35 @@ public func diff(_ array: NDArray, n: Int = 1, axis: Int) throws -> NDArray {
 /// True if all elements are non-zero.
 public func all(_ array: NDArray) -> Bool { array.all() }
 
+/// Whether all elements along an axis are non-zero. The axis stays with length 1 if
+/// `keepdims` is true.
+///
+/// - Throws: The errors of ``NDArray/all(axis:)``.
+public func all(_ array: NDArray, axis: Int, keepdims: Bool = false) throws -> NDArray {
+  try array.all(axis: axis, keepdims: keepdims)
+}
+
 /// True if any element is non-zero.
 public func any(_ array: NDArray) -> Bool { array.any() }
+
+/// Whether any element along an axis is non-zero. The axis stays with length 1 if `keepdims`
+/// is true.
+///
+/// - Throws: The errors of ``NDArray/any(axis:)``.
+public func any(_ array: NDArray, axis: Int, keepdims: Bool = false) throws -> NDArray {
+  try array.any(axis: axis, keepdims: keepdims)
+}
 
 /// Median value.
 ///
 /// - Throws: The errors of ``NDArray/median()``.
 public func median(_ array: NDArray) throws -> NDArray { try array.median() }
 
-/// Median values along an axis.
+/// Median values along an axis, which stays with length 1 if `keepdims` is true.
 ///
 /// - Throws: The errors of ``NDArray/median(axis:)``.
-public func median(_ array: NDArray, axis: Int) throws -> NDArray {
-  try array.median(axis: axis)
+public func median(_ array: NDArray, axis: Int, keepdims: Bool = false) throws -> NDArray {
+  try array.median(axis: axis, keepdims: keepdims)
 }
 
 /// Percentile value.
@@ -525,11 +543,13 @@ public func median(_ array: NDArray, axis: Int) throws -> NDArray {
 /// - Throws: The errors of ``NDArray/percentile(_:)``.
 public func percentile(_ array: NDArray, _ q: Double) throws -> NDArray { try array.percentile(q) }
 
-/// Percentile values along an axis.
+/// Percentile values along an axis, which stays with length 1 if `keepdims` is true.
 ///
 /// - Throws: The errors of ``NDArray/percentile(_:axis:)``.
-public func percentile(_ array: NDArray, _ q: Double, axis: Int) throws -> NDArray {
-  try array.percentile(q, axis: axis)
+public func percentile(
+  _ array: NDArray, _ q: Double, axis: Int, keepdims: Bool = false
+) throws -> NDArray {
+  try array.percentile(q, axis: axis, keepdims: keepdims)
 }
 
 /// Quantile value.
@@ -537,11 +557,13 @@ public func percentile(_ array: NDArray, _ q: Double, axis: Int) throws -> NDArr
 /// - Throws: The errors of ``NDArray/quantile(_:)``.
 public func quantile(_ array: NDArray, _ q: Double) throws -> NDArray { try array.quantile(q) }
 
-/// Quantile values along an axis.
+/// Quantile values along an axis, which stays with length 1 if `keepdims` is true.
 ///
 /// - Throws: The errors of ``NDArray/quantile(_:axis:)``.
-public func quantile(_ array: NDArray, _ q: Double, axis: Int) throws -> NDArray {
-  try array.quantile(q, axis: axis)
+public func quantile(
+  _ array: NDArray, _ q: Double, axis: Int, keepdims: Bool = false
+) throws -> NDArray {
+  try array.quantile(q, axis: axis, keepdims: keepdims)
 }
 
 /// Returns true if two arrays are element-wise equal within given tolerances.

@@ -117,6 +117,17 @@ final class NDArrayOrderTests: XCTestCase {
             try NDArray.ints([(1 << 53) + 1, 1, 1 << 53, 7], [2, 2]).ptp(axis: 0), .ints([1, 6]))
     }
 
+    func testRangesAlongAnAxisThatStays() throws {
+        // a = np.array([[3, 1, 2], [0, 5, 4]]); np.ptp(a, axis=0, keepdims=True), and axis=1
+        let a = NDArray.ints([3, 1, 2, 0, 5, 4], [2, 3])
+        assertSame(try a.ptp(axis: 0, keepdims: true), .ints([3, 4, 2], [1, 3]))
+        assertSame(try ptp(a, axis: 1, keepdims: true), .ints([2, 5], [2, 1]))
+        assertSame(try ptp(a, axis: 1), .ints([2, 5]))
+        assertSame(try a.ptp(axis: 1, keepdims: false), .ints([2, 5]))
+        // np.ptp(np.array(5), axis=0, keepdims=True)
+        assertSame(try NDArray.ints([5], []).ptp(axis: 0, keepdims: true), .ints([0], []))
+    }
+
     // MARK: - Positions
 
     func testPositionsOfTheSmallestAndLargest() throws {
@@ -160,6 +171,19 @@ final class NDArrayOrderTests: XCTestCase {
         // np.argmin(np.zeros((0, 3)), axis=1), np.argmax(np.zeros((2, 0, 3)), axis=0)
         assertSame(try NDArray.reals([], [0, 3]).argmin(axis: 1), .ints([]))
         assertSame(try NDArray.reals([], [2, 0, 3]).argmax(axis: 0), .ints([], [0, 3]))
+    }
+
+    func testPositionsAlongAnAxisThatStays() throws {
+        // a = np.array([[3, 1, 2], [0, 5, 4]])
+        let a = NDArray.ints([3, 1, 2, 0, 5, 4], [2, 3])
+        // np.argmin(a, axis=0, keepdims=True), np.argmax(a, axis=-1, keepdims=True)
+        assertSame(try a.argmin(axis: 0, keepdims: true), .ints([1, 0, 0], [1, 3]))
+        assertSame(try a.argmax(axis: -1, keepdims: true), .ints([0, 1], [2, 1]))
+        assertSame(try a.argmax(axis: -1, keepdims: false), .ints([0, 1]))
+        assertSame(try argmin(a, axis: 0, keepdims: true), .ints([1, 0, 0], [1, 3]))
+        assertSame(try argmax(a, axis: -1, keepdims: true), .ints([0, 1], [2, 1]))
+        // np.argmin(np.array(5), axis=0, keepdims=True)
+        assertSame(try NDArray.ints([5], []).argmin(axis: 0, keepdims: true), .ints([0], []))
     }
 
     /// The first `NaN` of a slice counts, and the first of equal elements.

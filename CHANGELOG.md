@@ -258,6 +258,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `argmin(axis:)` and `argmax(axis:)` give the positions of the smallest and largest elements
   along an axis, as an int64 array, also as free functions
 - `median(axis:)`, `percentile(_:axis:)` and `quantile(_:axis:)`, also as free functions
+- `keepdims:` for `argmin`, `argmax`, `median`, `percentile`, `quantile`, `ptp`, `all` and
+  `any`, also in their free functions
 
 ### Changed
 - Broadcasting reads operands with strides instead of expanding them first, for real
