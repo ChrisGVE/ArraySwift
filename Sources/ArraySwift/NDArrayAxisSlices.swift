@@ -137,12 +137,15 @@ internal struct AxisSlices {
   func squaredDeviations(of values: [Double]) -> [Double] {
     map { first in
       let mean = sum(of: values, from: first) / Double(count)
-      var total = 0.0
-      for i in 0..<count {
-        let deviation = values[index(i, from: first)] - mean
-        total += deviation * deviation
+      // The buffer saves the bounds checks, a tenth of the time.
+      return values.withUnsafeBufferPointer { values in
+        var total = 0.0
+        for i in 0..<count {
+          let deviation = values[index(i, from: first)] - mean
+          total += deviation * deviation
+        }
+        return total
       }
-      return total
     }
   }
 }
