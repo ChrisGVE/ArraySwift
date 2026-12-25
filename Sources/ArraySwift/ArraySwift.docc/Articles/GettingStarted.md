@@ -188,9 +188,10 @@ let flat = matrix.flatten()
 let arr = try NDArray([[1.0, 2.0, 3.0],
                        [4.0, 5.0, 6.0]])
 
-// Global reductions
-try arr.sum()      // 21.0
-try arr.mean()     // 3.5
+// Of the whole array: an array without dimensions. `item()` reads its number
+try arr.sum().item()   // 21.0
+try arr.mean().item()  // 3.5
+try arr - arr.mean()   // [[-2.5, -1.5, -0.5], [0.5, 1.5, 2.5]]
 try arr.min()      // 1.0
 try arr.max()      // 6.0
 

@@ -182,7 +182,8 @@ final class NDArrayReductionTests: XCTestCase {
             NDArray(shape: shape, boolData: values.map { $0 > 0 }),
         ]
         let scalars: [(String, (NDArray) throws -> Double)] = [
-            ("sum", { try $0.sum() }), ("prod", { try $0.prod() }), ("mean", { try $0.mean() }),
+            ("sum", { try $0.sum().item() }), ("prod", { try $0.prod().item() }),
+            ("mean", { try $0.mean().item() }),
             ("variance", { try $0.variance() }), ("std", { try $0.std(ddof: 1) }),
             ("min", { try $0.min() }), ("max", { try $0.max() }), ("ptp", { try $0.ptp() }),
             ("argmin", { try Double($0.argmin()) }), ("argmax", { try Double($0.argmax()) }),
@@ -206,7 +207,8 @@ final class NDArrayReductionTests: XCTestCase {
             let float = try NDArray(shape: shape, data: a.real)
             for (name, function) in scalars where a.dtype != .bool || !needDistances.contains(name) {
                 try XCTAssertEqual(
-                    function(a).bitPattern, function(float).bitPattern, "\(name) of \(a.dtype)")
+                    (function(a) + 0).bitPattern, (function(float) + 0).bitPattern,
+                    "\(name) of \(a.dtype)")
             }
             for (name, function) in arrays where a.dtype != .bool || !needDistances.contains(name) {
                 for axis in 0..<3 {

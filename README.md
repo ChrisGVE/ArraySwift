@@ -60,7 +60,7 @@ let first = try d[0, 1]       // Read
 try d.set(5, at: 0, 1)        // Write
 
 // Reductions
-let total = try a.sum()            // Sum all elements
+let total = try a.sum().item()     // Sum of all elements, as a Double
 let rowMeans = try a.mean(axis: 1) // Mean along rows
 
 // Linear algebra
@@ -162,7 +162,7 @@ let flat = matrix.flatten()
 let arr = try NDArray([[1.0, 2.0, 3.0],
                        [4.0, 5.0, 6.0]])
 
-try arr.sum()                        // 21.0
+try arr.sum().item()                 // 21.0, as a Double
 try arr.sum(axis: 0)                 // [5, 7, 9]
 try arr.sum(axis: 1, keepdims: true) // [[6], [15]] (shape [2,1])
 try arr.mean(axis: -1)               // Negative axis: [2, 5]

@@ -120,7 +120,7 @@ final class NDArrayEdgeCaseTests: XCTestCase {
     // MARK: - Empty-array reductions
 
     func testMeanOfEmptyArrayIsNaN() throws {
-        try XCTAssertTrue(NDArray(shape: [0], data: []).mean().isNaN)
+        try XCTAssertTrue(NDArray(shape: [0], data: []).mean().item().isNaN)
         let mean = try NDArray.complexArray(shape: [0], real: [], imag: []).complexMean()
         XCTAssertTrue(mean.real.isNaN)
         XCTAssertTrue(mean.imag.isNaN)
@@ -134,8 +134,8 @@ final class NDArrayEdgeCaseTests: XCTestCase {
 
     func testSumAndProdOfEmptyArray() throws {
         let empty = try NDArray(shape: [0], data: [])
-        try XCTAssertEqual(empty.sum(), 0)
-        try XCTAssertEqual(empty.prod(), 1)
+        try XCTAssertEqual(empty.sum().item(), 0)
+        try XCTAssertEqual(empty.prod().item(), 1)
     }
 
     // MARK: - Axis handling

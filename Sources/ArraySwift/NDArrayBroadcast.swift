@@ -449,7 +449,7 @@ internal func broadcastComplexArithmetic(
 /// that fits in the result (R. L. Smith, "Algorithm 116: Complex division", Communications
 /// of the ACM 5(8), 1962). Dividing by zero divides both parts by it.
 @inline(__always)
-private func complexQuotient(
+internal func complexQuotient(
   _ a: (re: Double, im: Double), _ b: (re: Double, im: Double)
 ) -> (Double, Double) {
   if abs(b.re) >= abs(b.im) {

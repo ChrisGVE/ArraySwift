@@ -80,7 +80,7 @@ final class NDArrayTests: XCTestCase {
         let arr = try NDArray.randn([1000])
         XCTAssertEqual(arr.size, 1000)
         // Check mean is approximately 0
-        let mean = try arr.mean()
+        let mean = try arr.mean().item()
         XCTAssertEqual(mean, 0, accuracy: 0.2)
     }
 
@@ -233,7 +233,7 @@ final class NDArrayTests: XCTestCase {
 
     func testSum() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        try XCTAssertEqual(a.sum(), 10)
+        try XCTAssertEqual(a.sum().item(), 10)
     }
 
     func testSumAxis() throws {
@@ -250,12 +250,12 @@ final class NDArrayTests: XCTestCase {
 
     func testProd() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0])
-        try XCTAssertEqual(a.prod(), 24)
+        try XCTAssertEqual(a.prod().item(), 24)
     }
 
     func testMean() throws {
         let a = NDArray([1.0, 2.0, 3.0, 4.0, 5.0])
-        try XCTAssertEqual(a.mean(), 3)
+        try XCTAssertEqual(a.mean().item(), 3)
     }
 
     func testVariance() throws {
@@ -602,8 +602,8 @@ final class NDArrayTests: XCTestCase {
     func testFreeFunctions() throws {
         let a = NDArray([1.0, 2.0, 3.0])
 
-        try XCTAssertEqual(ArraySwift.sum(a), 6)
-        try XCTAssertEqual(ArraySwift.mean(a), 2)
+        try XCTAssertEqual(ArraySwift.sum(a).item(), 6)
+        try XCTAssertEqual(ArraySwift.mean(a).item(), 2)
         try XCTAssertEqual(ArraySwift.min(a), 1)
         try XCTAssertEqual(ArraySwift.max(a), 3)
 
@@ -1421,13 +1421,13 @@ final class NDArrayTests: XCTestCase {
 
     func testNaNPropagation() throws {
         let a = NDArray([1.0, .nan, 3.0])
-        let result = try a.sum()
+        let result = try a.sum().item()
         XCTAssertTrue(result.isNaN)
     }
 
     func testInfPropagation() throws {
         let a = NDArray([1.0, .infinity, 3.0])
-        try XCTAssertEqual(a.sum(), .infinity)
+        try XCTAssertEqual(a.sum().item(), .infinity)
     }
 
     // MARK: - NDArrayError Enum

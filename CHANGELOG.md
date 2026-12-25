@@ -146,6 +146,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   let totals = try counts.cumsum()
   ```
 
+- `sum()`, `prod()` and `mean()` of a whole array give an array without dimensions instead of
+  a `Double`. In a formula with other arrays nothing changes. Read a number with `item()`:
+
+  ```swift
+  // Before
+  let total: Double = try a.sum()
+  // After
+  let total: Double = try a.sum().item()
+  ```
+
+- So the sum, product and mean of a complex array are complex. The imaginary part was dropped.
+  `complexSum()`, `complexProd()` and `complexMean()` still give both parts as a pair
+- `sum` and `prod` of an int64 or bool array, whole or along an axis, give int64, are exact,
+  and wrap where a result does not fit. They gave `.float64`
+- Along the only axis of an array, `sum`, `prod`, `mean`, `variance`, `std`, `all` and `any`
+  give an array of shape `[]`, not `[1]`. `keepdims: true` still gives `[1]`
+- `sum`, `prod`, `all` and `any` accept axis 0 of a single number, and `mean`, `variance` and
+  `std` do not, all as in NumPy
 - `diff` of too few elements keeps the dtype, and `cumsum(axis:)` and `cumprod(axis:)` accept
   axis 0 of a single number, which gives an array of one element
 - Two int64 arrays compare exactly. They went through `Double`, where 2^53 and 2^53 + 1 are

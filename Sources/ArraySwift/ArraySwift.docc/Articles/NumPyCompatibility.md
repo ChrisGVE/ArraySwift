@@ -46,6 +46,8 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 
 ### Reductions
 - `sum`, `prod`, `mean`, `variance`, `std` (with `axis` and `keepdims`)
+- `sum`, `prod` and `mean` of a whole array give an array without dimensions, which goes into a formula as it is. `try a.sum().item()` reads the number
+- `sum`, `prod`, `cumsum` and `cumprod` of `int64` and `bool` arrays give `int64` and are exact. A result that does not fit wraps
 - `min`, `max`, `argmin`, `argmax` (with `axis` and `keepdims`)
 - `all`, `any`, `ptp`, `median`, `percentile`, `quantile`
 - `cumsum`, `cumprod`, `diff` (with `axis` parameter)
@@ -109,7 +111,7 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 
 1. **No view semantics**: All operations create copies. Reshape, transpose, and slicing allocate new arrays.
 2. **Limited dtypes**: Only the dtypes listed above are supported. Two `bool` arrays give `int64` in `floorDivide`, `mod`, `floorMod` and `power`, where NumPy gives `int8`.
-3. **Global reductions**: `sum()`, `mean()`, `prod()` return `Double` for real arrays. Use `complexSum()` etc. for complex scalar results.
+3. **Some results are Swift values**: `variance()` and `std()` of a whole array return a `Double`, `argmin()` and `argmax()` an `Int`, and `all()`, `any()` and `allclose` a `Bool`.
 4. **Flat fancy indexing**: Masks and index lists select from the flattened array and return a 1-D array.
 5. **No negative step slicing**: Only forward ranges are supported.
 6. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `try NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. `/` gives decimals for `int64` arrays, as in NumPy.

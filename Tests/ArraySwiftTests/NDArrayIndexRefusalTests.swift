@@ -245,8 +245,10 @@ final class NDArrayIndexRefusalTests: XCTestCase {
                 }
             }
         }
-        // A single number has no axis.
+        // A single number has no axis. NumPy accepts 0 and -1 for some functions, see
+        // NDArrayReductionDTypeTests.
         let scalar = try NDArray(shape: [], data: [1])
-        assertRefused(try scalar.sum(axis: 0), .invalidAxis(axis: 0, ndim: 0))
+        assertRefused(try scalar.mean(axis: 0), .invalidAxis(axis: 0, ndim: 0))
+        assertRefused(try scalar.sum(axis: 1), .invalidAxis(axis: 1, ndim: 0))
     }
 }

@@ -15,215 +15,178 @@ extension NDArray {
 
   // MARK: - Sum and Product
 
-  /// Sum all elements and return the result as a `Double`.
+  /// The sum of all elements. Equivalent to NumPy's `numpy.sum`.
   ///
-  /// For complex arrays only the real part is summed. Use ``complexSum()`` to include
-  /// the imaginary part. Equivalent to NumPy's `numpy.sum`.
+  /// ```swift
+  /// let total = try a.sum().item()  // as a Double
+  /// ```
   ///
-  /// - Returns: The scalar sum of all real elements.
+  /// ``int64Item(_:)`` and ``complexItem(_:)`` read the sum of an `.int64` and of a complex
+  /// array without a loss.
+  ///
+  /// - Returns: An array without dimensions: `.int64` for `.int64` and `.bool` arrays, where a
+  ///   sum that does not fit wraps, and of the dtype of this array otherwise. The sum of
+  ///   nothing is 0.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
-  public func sum() throws -> Double {
+  public func sum() throws -> NDArray {
     try refuse(.date, operation: "sum")
-    var result: Double = 0
-    vDSP_sveD(real, 1, &result, vDSP_Length(size))
-    return result
+    return sum(of: AxisSlices(whole: self))
   }
 
-  /// Sum all elements, returning a `(real:, imag:)` tuple that includes the imaginary part.
+  /// The sum of all elements as a `(real:, imag:)` tuple.
   ///
   /// For real arrays the imaginary component is always `0`.
   ///
-  /// - Returns: A tuple `(real:, imag:)` of summed components.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func complexSum() throws -> (real: Double, imag: Double) {
     try refuse(.date, operation: "complexSum")
-    var realSum: Double = 0
-    vDSP_sveD(real, 1, &realSum, vDSP_Length(size))
-
-    if isComplex, let imagPart = imag {
-      var imagSum: Double = 0
-      vDSP_sveD(imagPart, 1, &imagSum, vDSP_Length(size))
-      return (realSum, imagSum)
-    }
-    return (realSum, 0)
+    return (vectorSum(real), imag.map(vectorSum) ?? 0)
   }
 
-  /// Sum elements along `axis`, collapsing that dimension. Equivalent to NumPy's `numpy.sum(axis:)`.
+  /// The sums along `axis`. Equivalent to NumPy's `numpy.sum(axis:)`.
   ///
-  /// Supports complex arrays and negative axis indexing.
-  ///
-  /// - Parameter axis: Axis to reduce. The result has one fewer dimension.
-  /// - Returns: An `NDArray` with the specified axis reduced.
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An array without `axis`, with the dtype of ``sum()``.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func sum(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "sum")
-    let real = self.real
-    if isComplex {
-      let imagPart = imag!
-      return try reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
-        var realSum = 0.0
-        var imagSum = 0.0
-        for i in 0..<count {
-          realSum += real[base + i * axisStride]
-          imagSum += imagPart[base + i * axisStride]
-        }
-        return (realSum, imagSum)
-      }
-    }
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      var result = 0.0
-      for i in 0..<count { result += real[base + i * axisStride] }
-      return result
+    return sum(of: try AxisSlices(of: self, along: axis, operation: "sum(axis:)"))
+  }
+
+  /// The sum of each slice.
+  private func sum(of slices: AxisSlices) -> NDArray {
+    switch storage {
+    case .float64(let d), .date(let d):
+      return NDArray(shape: slices.shape, storage: .float64(slices.sums(of: d)))
+    case .int64, .bool:
+      let values = wholeNumbers
+      return NDArray(
+        shape: slices.shape, storage: .int64(slices.fold(from: 0) { $0 &+ values[$1] }))
+    case .complex128(let re, let im):
+      return NDArray(
+        shape: slices.shape,
+        storage: .complex128(real: slices.sums(of: re), imag: slices.sums(of: im)))
     }
   }
 
-  /// Multiply all elements and return the result as a `Double`.
+  /// The product of all elements. Equivalent to NumPy's `numpy.prod`.
   ///
-  /// For complex arrays only the real part is multiplied. Use ``complexProd()`` to include
-  /// the imaginary part. Equivalent to NumPy's `numpy.prod`. Returns `1` for empty arrays.
+  /// ```swift
+  /// let product = try a.prod().item()  // as a Double
+  /// ```
   ///
-  /// - Returns: The scalar product of all real elements.
+  /// - Returns: An array without dimensions: `.int64` for `.int64` and `.bool` arrays, where a
+  ///   product that does not fit wraps, and of the dtype of this array otherwise. The product
+  ///   of nothing is 1.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
-  public func prod() throws -> Double {
+  public func prod() throws -> NDArray {
     try refuse(.date, operation: "prod")
-    guard size > 0 else { return 1 }
-    let real = self.real
-    var result = real[0]
-    for i in 1..<size {
-      result *= real[i]
-    }
-    return result
+    return product(of: AxisSlices(whole: self))
   }
 
-  /// Multiply all elements using full complex arithmetic.
+  /// The product of all elements as a `(real:, imag:)` tuple.
   ///
-  /// Returns `(1, 0)` for empty arrays. For real arrays the imaginary component is `0`.
+  /// For real arrays the imaginary component is always `0`. The product of nothing is
+  /// `(1, 0)`.
   ///
-  /// - Returns: A tuple `(real:, imag:)` of the complex product.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func complexProd() throws -> (real: Double, imag: Double) {
     try refuse(.date, operation: "complexProd")
-    guard size > 0 else { return (1, 0) }
-
-    if isComplex, let imagPart = imag {
-      let real = self.real
-      var resultReal = real[0]
-      var resultImag = imagPart[0]
-      for i in 1..<size {
-        // (a + bi)(c + di) = (ac - bd) + (ad + bc)i
-        let a = resultReal
-        let b = resultImag
-        let c = real[i]
-        let d = imagPart[i]
-        resultReal = a * c - b * d
-        resultImag = a * d + b * c
-      }
-      return (resultReal, resultImag)
-    }
-    return (try prod(), 0)
+    return try isComplex ? prod().complexItem() : toFloat64().prod().complexItem()
   }
 
-  /// Multiply elements along `axis`, collapsing that dimension.
-  /// Equivalent to NumPy's `numpy.prod(axis:)`. Supports complex arrays and negative indexing.
-  /// - Parameter axis: Axis to reduce.
-  /// - Returns: An `NDArray` with the specified axis reduced.
+  /// The products along `axis`. Equivalent to NumPy's `numpy.prod(axis:)`.
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An array without `axis`, with the dtype of ``prod()``.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func prod(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "prod")
-    let real = self.real
-    if isComplex {
-      let imagPart = imag!
-      return try reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
-        guard count > 0 else { return (1, 0) }
-        var resultReal = real[base]
-        var resultImag = imagPart[base]
-        for i in 1..<count {
-          let idx = base + i * axisStride
-          let a = resultReal
-          let b = resultImag
-          let c = real[idx]
-          let d = imagPart[idx]
-          resultReal = a * c - b * d
-          resultImag = a * d + b * c
-        }
-        return (resultReal, resultImag)
-      }
-    }
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      var result = 1.0
-      for i in 0..<count { result *= real[base + i * axisStride] }
-      return result
+    return product(of: try AxisSlices(of: self, along: axis, operation: "prod(axis:)"))
+  }
+
+  /// The product of each slice.
+  private func product(of slices: AxisSlices) -> NDArray {
+    switch storage {
+    case .float64(let d), .date(let d):
+      return NDArray(
+        shape: slices.shape, storage: .float64(slices.fold(from: 1) { $0 * d[$1] }))
+    case .int64, .bool:
+      let values = wholeNumbers
+      return NDArray(
+        shape: slices.shape, storage: .int64(slices.fold(from: 1) { $0 &* values[$1] }))
+    case .complex128(let re, let im):
+      let products = slices.fold(from: (1.0, 0.0)) { complexProduct($0, (re[$1], im[$1])) }
+      return NDArray(
+        shape: slices.shape,
+        storage: .complex128(real: products.map { $0.0 }, imag: products.map { $0.1 }))
     }
   }
 
   // MARK: - Mean and Variance
 
+  // NumPy refuses axis 0 of a single number in these three, although `sum` accepts it.
+  // `normalizeAxis` does the same.
+
   /// Arithmetic mean of all elements. Equivalent to NumPy's `numpy.mean`.
   ///
-  /// For complex arrays only the real part is averaged. Use ``complexMean()`` to include
-  /// the imaginary part.
+  /// ```swift
+  /// let average = try a.mean().item()  // as a Double
+  /// ```
   ///
-  /// - Returns: The scalar mean of all real elements, or `NaN` if the array is empty.
+  /// - Returns: An array without dimensions: a `.complex128` one if this array is complex, and
+  ///   a `.float64` one otherwise. The mean of nothing is `NaN`.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
-  public func mean() throws -> Double {
+  public func mean() throws -> NDArray {
     try refuse(.date, operation: "mean")
-    guard size > 0 else { return .nan }
-    var result: Double = 0
-    vDSP_meanvD(real, 1, &result, vDSP_Length(size))
-    return result
+    return mean(of: AxisSlices(whole: self))
   }
 
-  /// Arithmetic mean of all elements, returning a `(real:, imag:)` tuple.
+  /// Arithmetic mean of all elements as a `(real:, imag:)` tuple.
   ///
   /// For real arrays the imaginary component is `0`.
   ///
-  /// - Returns: A tuple `(real:, imag:)` of mean components.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func complexMean() throws -> (real: Double, imag: Double) {
     try refuse(.date, operation: "complexMean")
-    let s = try complexSum()
-    return (s.real / Double(size), s.imag / Double(size))
+    return try mean().complexItem()
   }
 
-  /// Arithmetic mean along `axis`, collapsing that dimension.
-  /// Equivalent to NumPy's `numpy.mean(axis:)`. Supports complex arrays and negative indexing.
-  /// - Parameter axis: Axis to reduce.
-  /// - Returns: An `NDArray` with the specified axis reduced.
+  /// Arithmetic means along `axis`. Equivalent to NumPy's `numpy.mean(axis:)`.
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An array without `axis`, with the dtype of ``mean()``.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func mean(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "mean")
-    let real = self.real
-    if isComplex {
-      let imagPart = imag!
-      return try reduceAlongAxisComplex(axis: axis) { base, axisStride, count in
-        var realSum = 0.0
-        var imagSum = 0.0
-        for i in 0..<count {
-          realSum += real[base + i * axisStride]
-          imagSum += imagPart[base + i * axisStride]
-        }
-        let n = Double(count)
-        return (realSum / n, imagSum / n)
-      }
-    }
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      var result = 0.0
-      for i in 0..<count { result += real[base + i * axisStride] }
-      return result / Double(count)
-    }
+    let axis = try normalizeAxis(axis)
+    return mean(of: try AxisSlices(of: self, along: axis, operation: "mean(axis:)"))
   }
 
-  /// Variance of all elements.
-  /// For complex arrays, computes mean of |z - mean|^2 (returns real).
+  /// The mean of each slice.
+  private func mean(of slices: AxisSlices) -> NDArray {
+    let count = Double(slices.count)
+    guard case .complex128(let re, let im) = storage else {
+      return NDArray(
+        shape: slices.shape, storage: .float64(slices.sums(of: real).map { $0 / count }))
+    }
+    let means = zip(slices.sums(of: re), slices.sums(of: im)).map {
+      complexQuotient(($0, $1), (count, 0))
+    }
+    return NDArray(
+      shape: slices.shape,
+      storage: .complex128(real: means.map { $0.0 }, imag: means.map { $0.1 }))
+  }
+
+  /// Variance of all elements. Equivalent to NumPy's `numpy.var`.
   ///
-  /// Uses a two-pass algorithm for numerical stability: the mean is computed
-  /// first (via vDSP where applicable), then squared deviations are accumulated.
+  /// For complex arrays this is the mean of `|z - mean|^2`, which is real.
   ///
   /// - Parameter ddof: Delta degrees of freedom (default 0 for population variance).
   ///   The divisor is the number of elements minus `ddof`, but never less than 0, so a
@@ -232,98 +195,43 @@ extension NDArray {
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func variance(ddof: Int = 0) throws -> Double {
     try refuse(.date, operation: "variance")
-    let divisor = NDArray.degreesOfFreedom(size, ddof: ddof)
-    let real = self.real
-    if isComplex, let imagPart = imag {
-      // Pass 1: compute complex mean via vDSP
-      let meanVal = try complexMean()
-      // Pass 2: accumulate squared deviations from mean
-      var sumSq: Double = 0
-      for i in 0..<size {
-        let diffReal = real[i] - meanVal.real
-        let diffImag = imagPart[i] - meanVal.imag
-        sumSq += diffReal * diffReal + diffImag * diffImag
-      }
-      return sumSq / divisor
-    }
-
-    // Pass 1: compute mean via vDSP
-    let m = try mean()
-    // Pass 2: accumulate squared deviations from mean
-    var sumSq: Double = 0
-    for i in 0..<size {
-      let diff = real[i] - m
-      sumSq += diff * diff
-    }
-    return sumSq / divisor
+    return variances(of: AxisSlices(whole: self), ddof: ddof)[0]
   }
 
-  /// What the squared deviations of `count` elements are divided by.
+  /// Variances along an axis. Equivalent to NumPy's `numpy.var(axis:ddof:)`.
   ///
-  /// As in NumPy it stops at 0, where the quotient is infinity or `NaN`.
-  private static func degreesOfFreedom(_ count: Int, ddof: Int) -> Double {
-    Swift.max(Double(count) - Double(ddof), 0)
-  }
-
-  /// Variance along an axis.
-  /// For complex arrays, computes mean of |z - mean|^2 (returns real).
-  ///
-  /// Uses a two-pass algorithm for numerical stability: the slice mean is computed
-  /// first, then squared deviations are accumulated.
+  /// For complex arrays these are means of `|z - mean|^2`, which are real.
   ///
   /// - Parameters:
-  ///   - axis: Axis along which to compute variance.
+  ///   - axis: Axis to reduce. Supports negative indexing.
   ///   - ddof: Delta degrees of freedom (default 0 for population variance).
   ///     The divisor is the length of `axis` minus `ddof`, but never less than 0.
+  /// - Returns: A `.float64` array without `axis`.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func variance(axis: Int, ddof: Int = 0) throws -> NDArray {
     try refuse(.date, operation: "variance")
-    let divisor = try NDArray.degreesOfFreedom(shape[normalizeAxis(axis)], ddof: ddof)
-
-    let real = self.real
-    if isComplex {
-      let imagPart = imag!
-      return try reduceAlongAxisComplexToReal(axis: axis) { base, axisStride, count in
-        // Pass 1: compute complex mean
-        var realSum = 0.0
-        var imagSum = 0.0
-        for i in 0..<count {
-          realSum += real[base + i * axisStride]
-          imagSum += imagPart[base + i * axisStride]
-        }
-        let n = Double(count)
-        let meanReal = realSum / n
-        let meanImag = imagSum / n
-        // Pass 2: accumulate squared deviations from mean
-        var sumSq = 0.0
-        for i in 0..<count {
-          let idx = base + i * axisStride
-          let diffReal = real[idx] - meanReal
-          let diffImag = imagPart[idx] - meanImag
-          sumSq += diffReal * diffReal + diffImag * diffImag
-        }
-        return sumSq / divisor
-      }
-    }
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      // Pass 1: compute mean
-      var sum = 0.0
-      for i in 0..<count { sum += real[base + i * axisStride] }
-      let m = sum / Double(count)
-      // Pass 2: accumulate squared deviations from mean
-      var sumSq = 0.0
-      for i in 0..<count {
-        let diff = real[base + i * axisStride] - m
-        sumSq += diff * diff
-      }
-      return sumSq / divisor
-    }
+    let axis = try normalizeAxis(axis)
+    let slices = try AxisSlices(of: self, along: axis, operation: "variance(axis:ddof:)")
+    return NDArray(shape: slices.shape, storage: .float64(variances(of: slices, ddof: ddof)))
   }
 
-  /// Standard deviation of all elements.
-  /// For complex arrays, returns sqrt of variance (real result).
+  /// The variance of each slice.
+  private func variances(of slices: AxisSlices, ddof: Int) -> [Double] {
+    // As in NumPy the divisor stops at 0, where the quotient is infinity or NaN.
+    let divisor = Swift.max(Double(slices.count) - Double(ddof), 0)
+    var squares = slices.squaredDeviations(of: real)
+    if let imag {
+      // The squared modulus of a complex number is the sum of the squares of its parts.
+      squares = zip(squares, slices.squaredDeviations(of: imag)).map(+)
+    }
+    return squares.map { $0 / divisor }
+  }
+
+  /// Standard deviation of all elements, the square root of ``variance(ddof:)``. Equivalent to
+  /// NumPy's `numpy.std`.
+  ///
   /// - Parameter ddof: Delta degrees of freedom (default 0 for population std). See
   ///   ``variance(ddof:)`` for values that are too large.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
@@ -332,12 +240,12 @@ extension NDArray {
     return Darwin.sqrt(try variance(ddof: ddof))
   }
 
-  /// Standard deviation along `axis`. Equivalent to NumPy's `numpy.std(axis:ddof:)`.
+  /// Standard deviations along `axis`. Equivalent to NumPy's `numpy.std(axis:ddof:)`.
   ///
   /// - Parameters:
-  ///   - axis: Axis to reduce.
+  ///   - axis: Axis to reduce. Supports negative indexing.
   ///   - ddof: Delta degrees of freedom (default `0` for population std).
-  /// - Returns: An `NDArray` of standard deviations with the specified axis removed.
+  /// - Returns: A `.float64` array without `axis`.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
@@ -405,19 +313,22 @@ extension NDArray {
   /// - Returns: A `.bool` array with that truth value for each slice that has one, and the
   ///   opposite for the others.
   private func contains(truth: Bool, axis: Int, operation: String) throws -> NDArray {
+    let slices = try AxisSlices(of: self, along: axis, operation: operation)
+
     @inline(__always)
-    func search(_ isTrue: (Int) -> Bool) throws -> NDArray {
-      let result = try reduceAlongAxis(axis: axis, operation: operation) { base, step, count in
-        for i in 0..<count where isTrue(base + i * step) == truth { return truth ? 1 : 0 }
-        return truth ? 0 : 1
+    func search(_ isTrue: (Int) -> Bool) -> NDArray {
+      let found: UInt8 = truth ? 1 : 0
+      let result = slices.map { first in
+        for i in 0..<slices.count where isTrue(first + i * slices.step) == truth { return found }
+        return 1 - found
       }
-      return NDArray(shape: result.shape, storage: .bool(result.real.map { UInt8($0) }))
+      return NDArray(shape: slices.shape, storage: .bool(result))
     }
     switch storage {
-    case .float64(let d), .date(let d): return try search { d[$0] != 0 }
-    case .int64(let d): return try search { d[$0] != 0 }
-    case .bool(let d): return try search { d[$0] != 0 }
-    case .complex128(let re, let im): return try search { re[$0] != 0 || im[$0] != 0 }
+    case .float64(let d), .date(let d): return search { d[$0] != 0 }
+    case .int64(let d): return search { d[$0] != 0 }
+    case .bool(let d): return search { d[$0] != 0 }
+    case .complex128(let re, let im): return search { re[$0] != 0 || im[$0] != 0 }
     }
   }
 
@@ -547,47 +458,6 @@ extension NDArray {
     return NDArray(shape: resultShape, storage: .complex128(real: resultReal, imag: resultImag))
   }
 
-  /// Apply a reduction function along an axis for complex arrays, returning a real result.
-  ///
-  /// The closure receives `(base, axisStride, count)` and reads the elements of each
-  /// slice itself — no intermediate slice is allocated. It must not use `self.real` or
-  /// `self.imag`: read those once beforehand, because `real` converts the whole buffer
-  /// of an int64 or bool array on every access.
-  private func reduceAlongAxisComplexToReal(
-    axis: Int,
-    operation: String = #function,
-    reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
-  ) throws -> NDArray {
-    let normalizedAxis = try normalizeAxis(axis)
-
-    var resultShape = shape
-    resultShape.remove(at: normalizedAxis)
-    if resultShape.isEmpty { resultShape = [1] }
-
-    // Without its axis of length 0, an empty array can have a result of any size.
-    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: operation)
-    var resultData = [Double](repeating: 0, count: resultSize)
-
-    var srcStrides = [Int](repeating: 1, count: ndim)
-    for i in stride(from: ndim - 2, through: 0, by: -1) {
-      srcStrides[i] = srcStrides[i + 1] * shape[i + 1]
-    }
-
-    let axisSize = shape[normalizedAxis]
-    let axisStride = srcStrides[normalizedAxis]
-
-    for resultIdx in 0..<resultSize {
-      let base = baseIndex(
-        resultIdx: resultIdx,
-        normalizedAxis: normalizedAxis,
-        resultShape: resultShape,
-        srcStrides: srcStrides)
-      resultData[resultIdx] = reducer(base, axisStride, axisSize)
-    }
-
-    return NDArray(shape: resultShape, storage: .float64(resultData))
-  }
-
   /// Apply a reduction function along an axis.
   ///
   /// The closure receives `(base, axisStride, count)` and reads the elements of each
@@ -635,7 +505,7 @@ extension NDArray {
 /// Sum of array elements.
 ///
 /// - Throws: The errors of ``NDArray/sum()``.
-public func sum(_ array: NDArray) throws -> Double { try array.sum() }
+public func sum(_ array: NDArray) throws -> NDArray { try array.sum() }
 
 /// Sum along axis.
 ///
@@ -645,7 +515,7 @@ public func sum(_ array: NDArray, axis: Int) throws -> NDArray { try array.sum(a
 /// Product of array elements.
 ///
 /// - Throws: The errors of ``NDArray/prod()``.
-public func prod(_ array: NDArray) throws -> Double { try array.prod() }
+public func prod(_ array: NDArray) throws -> NDArray { try array.prod() }
 
 /// Product along axis.
 ///
@@ -655,7 +525,7 @@ public func prod(_ array: NDArray, axis: Int) throws -> NDArray { try array.prod
 /// Mean of array elements.
 ///
 /// - Throws: The errors of ``NDArray/mean()``.
-public func mean(_ array: NDArray) throws -> Double { try array.mean() }
+public func mean(_ array: NDArray) throws -> NDArray { try array.mean() }
 
 /// Mean along axis.
 ///
@@ -782,8 +652,9 @@ public func allclose(
 extension NDArray {
 
   /// Give the result of a reduction along `axis` the shape it has in this array, with
-  /// that axis kept at length 1.
+  /// that axis kept at length 1. A single number has no axis to keep.
   private func withKeepdims(_ result: NDArray, axis: Int) throws -> NDArray {
+    guard ndim > 0 else { return result }
     var newShape = shape
     newShape[try normalizeAxis(axis)] = 1
     return NDArray(shape: newShape, storage: result.storage)

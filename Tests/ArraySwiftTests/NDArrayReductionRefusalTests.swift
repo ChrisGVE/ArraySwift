@@ -90,10 +90,11 @@ final class NDArrayReductionRefusalTests: XCTestCase {
     /// numpy.sum of nothing is 0, numpy.prod 1, and numpy.mean warns and gives NaN.
     func testOtherReductionsOfNothing() throws {
         let empty = try NDArray.zeros([2, 0])
-        XCTAssertEqual(try empty.sum(), 0)
-        XCTAssertEqual(try empty.prod(), 1)
+        XCTAssertEqual(try empty.sum().item(), 0)
+        XCTAssertEqual(try empty.prod().item(), 1)
         for value in try [
-            empty.mean(), empty.variance(), empty.std(), empty.median(), empty.complexMean().real,
+            empty.mean().item(), empty.variance(), empty.std(), empty.median(),
+            empty.complexMean().real,
         ] { XCTAssertTrue(value.isNaN) }
         XCTAssertEqual(try empty.sum(axis: 1).real, [0, 0])
         XCTAssertEqual(try empty.prod(axis: 1).real, [1, 1])

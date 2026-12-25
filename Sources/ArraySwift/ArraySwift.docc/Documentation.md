@@ -25,7 +25,7 @@ let b = try NDArray.ones([2, 3])
 let c = try (a + b) * 2.0 - a.sqrt() / 3.0
 
 // Reductions
-let total = try a.sum()
+let total = try a.sum().item()  // as a Double
 let rowMeans = try a.mean(axis: 1)
 
 // Linear algebra
@@ -128,14 +128,17 @@ let result = try matrix.dot(vector)
 
 ### Reduction Operations
 
+- ``NDArray/sum()``
 - ``NDArray/sum(axis:)``
 - ``NDArray/sum(axis:keepdims:)``
+- ``NDArray/mean()``
 - ``NDArray/mean(axis:)``
 - ``NDArray/mean(axis:keepdims:)``
 - ``NDArray/min(axis:)``
 - ``NDArray/max(axis:)``
 - ``NDArray/std(axis:ddof:)``
 - ``NDArray/variance(axis:ddof:)``
+- ``NDArray/prod()``
 - ``NDArray/prod(axis:)``
 - ``NDArray/cumsum(axis:)``
 - ``NDArray/cumprod(axis:)``
