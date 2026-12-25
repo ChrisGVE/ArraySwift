@@ -150,9 +150,21 @@ extension NDArray {
   /// convert with ``promoteToComplex()`` first to get the complex root.
   ///
   /// - Parameter exponent: Scalar exponent applied to each element.
-  /// - Returns: An `NDArray` of powered values, complex if `self` is complex.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func power(_ exponent: Double) throws -> NDArray {
+    try power(NDArray.scalar(exponent))
+  }
+
+  /// Raise every element to a whole power. Equivalent to NumPy's `numpy.power`.
+  ///
+  /// - Parameter exponent: Scalar exponent applied to each element.
+  /// - Returns: An array of the same dtype, or an `.int64` array if this one is `.bool`. A
+  ///   power that does not fit in an `Int64` wraps.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates;
+  ///   `NDArrayError.invalidArgument` for a negative exponent if the array is `.int64` or
+  ///   `.bool`, because the result would not be whole. Use a `Double` such as `-1.0` then.
+  public func power(_ exponent: Int) throws -> NDArray {
     try power(NDArray.scalar(exponent))
   }
 
@@ -195,8 +207,14 @@ extension NDArray {
     NDArray(shape: [], storage: .float64([value]))
   }
 
-  // One `Double` turns `.int64` and `.bool` arrays into `.float64`, and leaves the other
-  // dtypes as they are.
+  /// One whole number as an array without dimensions.
+  private static func scalar(_ value: Int) -> NDArray {
+    NDArray(shape: [], storage: .int64([Int64(value)]))
+  }
+
+  // One `Double` turns `.int64` and `.bool` arrays into `.float64`. One `Int` leaves
+  // `.int64` arrays as they are, turns `.bool` arrays into `.int64`, and moves dates by whole
+  // seconds. The other dtypes stay what they are with both.
 
   /// Add one number to every element. Equivalent to NumPy's `array + 1.5`.
   ///
@@ -206,6 +224,15 @@ extension NDArray {
   public func add(_ scalar: Double) throws -> NDArray {
     try refuse(.date, operation: "add")
     return try add(NDArray.scalar(scalar))
+  }
+
+  /// Add one whole number to every element. Equivalent to NumPy's `array + 1`.
+  ///
+  /// - Parameter scalar: Value to add. Dates move by as many seconds.
+  /// - Returns: An array of the same dtype, or an `.int64` array if this one is `.bool`. A sum
+  ///   that does not fit in an `Int64` wraps.
+  public func add(_ scalar: Int) throws -> NDArray {
+    try add(NDArray.scalar(scalar))
   }
 
   /// Subtract one number from every element. Equivalent to NumPy's `array - 1.5`.
@@ -218,10 +245,19 @@ extension NDArray {
     return try subtract(NDArray.scalar(scalar))
   }
 
-  /// `scalar - x` for every element `x`.
-  private func subtracted(from scalar: Double) throws -> NDArray {
+  /// Subtract one whole number from every element. Equivalent to NumPy's `array - 1`.
+  ///
+  /// - Parameter scalar: Value to subtract. Dates move back by as many seconds.
+  /// - Returns: An array of the same dtype, or an `.int64` array if this one is `.bool`. A
+  ///   difference that does not fit in an `Int64` wraps.
+  public func subtract(_ scalar: Int) throws -> NDArray {
+    try subtract(NDArray.scalar(scalar))
+  }
+
+  /// `scalar - x` for every element `x`, where `scalar` has no dimensions.
+  private func subtracted(from scalar: NDArray) throws -> NDArray {
     try refuse(.date, operation: "subtract")
-    return try NDArray.scalar(scalar).subtract(self)
+    return try scalar.subtract(self)
   }
 
   /// Multiply every element by one number. Equivalent to NumPy's `array * 1.5`.
@@ -234,6 +270,16 @@ extension NDArray {
     return try multiply(NDArray.scalar(scalar))
   }
 
+  /// Multiply every element by one whole number. Equivalent to NumPy's `array * 2`.
+  ///
+  /// - Parameter scalar: Scaling factor.
+  /// - Returns: An array of the same dtype, or an `.int64` array if this one is `.bool`. A
+  ///   product that does not fit in an `Int64` wraps.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func multiply(_ scalar: Int) throws -> NDArray {
+    try multiply(NDArray.scalar(scalar))
+  }
+
   /// Divide every element by one number. Equivalent to NumPy's `array / 1.5`.
   ///
   /// - Parameter scalar: Divisor.
@@ -244,12 +290,32 @@ extension NDArray {
     return try divide(NDArray.scalar(scalar))
   }
 
+  /// Divide every element by one whole number. Equivalent to NumPy's `array / 2`.
+  ///
+  /// - Parameter scalar: Divisor.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise, also
+  ///   for whole numbers. Use ``floorDivide(_:)`` for whole quotients.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func divide(_ scalar: Int) throws -> NDArray {
+    try divide(NDArray.scalar(scalar))
+  }
+
   /// Compute `scalar / x` for every element `x`. Equivalent to NumPy's `1.5 / array`.
   ///
   /// - Parameter scalar: Dividend.
   /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func scalarDivide(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "scalarDivide")
+    return try NDArray.scalar(scalar).divide(self)
+  }
+
+  /// Compute `scalar / x` for every element `x`. Equivalent to NumPy's `2 / array`.
+  ///
+  /// - Parameter scalar: Dividend.
+  /// - Returns: A `.complex128` array if this one is, and a `.float64` array otherwise.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func scalarDivide(_ scalar: Int) throws -> NDArray {
     try refuse(.date, operation: "scalarDivide")
     return try NDArray.scalar(scalar).divide(self)
   }
@@ -871,10 +937,28 @@ extension NDArray {
     return try equal(NDArray.scalar(scalar))
   }
 
+  /// ``equal(_:)-(NDArray)`` with one whole number for every element, which is exact for
+  /// `.int64` arrays.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func equal(_ scalar: Int) throws -> NDArray {
+    try refuse(.date, operation: "equal")
+    return try equal(NDArray.scalar(scalar))
+  }
+
   /// ``notEqual(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func notEqual(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "notEqual")
+    return try notEqual(NDArray.scalar(scalar))
+  }
+
+  /// ``notEqual(_:)-(NDArray)`` with one whole number for every element, which is exact for
+  /// `.int64` arrays.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func notEqual(_ scalar: Int) throws -> NDArray {
     try refuse(.date, operation: "notEqual")
     return try notEqual(NDArray.scalar(scalar))
   }
@@ -887,10 +971,28 @@ extension NDArray {
     return try less(NDArray.scalar(scalar))
   }
 
+  /// ``less(_:)-(NDArray)`` with one whole number for every element, which is exact for
+  /// `.int64` arrays.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func less(_ scalar: Int) throws -> NDArray {
+    try refuse(.date, operation: "less")
+    return try less(NDArray.scalar(scalar))
+  }
+
   /// ``lessEqual(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func lessEqual(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "lessEqual")
+    return try lessEqual(NDArray.scalar(scalar))
+  }
+
+  /// ``lessEqual(_:)-(NDArray)`` with one whole number for every element, which is exact for
+  /// `.int64` arrays.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func lessEqual(_ scalar: Int) throws -> NDArray {
     try refuse(.date, operation: "lessEqual")
     return try lessEqual(NDArray.scalar(scalar))
   }
@@ -903,10 +1005,28 @@ extension NDArray {
     return try greater(NDArray.scalar(scalar))
   }
 
+  /// ``greater(_:)-(NDArray)`` with one whole number for every element, which is exact for
+  /// `.int64` arrays.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func greater(_ scalar: Int) throws -> NDArray {
+    try refuse(.date, operation: "greater")
+    return try greater(NDArray.scalar(scalar))
+  }
+
   /// ``greaterEqual(_:)-(NDArray)`` with one number for every element.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func greaterEqual(_ scalar: Double) throws -> NDArray {
+    try refuse(.date, operation: "greaterEqual")
+    return try greaterEqual(NDArray.scalar(scalar))
+  }
+
+  /// ``greaterEqual(_:)-(NDArray)`` with one whole number for every element, which is exact for
+  /// `.int64` arrays.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func greaterEqual(_ scalar: Int) throws -> NDArray {
     try refuse(.date, operation: "greaterEqual")
     return try greaterEqual(NDArray.scalar(scalar))
   }
@@ -1060,10 +1180,21 @@ extension NDArray {
     try lhs.add(rhs)
   }
 
+  /// Add a whole number to every element, or move dates by as many seconds.
+  public static func + (lhs: NDArray, rhs: Int) throws -> NDArray {
+    try lhs.add(rhs)
+  }
+
   /// Add a scalar to every element (scalar on the left).
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public static func + (lhs: Double, rhs: NDArray) throws -> NDArray {
+    try rhs.add(lhs)
+  }
+
+  /// Add a whole number to every element, or move dates by as many seconds (scalar on the
+  /// left).
+  public static func + (lhs: Int, rhs: NDArray) throws -> NDArray {
     try rhs.add(lhs)
   }
 
@@ -1074,17 +1205,36 @@ extension NDArray {
     try lhs.subtract(rhs)
   }
 
+  /// Subtract a whole number from every element, or move dates back by as many seconds.
+  public static func - (lhs: NDArray, rhs: Int) throws -> NDArray {
+    try lhs.subtract(rhs)
+  }
+
   /// Subtract every element from a scalar (scalar on the left).
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public static func - (lhs: Double, rhs: NDArray) throws -> NDArray {
-    try rhs.subtracted(from: lhs)
+    try rhs.subtracted(from: .scalar(lhs))
+  }
+
+  /// Subtract every element from a whole number (scalar on the left).
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func - (lhs: Int, rhs: NDArray) throws -> NDArray {
+    try rhs.subtracted(from: .scalar(lhs))
   }
 
   /// Multiply every element by a scalar.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public static func * (lhs: NDArray, rhs: Double) throws -> NDArray {
+    try lhs.multiply(rhs)
+  }
+
+  /// Multiply every element by a whole number.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func * (lhs: NDArray, rhs: Int) throws -> NDArray {
     try lhs.multiply(rhs)
   }
 
@@ -1095,6 +1245,13 @@ extension NDArray {
     try rhs.multiply(lhs)
   }
 
+  /// Multiply every element by a whole number (scalar on the left).
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func * (lhs: Int, rhs: NDArray) throws -> NDArray {
+    try rhs.multiply(lhs)
+  }
+
   /// Divide every element by a scalar.
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
@@ -1102,10 +1259,24 @@ extension NDArray {
     try lhs.divide(rhs)
   }
 
+  /// Divide every element by a whole number, which gives decimals.
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func / (lhs: NDArray, rhs: Int) throws -> NDArray {
+    try lhs.divide(rhs)
+  }
+
   /// Divide a scalar by every element (scalar on the left).
   ///
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public static func / (lhs: Double, rhs: NDArray) throws -> NDArray {
+    try rhs.scalarDivide(lhs)
+  }
+
+  /// Divide a whole number by every element, which gives decimals (scalar on the left).
+  ///
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public static func / (lhs: Int, rhs: NDArray) throws -> NDArray {
     try rhs.scalarDivide(lhs)
   }
 
@@ -1159,12 +1330,28 @@ extension NDArray {
     try lhs.replace(with: lhs + rhs, operation: "+=")
   }
 
+  /// Add whole number `rhs` to every element of `lhs` in place.
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.bool`, because the
+  ///   result is `.int64`. `lhs` is then unchanged.
+  public static func += (lhs: inout NDArray, rhs: Int) throws {
+    try lhs.replace(with: lhs + rhs, operation: "+=")
+  }
+
   /// Subtract scalar `rhs` from every element of `lhs` in place.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
   ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
   ///   unchanged.
   public static func -= (lhs: inout NDArray, rhs: Double) throws {
+    try lhs.replace(with: lhs - rhs, operation: "-=")
+  }
+
+  /// Subtract whole number `rhs` from every element of `lhs` in place.
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.bool`, because the
+  ///   result is `.int64`. `lhs` is then unchanged.
+  public static func -= (lhs: inout NDArray, rhs: Int) throws {
     try lhs.replace(with: lhs - rhs, operation: "-=")
   }
 
@@ -1177,12 +1364,30 @@ extension NDArray {
     try lhs.replace(with: lhs * rhs, operation: "*=")
   }
 
+  /// Multiply every element of `lhs` by whole number `rhs` in place.
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.bool`, because the
+  ///   result is `.int64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
+  ///   unchanged.
+  public static func *= (lhs: inout NDArray, rhs: Int) throws {
+    try lhs.replace(with: lhs * rhs, operation: "*=")
+  }
+
   /// Divide every element of `lhs` by scalar `rhs` in place.
   ///
   /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
   ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
   ///   unchanged.
   public static func /= (lhs: inout NDArray, rhs: Double) throws {
+    try lhs.replace(with: lhs / rhs, operation: "/=")
+  }
+
+  /// Divide every element of `lhs` by whole number `rhs` in place.
+  ///
+  /// - Throws: `NDArrayError.dtypeMismatch` if `lhs` is `.int64` or `.bool`, because the
+  ///   result is `.float64`; `NDArrayError.unsupportedDtype` if it holds dates. `lhs` is then
+  ///   unchanged.
+  public static func /= (lhs: inout NDArray, rhs: Int) throws {
     try lhs.replace(with: lhs / rhs, operation: "/=")
   }
 

@@ -130,19 +130,27 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
         var dates = try NDArray(shape: [2], dateIntervals: [10, 20])
         let before = dates
         let refused: [(String, () throws -> Any)] = [
-            ("add", { try dates + 1 }), ("add", { try 1 + dates }),
-            ("subtract", { try dates - 1 }), ("subtract", { try 1 - dates }),
+            // An Int moves a date by whole seconds, a Double does not.
+            ("add", { try dates + 1.0 }), ("add", { try 1.0 + dates }),
+            ("subtract", { try dates - 1.0 }), ("subtract", { try 1 - dates }),
+            ("subtract", { try 1.0 - dates }),
             ("multiply", { try dates * 2 }), ("multiply", { try 2 * dates }),
             ("divide", { try dates / 2 }), ("scalarDivide", { try 2 / dates }),
-            ("add", { try dates.add(1) }), ("subtract", { try dates.subtract(1) }),
+            ("add", { try dates.add(1.0) }), ("subtract", { try dates.subtract(1.0) }),
             ("multiply", { try dates.multiply(1) }), ("divide", { try dates.divide(1) }),
             ("scalarDivide", { try dates.scalarDivide(1) }), ("power", { try dates.power(2) }),
-            ("add", { try dates += 1 }), ("subtract", { try dates -= 1 }),
+            ("add", { try dates += 1.0 }), ("subtract", { try dates -= 1.0 }),
             ("multiply", { try dates *= 1 }), ("divide", { try dates /= 1 }),
             ("equal", { try dates.equal(1) }), ("notEqual", { try dates.notEqual(1) }),
             ("less", { try dates.less(1) }), ("lessEqual", { try dates.lessEqual(1) }),
             ("greater", { try dates.greater(1) }),
             ("greaterEqual", { try dates.greaterEqual(1) }),
+            ("multiply", { try dates * 2.0 }), ("divide", { try dates / 2.0 }),
+            ("scalarDivide", { try 2.0 / dates }), ("power", { try dates.power(2.0) }),
+            ("equal", { try dates.equal(1.0) }), ("notEqual", { try dates.notEqual(1.0) }),
+            ("less", { try dates.less(1.0) }), ("lessEqual", { try dates.lessEqual(1.0) }),
+            ("greater", { try dates.greater(1.0) }),
+            ("greaterEqual", { try dates.greaterEqual(1.0) }),
         ]
         for (name, operation) in refused {
             assertRefused(try operation(), .unsupportedDtype(operation: name, dtype: .date), name)
@@ -219,8 +227,8 @@ final class NDArrayArithmeticRefusalTests: XCTestCase {
         for dtype in [ArrayDType.int64, .bool] {
             let base = try NDArray.ones([3], dtype: dtype)
             assertInvalidArgument(try base.power(exponents), "power")
-            XCTAssertEqual(try base.power(exponents.multiply(1)).real, [1, 1, 1])
-            XCTAssertEqual(try base.power(-1).real, [1, 1, 1])
+            XCTAssertEqual(try base.power(exponents.multiply(1.0)).real, [1, 1, 1])
+            XCTAssertEqual(try base.power(-1.0).real, [1, 1, 1])
             XCTAssertEqual(
                 try NDArray.ones([0, 1], dtype: dtype).power(exponents).shape, [0, 3])
         }

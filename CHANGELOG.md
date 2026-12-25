@@ -68,6 +68,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   negative length in `reshape`, which is inferred
 
 ### Changed: dtypes and values as in NumPy (breaking)
+- Operators and methods that take one number now have a form for an `Int`: `+`, `-`, `*`,
+  `/`, `+=`, `-=`, `*=`, `/=`, `add`, `subtract`, `multiply`, `divide`, `scalarDivide`,
+  `power`, `set(_:at:)` and the comparisons. A literal without a decimal point picks it. An
+  `Int` keeps int64 arrays, turns bool arrays into int64, moves dates by whole seconds, and
+  is exact in all of them. A `Double` still turns int64 and bool arrays into `.float64`:
+
+  ```swift
+  let a = try NDArray(shape: [2], int64Data: [1, 2])
+  // Before: [2.0, 3.0], .float64
+  // After: [2, 3], .int64
+  let next = try a + 1
+  // The result of before
+  let decimals = try a + 1.0
+  ```
+
+- `power` of an int64 or bool array with a negative `Int` throws, as in NumPy. Pass a
+  `Double`: `try a.power(-1.0)`
 - Comparisons give a `.bool` array instead of a `.float64` one with 1.0 and 0.0, so their
   result is a mask. Subtracting one from another throws, as it does for all `.bool` arrays
 
@@ -98,6 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   let later = try dates + seconds
   ```
 
+- `dates + 60` and `dates - 60` give the dates 60 seconds later and earlier. They threw
 - Therefore `bools += bools`, `bools *= bools`, `dates += seconds` and `dates -= seconds` work
 - `+=`, `-=`, `*=` and `/=` with one number follow the rule for arrays: with a `Double` they
   throw for int64 and bool arrays, which turned into `.float64`. Write `a = try a * 1.5`

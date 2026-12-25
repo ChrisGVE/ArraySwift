@@ -78,6 +78,8 @@ let result = try matrix.dot(vector)
 - ``NDArray/subscript(complex:_:)``
 - ``NDArray/set(_:at:)-(Double,Int...)``
 - ``NDArray/set(_:at:)-(Double,[Int])``
+- ``NDArray/set(_:at:)-(Int,Int...)``
+- ``NDArray/set(_:at:)-(Int,[Int])``
 - ``NDArray/setReal(at:value:)``
 - ``NDArray/setComplex(at:re:im:)-(Int,_,_)``
 - ``NDArray/setComplex(at:re:im:)-(Int...,_,_)``

@@ -128,6 +128,12 @@ let shifted = try a + 1  // [2, 3, 4]
 var c = NDArray([1.0, 2.0, 3.0])
 try c += b  // c is now [5, 7, 9]
 
+// Whole numbers stay whole until they meet a decimal one
+let counts = try NDArray(shape: [3], int64Data: [1, 2, 3])
+try counts + 1    // [2, 3, 4], .int64
+try counts + 1.0  // [2.0, 3.0, 4.0], .float64
+try counts / 2    // [0.5, 1.0, 1.5], .float64
+
 // Comparisons are methods, because == compares two whole arrays
 try a.less(b)     // [true, true, true]
 try a.equal(2)    // [false, true, false]

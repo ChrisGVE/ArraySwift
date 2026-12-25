@@ -123,6 +123,7 @@ extension NDArray {
 
   /// The flat index of an element of a 2-D array. Both indices may be negative.
   @inline(__always)
+  @usableFromInline
   internal func position(_ row: Int, _ col: Int, operation: String) throws -> Int {
     try requireDimensions(2, operation: operation)
     let r = try normalizeIndex(row, size: shape[0])
@@ -131,6 +132,7 @@ extension NDArray {
 
   /// The flat index of an element of a 3-D array. The indices may be negative.
   @inline(__always)
+  @usableFromInline
   internal func position(_ d0: Int, _ d1: Int, _ d2: Int, operation: String) throws -> Int {
     try requireDimensions(3, operation: operation)
     let i0 = try normalizeIndex(d0, size: shape[0])

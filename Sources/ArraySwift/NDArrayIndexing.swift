@@ -148,6 +148,53 @@ extension NDArray {
     let position = try position(indices, operation: "set")
     try store(value, at: CollectionOfOne(position), operation: "set")
   }
+
+  /// Write a whole number to one element, given by one index per dimension or by a single
+  /// flat index.
+  ///
+  /// The array keeps its dtype, as in NumPy: an `.int64` array stores the number exactly, a
+  /// `.bool` array stores whether it is non-zero, and a `.complex128` element becomes
+  /// `value + 0i`.
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - indices: Zero-based or negative indices.
+  /// - Throws: `NDArrayError.invalidArgument` if the number of indices fits neither form;
+  ///   `NDArrayError.indexOutOfBounds` if there is no such element. The array is then
+  ///   unchanged.
+  @inlinable
+  public mutating func set(_ value: Int, at indices: Int...) throws {
+    // Inlined for the same reason as the form for a `Double`.
+    switch indices.count {
+    case 1: try set(value, atFlat: indices[0])
+    case 2: try set(value, atFlat: position(indices[0], indices[1], operation: "set"))
+    case 3:
+      let position = try position(indices[0], indices[1], indices[2], operation: "set")
+      try set(value, atFlat: position)
+    default: try set(value, at: indices)
+    }
+  }
+
+  @usableFromInline
+  internal mutating func set(_ value: Int, atFlat index: Int) throws {
+    let position = try normalizeIndex(index, size: size)
+    store(value, at: CollectionOfOne(position))
+  }
+
+  /// Write a whole number to one element, given by an array with one index per dimension.
+  ///
+  /// Unlike in ``set(_:at:)-(Int,Int...)``, a single index is not a flat one here.
+  ///
+  /// - Parameters:
+  ///   - value: The new value.
+  ///   - indices: Zero-based or negative indices; count must equal `ndim`.
+  /// - Throws: `NDArrayError.invalidArgument` if there are more or fewer indices than
+  ///   dimensions; `NDArrayError.indexOutOfBounds` if there is no such element. The array is
+  ///   then unchanged.
+  public mutating func set(_ value: Int, at indices: [Int]) throws {
+    let position = try position(indices, operation: "set")
+    store(value, at: CollectionOfOne(position))
+  }
 }
 
 // MARK: - Boolean (mask) indexing
@@ -311,7 +358,21 @@ extension NDArray {
       }
       integer = truncated
     }
+    write(value, orInteger: integer, at: indices)
+  }
 
+  /// Assign a whole number to the given valid flat indices, keeping the dtype and, in an
+  /// `.int64` array, every digit.
+  internal mutating func store<Indices: Sequence>(
+    _ value: Int, at indices: Indices
+  ) where Indices.Element == Int {
+    write(Double(value), orInteger: Int64(value), at: indices)
+  }
+
+  /// Assign `integer` in an `.int64` array and `value` in any other, at valid flat indices.
+  private mutating func write<Indices: Sequence>(
+    _ value: Double, orInteger integer: Int64, at indices: Indices
+  ) where Indices.Element == Int {
     switch takeStorage() {
     case .float64(var d):
       for i in indices { d[i] = value }

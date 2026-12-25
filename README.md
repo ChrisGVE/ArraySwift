@@ -111,12 +111,22 @@ Where NumPy only warns, as for `log(-1)` or a division by zero, ArraySwift retur
 
 ## Data Types
 
-ArraySwift supports two data types:
-
 | Type | Description |
 |------|-------------|
 | `float64` | 64-bit floating point (default) |
 | `complex128` | Complex numbers with 64-bit real and imaginary parts |
+| `int64` | Whole numbers, exact in 64 bits |
+| `bool` | Truth values, such as the result of a comparison |
+| `date` | Moments in time, in seconds |
+
+Results have the dtype that NumPy gives them. A number without a decimal point keeps whole numbers whole:
+
+```swift
+let counts = try NDArray(shape: [3], int64Data: [1, 2, 3])
+try counts + 1            // [2, 3, 4], int64
+try counts + 0.5          // [1.5, 2.5, 3.5], float64
+try counts.greater(1)     // [false, true, true], bool
+```
 
 Complex arrays use split storage (separate real/imag arrays) for optimal vDSP vectorization performance.
 

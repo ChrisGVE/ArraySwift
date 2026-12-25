@@ -59,6 +59,7 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 
 ### Arithmetic
 - `+`, `-`, `*`, `/` between arrays, and between an array and one number
+- One number is an `Int` or a `Double`, as in NumPy's `a + 1` and `a + 1.0`. An `Int` keeps `int64` arrays exact, turns `bool` arrays into `int64` and moves dates by whole seconds. A `Double` turns `int64` and `bool` arrays into `float64`
 - The sum of two `bool` arrays is true where either is, and their product where both are. They have no difference
 - `+=`, `-=`, `*=`, `/=` throw if the result has another shape or dtype than the array on the left, such as `a /= b` for `int64` arrays
 - `floorDivide`, `mod`, `floorMod` and `power` keep whole numbers exact. Dividing one by 0 gives 0, and a result that does not fit wraps
