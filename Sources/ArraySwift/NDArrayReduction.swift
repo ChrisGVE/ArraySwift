@@ -513,15 +513,36 @@ public func any(_ array: NDArray) -> Bool { array.any() }
 /// - Throws: The errors of ``NDArray/median()``.
 public func median(_ array: NDArray) throws -> NDArray { try array.median() }
 
+/// Median values along an axis.
+///
+/// - Throws: The errors of ``NDArray/median(axis:)``.
+public func median(_ array: NDArray, axis: Int) throws -> NDArray {
+  try array.median(axis: axis)
+}
+
 /// Percentile value.
 ///
 /// - Throws: The errors of ``NDArray/percentile(_:)``.
 public func percentile(_ array: NDArray, _ q: Double) throws -> NDArray { try array.percentile(q) }
 
+/// Percentile values along an axis.
+///
+/// - Throws: The errors of ``NDArray/percentile(_:axis:)``.
+public func percentile(_ array: NDArray, _ q: Double, axis: Int) throws -> NDArray {
+  try array.percentile(q, axis: axis)
+}
+
 /// Quantile value.
 ///
 /// - Throws: The errors of ``NDArray/quantile(_:)``.
 public func quantile(_ array: NDArray, _ q: Double) throws -> NDArray { try array.quantile(q) }
+
+/// Quantile values along an axis.
+///
+/// - Throws: The errors of ``NDArray/quantile(_:axis:)``.
+public func quantile(_ array: NDArray, _ q: Double, axis: Int) throws -> NDArray {
+  try array.quantile(q, axis: axis)
+}
 
 /// Returns true if two arrays are element-wise equal within given tolerances.
 ///

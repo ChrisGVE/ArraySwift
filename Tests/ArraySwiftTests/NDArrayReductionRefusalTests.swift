@@ -28,6 +28,7 @@ final class NDArrayReductionRefusalTests: XCTestCase {
             ("cumsum", { try $0.cumsum(axis: 0) }), ("cumprod", { try $0.cumprod() }),
             ("cumprod", { try cumprod($0) }), ("cumprod", { try $0.cumprod(axis: 0) }),
             ("median", { try $0.median() }), ("median", { try median($0) }),
+            ("median", { try $0.median(axis: 0) }),
         ]
         for shape in [[3], [0], [2, 0]] {
             let dates = try NDArray.zeros(shape, dtype: .date)
@@ -85,6 +86,24 @@ final class NDArrayReductionRefusalTests: XCTestCase {
                 // numpy.min(numpy.zeros((2, 0)), axis=0).shape
                 let result = try function(NDArray.zeros([2, 0], dtype: dtype), 0)
                 XCTAssertEqual(result.size, 0, name)
+            }
+        }
+    }
+
+    /// "index -1 is out of bounds for axis 0 with size 0"
+    func testPercentilesRefuseAnAxisWithoutElements() throws {
+        let functions: [(String, (NDArray, Int) throws -> NDArray)] = [
+            ("percentile", { try $0.percentile(50, axis: $1) }),
+            ("percentile", { try percentile($0, 50, axis: $1) }),
+            ("quantile", { try $0.quantile(0.5, axis: $1) }),
+            ("quantile", { try quantile($0, 0.5, axis: $1) }),
+        ]
+        for dtype in [ArrayDType.float64, .int64, .date] {
+            for (name, function) in functions {
+                // numpy.percentile(numpy.zeros((2, 0)), 50, axis=1)
+                for (shape, axis) in [([2, 0], 1), ([2, 0], -1), ([0, 2], 0), ([0, 0], 1), ([0], 0)] {
+                    assertEmpty(try function(NDArray.zeros(shape, dtype: dtype), axis), name)
+                }
             }
         }
     }

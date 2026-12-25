@@ -233,6 +233,9 @@ final class NDArrayIndexRefusalTests: XCTestCase {
             ("free diff", { try diff($0, axis: $1) }),
             ("argsort", { try $0.argsort(axis: $1) }), ("argsort", { try argsort($0, axis: $1) }),
             ("argmin", { try $0.argmin(axis: $1) }), ("argmax", { try $0.argmax(axis: $1) }),
+            ("free argmin", { try argmin($0, axis: $1) }),
+            ("free argmax", { try argmax($0, axis: $1) }),
+            ("median", { try $0.median(axis: $1) }), ("median", { try median($0, axis: $1) }),
             ("swapaxes", { try $0.swapaxes(0, $1) }), ("swapaxes", { try $0.swapaxes($1, 0) }),
             ("moveaxis", { try $0.moveaxis(source: $1, destination: 0) }),
             ("moveaxis", { try $0.moveaxis(source: 0, destination: $1) }),
@@ -246,6 +249,12 @@ final class NDArrayIndexRefusalTests: XCTestCase {
                         "\(name) of \(dtype)")
                 }
             }
+        }
+        // np.percentile(np.ones((2, 3)), 50, axis=2), np.quantile(np.ones((2, 3)), 0.5, axis=-3)
+        let a = try NDArray.ones([2, 3])
+        for axis in [2, -3, .max, .min] {
+            assertRefused(try a.percentile(50, axis: axis), .invalidAxis(axis: axis, ndim: 2))
+            assertRefused(try a.quantile(0.5, axis: axis), .invalidAxis(axis: axis, ndim: 2))
         }
         // A single number has no axis. NumPy accepts 0 and -1 for some functions, see
         // NDArrayReductionDTypeTests.

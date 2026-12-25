@@ -321,7 +321,7 @@ extension NDArray {
   }
 
   /// Whether any value is `NaN`.
-  internal static func containsNaN(_ values: [Double]) -> Bool {
+  private static func containsNaN(_ values: [Double]) -> Bool {
     // A NaN makes the sum NaN, so an ordinary sum, which vDSP computes quickly, rules
     // it out. Opposite infinities do the same, so a NaN sum needs a closer look.
     vectorSum(values).isNaN && values.contains { $0.isNaN }

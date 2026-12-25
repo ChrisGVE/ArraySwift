@@ -154,8 +154,11 @@ let result = try matrix.dot(vector)
 - ``NDArray/argsort()``
 - ``NDArray/argsort(axis:)``
 - ``NDArray/median()``
+- ``NDArray/median(axis:)``
 - ``NDArray/percentile(_:)``
+- ``NDArray/percentile(_:axis:)``
 - ``NDArray/quantile(_:)``
+- ``NDArray/quantile(_:axis:)``
 - ``NDArray/allclose(_:_:rtol:atol:)``
 
 ### Linear Algebra
