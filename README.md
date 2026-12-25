@@ -163,6 +163,7 @@ let arr = try NDArray([[1.0, 2.0, 3.0],
                        [4.0, 5.0, 6.0]])
 
 try arr.sum().item()                 // 21.0, as a Double
+try arr / arr.max()                  // Scaled to a largest value of 1
 try arr.sum(axis: 0)                 // [5, 7, 9]
 try arr.sum(axis: 1, keepdims: true) // [[6], [15]] (shape [2,1])
 try arr.mean(axis: -1)               // Negative axis: [2, 5]

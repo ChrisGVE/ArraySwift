@@ -192,8 +192,8 @@ let arr = try NDArray([[1.0, 2.0, 3.0],
 try arr.sum().item()   // 21.0
 try arr.mean().item()  // 3.5
 try arr - arr.mean()   // [[-2.5, -1.5, -0.5], [0.5, 1.5, 2.5]]
-try arr.min()      // 1.0
-try arr.max()      // 6.0
+try arr.min().item()   // 1.0
+try arr.max().item()   // 6.0
 
 // Along axis
 try arr.sum(axis: 0)   // [5, 7, 9]  - sum columns

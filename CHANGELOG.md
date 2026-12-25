@@ -162,8 +162,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and wrap where a result does not fit. They gave `.float64`
 - Along the only axis of an array, `sum`, `prod`, `mean`, `variance`, `std`, `all` and `any`
   give an array of shape `[]`, not `[1]`. `keepdims: true` still gives `[1]`
-- `sum`, `prod`, `all` and `any` accept axis 0 of a single number, and `mean`, `variance` and
-  `std` do not, all as in NumPy
+- `sum`, `prod`, `min`, `max`, `ptp`, `all` and `any` accept axis 0 of a single number, and
+  `mean`, `variance` and `std` do not, all as in NumPy
+- `min()`, `max()`, `ptp()`, `median()`, `percentile` and `quantile` of a whole array give an
+  array without dimensions as well: `try a.max().item()` is the number of before
+- `min`, `max` and `ptp` keep the dtype. They gave `.float64`, in which large int64 values
+  lose digits. The smallest and largest date and the percentiles of dates are dates, and the
+  range of dates stays a number of seconds:
+
+  ```swift
+  // Before
+  let last = try NDArray(shape: [1], dateIntervals: [dates.max()])
+  // After
+  let last = try dates.max()
+  ```
+
+- `min`, `max`, `ptp`, `argmin`, `argmax`, `argsort` and `median` order complex numbers by
+  their real parts, and by their imaginary parts if those are equal. The imaginary parts were
+  ignored, and `ptp` compared the distances from 0. The elements that `min`, `max`, `ptp` and
+  `median` give are complex
+- `argsort` puts `NaN` last; its place was arbitrary. `argsort`, `argmin` and `argmax` of
+  int64 arrays are exact
+- `percentile` and `quantile` can give `NaN` beside an infinity, as in NumPy, because they
+  compute with the difference of two neighbours
+- `argminArray()` and `argmaxArray()` give an int64 array. Its shape is `[]`, not `[1]`, and so
+  is that of `min`, `max` and `ptp` along the only axis of an array
 - `diff` of too few elements keeps the dtype, and `cumsum(axis:)` and `cumprod(axis:)` accept
   axis 0 of a single number, which gives an array of one element
 - `allclose` broadcasts arrays of different shapes, such as `[2, 1]` and `[3]`. It gave `false`

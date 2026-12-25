@@ -5,13 +5,175 @@
 //  Functions that depend on the order of the elements: the smallest and the largest one,
 //  their positions, sorting, the median and percentiles.
 //
+//  Complex numbers are ordered by their real parts, and by their imaginary parts if those
+//  are equal. NaN sorts last, and is the smallest and the largest of any values it is among.
+//
 
 import Accelerate
 import Foundation
 
+// MARK: - Smallest and Largest
+
+/// Which end of the order a search looks for.
+private enum Extreme {
+  case smallest, largest
+}
+
+extension AxisSlices {
+
+  /// The smallest or the largest element of each slice, or its first `NaN`. The slices must
+  /// not be empty.
+  ///
+  /// - Parameters:
+  ///   - element: The element at a flat index.
+  ///   - isBefore: Whether the first of two elements is the smaller one. Neither is `NaN`.
+  @inline(__always)
+  fileprivate func extremes<Element>(
+    _ extreme: Extreme, _ element: (Int) -> Element, isNaN: (Element) -> Bool,
+    isBefore: (Element, Element) -> Bool
+  ) -> [Element] {
+    @inline(__always)
+    func search(_ isBetter: (Element, Element) -> Bool) -> [Element] {
+      map { first in
+        var best = element(first)
+        if isNaN(best) { return best }
+        for i in 1..<count {
+          let candidate = element(first + i * step)
+          if isNaN(candidate) { return candidate }
+          if isBetter(candidate, best) { best = candidate }
+        }
+        return best
+      }
+    }
+    switch extreme {
+    case .smallest: return search { isBefore($0, $1) }
+    case .largest: return search { isBefore($1, $0) }
+    }
+  }
+}
+
 extension NDArray {
 
-  // MARK: - Min and Max
+  /// The smallest of all elements. Equivalent to NumPy's `numpy.min`.
+  ///
+  /// ```swift
+  /// let lowest = try a.min().item()  // as a Double
+  /// ```
+  ///
+  /// - Returns: An array without dimensions that holds the smallest element, or the first
+  ///   `NaN` if there is one. It has the dtype of this array.
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func min() throws -> NDArray {
+    try extreme(.smallest, of: AxisSlices(whole: self), operation: "min")
+  }
+
+  /// The smallest elements along `axis`. Equivalent to NumPy's `numpy.min(axis:)`.
+  ///
+  /// A slice that contains `NaN` gives `NaN`.
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An array of the same dtype, without `axis`.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
+  public func min(axis: Int) throws -> NDArray {
+    let slices = try AxisSlices(of: self, along: axis, operation: "min(axis:)")
+    return try extreme(.smallest, of: slices, operation: "min")
+  }
+
+  /// The largest of all elements. Equivalent to NumPy's `numpy.max`.
+  ///
+  /// ```swift
+  /// let highest = try a.max().item()  // as a Double
+  /// ```
+  ///
+  /// - Returns: An array without dimensions that holds the largest element, or the first
+  ///   `NaN` if there is one. It has the dtype of this array.
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func max() throws -> NDArray {
+    try extreme(.largest, of: AxisSlices(whole: self), operation: "max")
+  }
+
+  /// The largest elements along `axis`. Equivalent to NumPy's `numpy.max(axis:)`.
+  ///
+  /// A slice that contains `NaN` gives `NaN`.
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An array of the same dtype, without `axis`.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
+  public func max(axis: Int) throws -> NDArray {
+    let slices = try AxisSlices(of: self, along: axis, operation: "max(axis:)")
+    return try extreme(.largest, of: slices, operation: "max")
+  }
+
+  /// The largest element minus the smallest one. Equivalent to NumPy's `numpy.ptp`, which
+  /// stands for "peak to peak".
+  ///
+  /// ```swift
+  /// let range = try a.ptp().item()  // as a Double
+  /// ```
+  ///
+  /// - Returns: An array without dimensions, with the dtype of this array. Dates differ by a
+  ///   number of seconds, which is `.float64`. An `.int64` difference that does not fit wraps.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array is `.bool`;
+  ///   `NDArrayError.insufficientSize` if the array is empty.
+  public func ptp() throws -> NDArray {
+    try refuse(.bool, operation: "ptp")
+    return try range(of: AxisSlices(whole: self))
+  }
+
+  /// The largest element minus the smallest one along `axis`. Equivalent to NumPy's
+  /// `numpy.ptp(axis:)`.
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An array without `axis`, with the dtype of ``ptp()``.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0; `NDArrayError.unsupportedDtype` if
+  ///   the array is `.bool`; `NDArrayError.invalidArgument` if the result would be too large.
+  public func ptp(axis: Int) throws -> NDArray {
+    try refuse(.bool, operation: "ptp")
+    return try range(of: AxisSlices(of: self, along: axis, operation: "ptp(axis:)"))
+  }
+
+  /// The largest element of each slice minus the smallest one.
+  private func range(of slices: AxisSlices) throws -> NDArray {
+    try extreme(.largest, of: slices, operation: "ptp")
+      - extreme(.smallest, of: slices, operation: "ptp")
+  }
+
+  /// The smallest or the largest element of each slice, or its first `NaN`.
+  private func extreme(
+    _ extreme: Extreme, of slices: AxisSlices, operation: String
+  ) throws -> NDArray {
+    try requireElements(slices.count, operation: operation)
+    let result: ArrayStorage
+    switch storage {
+    case .float64(let d):
+      result = .float64(NDArray.extremes(extreme, of: slices, in: d))
+    case .date(let d):
+      result = .date(NDArray.extremes(extreme, of: slices, in: d))
+    case .int64(let d):
+      result = .int64(slices.extremes(extreme, { d[$0] }, isNaN: { _ in false }) { $0 < $1 })
+    case .bool(let d):
+      result = .bool(slices.extremes(extreme, { d[$0] }, isNaN: { _ in false }) { $0 < $1 })
+    case .complex128(let re, let im):
+      let elements = slices.extremes(
+        extreme, { (re: re[$0], im: im[$0]) }, isNaN: { $0.re.isNaN || $0.im.isNaN }
+      ) { precedes($0, $1) }
+      result = .complex128(real: elements.map { $0.re }, imag: elements.map { $0.im })
+    }
+    return NDArray(shape: slices.shape, storage: result)
+  }
+
+  /// The smallest or the largest of the `values` in each slice, or `NaN` if there is one.
+  private static func extremes(
+    _ extreme: Extreme, of slices: AxisSlices, in values: [Double]
+  ) -> [Double] {
+    if slices.isSingleRun { return [vectorExtreme(extreme, of: values)] }
+    return slices.extremes(extreme, { values[$0] }, isNaN: { $0.isNaN }) { $0 < $1 }
+  }
 
   /// Check that there is something to choose the smallest or largest of.
   private func requireElements(_ count: Int, operation: String) throws {
@@ -21,288 +183,212 @@ extension NDArray {
     }
   }
 
-  /// Minimum value across all elements. Equivalent to NumPy's `numpy.min`.
-  ///
-  /// - Returns: The smallest real element value, or `NaN` if the array contains `NaN`.
-  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
-  public func min() throws -> Double {
-    try requireElements(size, operation: "min")
-    let values = real
-    if containsNaN(values) { return .nan }  // vDSP skips NaN.
-    var result: Double = 0
-    vDSP_minvD(values, 1, &result, vDSP_Length(size))
-    return result
-  }
+  // MARK: - Positions of the Smallest and Largest
 
-  /// Minimum along `axis`. Equivalent to NumPy's `numpy.min(axis:)`.
+  /// Flat index of the smallest element. Equivalent to NumPy's `numpy.argmin`.
   ///
-  /// A slice that contains `NaN` gives `NaN`.
-  ///
-  /// - Parameter axis: Axis to reduce. Supports negative indexing.
-  /// - Returns: An `NDArray` with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.insufficientSize` if it has length 0.
-  public func min(axis: Int) throws -> NDArray {
-    try requireElements(shape[normalizeAxis(axis)], operation: "min")
-    let real = self.real
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      var result = real[base]
-      for i in 1..<count {
-        let v = real[base + i * axisStride]
-        if v < result || v.isNaN { result = v }
-      }
-      return result
-    }
-  }
-
-  /// Maximum value across all elements. Equivalent to NumPy's `numpy.max`.
-  ///
-  /// - Returns: The largest real element value, or `NaN` if the array contains `NaN`.
-  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
-  public func max() throws -> Double {
-    try requireElements(size, operation: "max")
-    let values = real
-    if containsNaN(values) { return .nan }  // vDSP skips NaN.
-    var result: Double = 0
-    vDSP_maxvD(values, 1, &result, vDSP_Length(size))
-    return result
-  }
-
-  /// Maximum along `axis`. Equivalent to NumPy's `numpy.max(axis:)`.
-  ///
-  /// A slice that contains `NaN` gives `NaN`.
-  ///
-  /// - Parameter axis: Axis to reduce. Supports negative indexing.
-  /// - Returns: An `NDArray` with the specified axis removed.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.insufficientSize` if it has length 0.
-  public func max(axis: Int) throws -> NDArray {
-    try requireElements(shape[normalizeAxis(axis)], operation: "max")
-    let real = self.real
-    return try reduceAlongAxis(axis: axis) { base, axisStride, count in
-      var result = real[base]
-      for i in 1..<count {
-        let v = real[base + i * axisStride]
-        if v > result || v.isNaN { result = v }
-      }
-      return result
-    }
-  }
-
-  /// Flat index of the minimum value. Equivalent to NumPy's `numpy.argmin`.
-  ///
-  /// - Returns: The zero-based flat index of the smallest element, or of the first `NaN`.
+  /// - Returns: The zero-based flat index of the first of the smallest elements, or of the
+  ///   first `NaN`.
   /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
   public func argmin() throws -> Int {
-    try requireElements(size, operation: "argmin")
-    let values = real
-    // vDSP skips NaN.
-    if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
-    var result: Double = 0
-    var idx: vDSP_Length = 0
-    vDSP_minviD(values, 1, &result, &idx, vDSP_Length(size))
-    return Int(idx)
+    try position(of: .smallest, operation: "argmin")
   }
 
-  /// Flat index of the maximum value. Equivalent to NumPy's `numpy.argmax`.
+  /// Flat index of the largest element. Equivalent to NumPy's `numpy.argmax`.
   ///
-  /// - Returns: The zero-based flat index of the largest element, or of the first `NaN`.
+  /// - Returns: The zero-based flat index of the first of the largest elements, or of the
+  ///   first `NaN`.
   /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
   public func argmax() throws -> Int {
-    try requireElements(size, operation: "argmax")
-    let values = real
-    // vDSP skips NaN.
-    if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
-    var result: Double = 0
-    var idx: vDSP_Length = 0
-    vDSP_maxviD(values, 1, &result, &idx, vDSP_Length(size))
-    return Int(idx)
+    try position(of: .largest, operation: "argmax")
   }
 
-  /// Peak-to-peak range (`max - min`) of all elements. Equivalent to NumPy's `numpy.ptp`.
-  /// - Returns: The difference between the largest and smallest real element values.
-  /// - Throws: `NDArrayError.unsupportedDtype` if the array is `.bool`;
-  ///   `NDArrayError.insufficientSize` if the array is empty.
-  public func ptp() throws -> Double {
-    try refuse(.bool, operation: "ptp")
-    try requireElements(size, operation: "ptp")
-    return try max() - min()
-  }
-
-  /// Peak-to-peak (max - min) along an axis.
+  /// ``argmin()`` as an array: an `.int64` one without dimensions.
   ///
-  /// For real arrays, computes `max - min` of each slice along `axis`.
-  /// For complex arrays, ordering is determined by magnitude (`|z|`), matching NumPy
-  /// behaviour: the element with the greatest magnitude minus the element with the
-  /// smallest magnitude is returned as a complex value.
-  ///
-  /// - Parameter axis: Axis along which to compute the range (supports negative indexing).
-  /// - Returns: Array with `axis` dimension removed, containing the peak-to-peak values.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.insufficientSize` if it has length 0; `NDArrayError.unsupportedDtype` if
-  ///   the array is `.bool`.
-  public func ptp(axis: Int) throws -> NDArray {
-    try refuse(.bool, operation: "ptp")
-    let ax = try normalizeAxis(axis)
-    try requireElements(shape[ax], operation: "ptp")
-    let real = self.real
-    if isComplex {
-      let imagPart = imag!
-      return try reduceAlongAxisComplex(axis: ax) { base, axisStride, count in
-        var maxMag = -Double.infinity
-        var minMag = Double.infinity
-        var maxReal = 0.0
-        var maxImag = 0.0
-        var minReal = 0.0
-        var minImag = 0.0
-        for i in 0..<count {
-          let idx = base + i * axisStride
-          let r = real[idx]
-          let im = imagPart[idx]
-          let mag = r * r + im * im
-          if mag > maxMag {
-            maxMag = mag
-            maxReal = r
-            maxImag = im
-          }
-          if mag < minMag {
-            minMag = mag
-            minReal = r
-            minImag = im
-          }
-        }
-        return (maxReal - minReal, maxImag - minImag)
-      }
-    }
-    return try reduceAlongAxis(axis: ax) { base, axisStride, count in
-      var maxVal = real[base]
-      var minVal = real[base]
-      for i in 1..<count {
-        let v = real[base + i * axisStride]
-        if v > maxVal || v.isNaN { maxVal = v }
-        if v < minVal || v.isNaN { minVal = v }
-      }
-      return maxVal - minVal
-    }
-  }
-
-  /// Return the flat index of the maximum element as a scalar-shaped int64 NDArray.
-  ///
-  /// This is the array-returning complement of ``argmax()``.
-  /// Equivalent to `numpy.argmax` when applied without an axis.
-  ///
-  /// - Returns: A shape-[1] `.int64` NDArray containing the index.
-  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
-  public func argmaxArray() throws -> NDArray {
-    let idx = try argmax()
-    return NDArray(shape: [1], storage: .int64([Int64(idx)]))
-  }
-
-  /// Return the flat index of the minimum element as a scalar-shaped int64 NDArray.
-  ///
-  /// This is the array-returning complement of ``argmin()``.
-  /// Equivalent to `numpy.argmin` when applied without an axis.
-  ///
-  /// - Returns: A shape-[1] `.int64` NDArray containing the index.
   /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
   public func argminArray() throws -> NDArray {
-    let idx = try argmin()
-    return NDArray(shape: [1], storage: .int64([Int64(idx)]))
+    NDArray(shape: [], storage: .int64([Int64(try argmin())]))
+  }
+
+  /// ``argmax()`` as an array: an `.int64` one without dimensions.
+  ///
+  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
+  public func argmaxArray() throws -> NDArray {
+    NDArray(shape: [], storage: .int64([Int64(try argmax())]))
+  }
+
+  /// The flat index of the first smallest or largest element, or of the first `NaN`.
+  private func position(of extreme: Extreme, operation: String) throws -> Int {
+    try requireElements(size, operation: operation)
+    if case .float64(let d) = storage { return NDArray.vectorPosition(of: extreme, in: d) }
+    let best = try self.extreme(extreme, of: AxisSlices(whole: self), operation: operation)
+    // If there is a NaN, `best` is one too, and is equal to nothing.
+    let position: Int?
+    switch (storage, best.storage) {
+    case (.date(let d), .date(let value)):
+      position = value[0].isNaN ? d.firstIndex { $0.isNaN } : d.firstIndex(of: value[0])
+    case (.int64(let d), .int64(let value)): position = d.firstIndex(of: value[0])
+    case (.bool(let d), .bool(let value)): position = d.firstIndex(of: value[0])
+    case (.complex128(let re, let im), .complex128(let bestRe, let bestIm)):
+      let value = (bestRe[0], bestIm[0])
+      position = (0..<size).first { (re[$0], im[$0]) == value || re[$0].isNaN || im[$0].isNaN }
+    default: position = nil
+    }
+    guard let position else { preconditionFailure("the smallest or largest element is missing") }
+    return position
+  }
+
+  // MARK: - vDSP Kernels
+
+  // vDSP skips NaN, so these two look for it first.
+
+  /// The smallest or largest value, or `NaN` if there is one.
+  private static func vectorExtreme(_ extreme: Extreme, of values: [Double]) -> Double {
+    if containsNaN(values) { return .nan }
+    var result = 0.0
+    switch extreme {
+    case .smallest: vDSP_minvD(values, 1, &result, vDSP_Length(values.count))
+    case .largest: vDSP_maxvD(values, 1, &result, vDSP_Length(values.count))
+    }
+    return result
+  }
+
+  /// The position of the first smallest or largest value, or of the first `NaN`.
+  private static func vectorPosition(of extreme: Extreme, in values: [Double]) -> Int {
+    if containsNaN(values), let first = values.firstIndex(where: { $0.isNaN }) { return first }
+    var value = 0.0
+    var position: vDSP_Length = 0
+    switch extreme {
+    case .smallest: vDSP_minviD(values, 1, &value, &position, vDSP_Length(values.count))
+    case .largest: vDSP_maxviD(values, 1, &value, &position, vDSP_Length(values.count))
+    }
+    return Int(position)
+  }
+
+  /// Whether any value is `NaN`.
+  private static func containsNaN(_ values: [Double]) -> Bool {
+    // A NaN makes the sum NaN, so an ordinary sum, which vDSP computes quickly, rules
+    // it out. Opposite infinities do the same, so a NaN sum needs a closer look.
+    vectorSum(values).isNaN && values.contains { $0.isNaN }
   }
 
   // MARK: - Sorting
 
-  /// Return the indices that would sort this array (ascending) as an int64 NDArray.
+  /// The indices that would sort the flattened array in ascending order. Equivalent to
+  /// NumPy's `numpy.argsort(axis: None)`.
   ///
-  /// Equivalent to NumPy's `numpy.argsort` applied to a flattened array.
-  /// Uses a stable sort so equal elements retain their original order.
+  /// Equal elements keep their original order, and `NaN` comes last.
   ///
-  /// - Returns: A 1-D `.int64` NDArray of indices.
+  /// - Returns: A 1-D `.int64` array of flat indices.
   public func argsort() -> NDArray {
-    let realVals = real
-    let indices = (0..<size).sorted { realVals[$0] < realVals[$1] }
-    return NDArray(shape: [size], storage: .int64(indices.map { Int64($0) }))
+    NDArray(shape: [size], storage: .int64(sortedPositions().map { Int64($0) }))
   }
 
-  // MARK: - Statistics
-
-  /// Median value of the real elements. Equivalent to NumPy's `numpy.median`.
-  ///
-  /// Sorts a copy of the real buffer; does not operate in-place. Uses linear
-  /// interpolation for even-sized arrays.
-  ///
-  /// - Returns: The median real value, or `NaN` if the array is empty or contains `NaN`.
-  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
-  public func median() throws -> Double {
-    try refuse(.date, operation: "median")
-    let values = real
-    // NaN has no place in an order, so sorting data that contains it means nothing.
-    if containsNaN(values) { return .nan }
-    let sorted = values.sorted()
-    let n = sorted.count
-    if n == 0 { return .nan }
-    if n % 2 == 0 {
-      return (sorted[n / 2 - 1] + sorted[n / 2]) / 2
-    } else {
-      return sorted[n / 2]
+  /// The flat indices of all elements in ascending order of the elements.
+  private func sortedPositions() -> [Int] {
+    let positions = 0..<size
+    switch storage {
+    case .float64(let d), .date(let d):
+      return positions.sorted { sortsBefore(d[$0], d[$1]) }
+    case .int64(let d): return positions.sorted { d[$0] < d[$1] }
+    case .bool(let d): return positions.sorted { d[$0] < d[$1] }
+    case .complex128(let re, let im):
+      return positions.sorted { sortsBefore((re[$0], im[$0]), (re[$1], im[$1])) }
     }
   }
 
-  /// Value at the given percentile using linear interpolation.
+  // MARK: - Median and Percentiles
+
+  /// The value in the middle of all elements in ascending order, or the mean of the two in the
+  /// middle. Equivalent to NumPy's `numpy.median`.
   ///
-  /// Equivalent to NumPy's `numpy.percentile` with the default linear interpolation method.
+  /// ```swift
+  /// let middle = try a.median().item()  // as a Double
+  /// ```
   ///
-  /// - Parameter q: Percentile in the range `[0, 100]`.
-  /// - Returns: The interpolated value at the `q`-th percentile, or `NaN` if the array
-  ///   contains `NaN`.
-  /// - Throws: `NDArrayError.invalidArgument` if `q` is outside its range or `NaN`;
-  ///   `NDArrayError.insufficientSize` if the array is empty;
-  ///   `NDArrayError.unsupportedDtype` if it is complex or `.bool`.
-  public func percentile(_ q: Double) throws -> Double {
-    try percentile(q, upTo: 100, operation: "percentile")
+  /// - Returns: An array without dimensions: a `.complex128` one if this array is complex, and
+  ///   a `.float64` one otherwise. It is `NaN` if this array is empty or contains `NaN`.
+  /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
+  public func median() throws -> NDArray {
+    try refuse(.date, operation: "median")
+    guard size > 0 else { return try mean() }
+    let middle = (size - 1) / 2...size / 2
+    if isComplex {
+      let positions = sortedPositions()
+      let last = gatherElements(at: [positions[size - 1]], shape: [])
+      return last.isnan().any() ? last : try gatherElements(at: Array(positions[middle])).mean()
+    }
+    let values = real
+    if NDArray.containsNaN(values) { return NDArray(shape: [], storage: .float64([.nan])) }
+    return try NDArray(Array(values.sorted()[middle])).mean()
   }
 
-  /// Value at the given quantile using linear interpolation.
+  /// The value below which `q` percent of the elements lie. Equivalent to NumPy's
+  /// `numpy.percentile` with its default method, linear interpolation.
   ///
-  /// Equivalent to NumPy's `numpy.quantile`, which is ``percentile(_:)`` on a scale from 0
-  /// to 1.
+  /// ```swift
+  /// let upperQuartile = try a.percentile(75).item()  // as a Double
+  /// ```
   ///
-  /// - Parameter q: Quantile in the range `[0, 1]`.
-  /// - Returns: The interpolated value at the `q`-th quantile, or `NaN` if the array
-  ///   contains `NaN`.
+  /// - Parameter q: Percentile in the range `[0, 100]`.
+  /// - Returns: An array without dimensions: a `.date` one if this array holds dates, and a
+  ///   `.float64` one otherwise. It is `NaN` if this array contains `NaN`, and can be `NaN`
+  ///   beside an infinity, as in NumPy.
   /// - Throws: `NDArrayError.invalidArgument` if `q` is outside its range or `NaN`;
   ///   `NDArrayError.insufficientSize` if the array is empty;
   ///   `NDArrayError.unsupportedDtype` if it is complex or `.bool`.
-  public func quantile(_ q: Double) throws -> Double {
-    try percentile(q, upTo: 1, operation: "quantile")
+  public func percentile(_ q: Double) throws -> NDArray {
+    try quantile(q, upTo: 100, operation: "percentile")
+  }
+
+  /// The value below which the fraction `q` of the elements lies. Equivalent to NumPy's
+  /// `numpy.quantile`, which is ``percentile(_:)`` on a scale from 0 to 1.
+  ///
+  /// - Parameter q: Quantile in the range `[0, 1]`.
+  /// - Returns: An array without dimensions, as from ``percentile(_:)``.
+  /// - Throws: `NDArrayError.invalidArgument` if `q` is outside its range or `NaN`;
+  ///   `NDArrayError.insufficientSize` if the array is empty;
+  ///   `NDArrayError.unsupportedDtype` if it is complex or `.bool`.
+  public func quantile(_ q: Double) throws -> NDArray {
+    try quantile(q, upTo: 1, operation: "quantile")
   }
 
   /// The value at `q` on a scale that ends at `scale`.
-  private func percentile(_ q: Double, upTo scale: Double, operation: String) throws -> Double {
+  private func quantile(_ q: Double, upTo scale: Double, operation: String) throws -> NDArray {
     try refuse(.complex128, .bool, operation: operation)
     guard q >= 0 && q <= scale else {
       throw NDArrayError.invalidArgument(
         operation: operation, reason: "\(q) is not between 0 and \(Int(scale))")
     }
     try requireElements(size, operation: operation)
-    let values = real
-    let sorted = values.sorted()
-    let percent = q * (100 / scale)
-    let idx = (percent / 100) * Double(size - 1)
-    let lower = Int(idx)
+    let position = q / scale * Double(size - 1)
+    let lower = Int(position)
     let upper = Swift.min(lower + 1, size - 1)
-    let frac = idx - Double(lower)
-    let result = sorted[lower] * (1 - frac) + sorted[upper] * frac
-    // NaN has no place in an order, so sorting data that contains it means nothing.
-    return containsNaN(values) ? .nan : result
+    let weight = position - Double(lower)
+
+    if case .int64(let values) = storage {
+      let sorted = values.sorted()
+      let (a, b) = (sorted[lower], sorted[upper])
+      let value = NDArray.interpolate(
+        Double(a), Double(b), difference: Double(b &- a), weight: weight)
+      return NDArray(shape: [], storage: .float64([value]))
+    }
+    let values = real
+    var value = Double.nan
+    if !NDArray.containsNaN(values) {
+      let sorted = values.sorted()
+      let (a, b) = (sorted[lower], sorted[upper])
+      value = NDArray.interpolate(a, b, difference: b - a, weight: weight)
+    }
+    return NDArray(shape: [], storage: dtype == .date ? .date([value]) : .float64([value]))
   }
 
-  /// Whether any value is `NaN`.
-  private func containsNaN(_ values: [Double]) -> Bool {
-    // A NaN makes the sum NaN, so an ordinary sum, which vDSP computes quickly, rules
-    // it out. Opposite infinities do the same, so a NaN sum needs a closer look.
-    var sum = 0.0
-    vDSP_sveD(values, 1, &sum, vDSP_Length(values.count))
-    return sum.isNaN && values.contains { $0.isNaN }
+  /// The point between `a` and `b` at the fraction `weight` of their difference.
+  ///
+  /// As in NumPy, the nearer end is the starting point, which gives both ends exactly.
+  private static func interpolate(
+    _ a: Double, _ b: Double, difference: Double, weight: Double
+  ) -> Double {
+    weight < 0.5 ? a + difference * weight : b - difference * (1 - weight)
   }
 }

@@ -41,9 +41,9 @@ final class NDArrayReductionRefusalTests: XCTestCase {
     /// Dates have an order, so these are fine in NumPy too.
     func testReductionsByOrderAcceptDates() throws {
         let dates = try NDArray(shape: [3], dateIntervals: [30, 10, 20])
-        XCTAssertEqual(try [dates.min(), dates.max(), dates.ptp()], [10, 30, 20])
+        XCTAssertEqual(try [dates.min(), dates.max(), dates.ptp()].map { try $0.item() }, [10, 30, 20])
         XCTAssertEqual(try [dates.argmin(), dates.argmax()], [1, 0])
-        XCTAssertEqual(try dates.percentile(50), 20)
+        XCTAssertEqual(try dates.percentile(50).item(), 20)
         XCTAssertEqual(try dates.diff().real, [-20, 10])
         XCTAssertEqual(dates.argsort().int64Data, [1, 2, 0])
         XCTAssertEqual(try dates.max(axis: 0).real, [30])
@@ -93,7 +93,7 @@ final class NDArrayReductionRefusalTests: XCTestCase {
         XCTAssertEqual(try empty.sum().item(), 0)
         XCTAssertEqual(try empty.prod().item(), 1)
         for value in try [
-            empty.mean().item(), empty.variance(), empty.std(), empty.median(),
+            empty.mean().item(), empty.variance(), empty.std(), empty.median().item(),
             empty.complexMean().real,
         ] { XCTAssertTrue(value.isNaN) }
         XCTAssertEqual(try empty.sum(axis: 1).real, [0, 0])
@@ -142,7 +142,9 @@ final class NDArrayReductionRefusalTests: XCTestCase {
             assertInvalidArgument(try a.quantile(q), "quantile")
             assertInvalidArgument(try quantile(a, q), "quantile")
         }
-        XCTAssertEqual(try [a.percentile(-0.0), a.percentile(100), a.quantile(1)], [1, 2, 2])
+        XCTAssertEqual(
+            try [a.percentile(-0.0), a.percentile(100), a.quantile(1)].map { try $0.item() },
+            [1, 2, 2])
     }
 
     /// numpy.percentile(z, 50) and numpy.ptp(bools) raise.

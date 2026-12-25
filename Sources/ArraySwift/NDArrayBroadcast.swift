@@ -513,6 +513,24 @@ internal func precedesOrEquals(
   a.re < b.re ? !a.im.isNaN && !b.im.isNaN : a.re == b.re && a.im <= b.im
 }
 
+/// Whether `a` comes before `b` when sorting, which puts `NaN` last.
+internal func sortsBefore(_ a: Double, _ b: Double) -> Bool {
+  a < b || b.isNaN && !a.isNaN
+}
+
+/// Whether `a` comes before `b` when sorting, which puts numbers with `NaN` last.
+///
+/// As in NumPy, those with `NaN` in the imaginary part only come first among them, ordered by
+/// their real parts. Then come those with `NaN` in the real part only, ordered by their
+/// imaginary parts, and at last those with `NaN` in both.
+internal func sortsBefore(
+  _ a: (re: Double, im: Double), _ b: (re: Double, im: Double)
+) -> Bool {
+  if a.im.isNaN != b.im.isNaN, a.re.isNaN == b.re.isNaN { return b.im.isNaN }
+  if a.re == b.re || a.re.isNaN && b.re.isNaN { return a.im < b.im }
+  return sortsBefore(a.re, b.re)
+}
+
 /// Visit the runs of two `.complex128` arrays.
 ///
 /// `body` receives pointers already advanced to the start of the run.

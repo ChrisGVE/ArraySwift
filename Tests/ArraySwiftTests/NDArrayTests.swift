@@ -270,12 +270,12 @@ final class NDArrayTests: XCTestCase {
 
     func testMin() throws {
         let a = NDArray([3.0, 1.0, 4.0, 1.0, 5.0])
-        try XCTAssertEqual(a.min(), 1)
+        try XCTAssertEqual(a.min().item(), 1)
     }
 
     func testMax() throws {
         let a = NDArray([3.0, 1.0, 4.0, 1.0, 5.0])
-        try XCTAssertEqual(a.max(), 5)
+        try XCTAssertEqual(a.max().item(), 5)
     }
 
     func testArgmin() throws {
@@ -308,17 +308,17 @@ final class NDArrayTests: XCTestCase {
 
     func testMedian() throws {
         let a = NDArray([1.0, 3.0, 2.0])
-        try XCTAssertEqual(a.median(), 2)
+        try XCTAssertEqual(a.median().item(), 2)
 
         let b = NDArray([1.0, 2.0, 3.0, 4.0])
-        try XCTAssertEqual(b.median(), 2.5)
+        try XCTAssertEqual(b.median().item(), 2.5)
     }
 
     func testPercentile() throws {
         let a = try NDArray.linspace(start: 0, stop: 100, num: 101)
-        try XCTAssertEqual(a.percentile(50), 50, accuracy: epsilon)
-        try XCTAssertEqual(a.percentile(25), 25, accuracy: epsilon)
-        try XCTAssertEqual(a.percentile(75), 75, accuracy: epsilon)
+        try XCTAssertEqual(a.percentile(50).item(), 50, accuracy: epsilon)
+        try XCTAssertEqual(a.percentile(25).item(), 25, accuracy: epsilon)
+        try XCTAssertEqual(a.percentile(75).item(), 75, accuracy: epsilon)
     }
 
     func testAll() {
@@ -604,8 +604,8 @@ final class NDArrayTests: XCTestCase {
 
         try XCTAssertEqual(ArraySwift.sum(a).item(), 6)
         try XCTAssertEqual(ArraySwift.mean(a).item(), 2)
-        try XCTAssertEqual(ArraySwift.min(a), 1)
-        try XCTAssertEqual(ArraySwift.max(a), 3)
+        try XCTAssertEqual(ArraySwift.min(a).item(), 1)
+        try XCTAssertEqual(ArraySwift.max(a).item(), 3)
 
         let b = try ArraySwift.sqrt(NDArray([4.0, 9.0, 16.0]))
         XCTAssertEqual(b.real, [2, 3, 4])

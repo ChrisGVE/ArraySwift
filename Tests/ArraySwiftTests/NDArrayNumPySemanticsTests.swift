@@ -260,14 +260,14 @@ final class NDArrayNumPySemanticsTests: XCTestCase {
         for data in [[Double.nan, 1, 2, 3], [1, .nan, 2], [1, 2, 3, .nan], [.nan]] {
             let a = NDArray(data)
             // numpy.median(data), numpy.percentile(data, q), numpy.quantile(data, q)
-            try XCTAssertTrue(a.median().isNaN, "\(data)")
+            try XCTAssertTrue(a.median().item().isNaN, "\(data)")
             for q in [0.0, 25, 50, 100] {
-                try XCTAssertTrue(a.percentile(q).isNaN, "percentile \(q) of \(data)")
-                try XCTAssertTrue(a.quantile(q / 100).isNaN, "quantile \(q / 100) of \(data)")
+                try XCTAssertTrue(a.percentile(q).item().isNaN, "percentile \(q) of \(data)")
+                try XCTAssertTrue(a.quantile(q / 100).item().isNaN, "quantile \(q / 100) of \(data)")
             }
         }
         // numpy.median([1, 2, numpy.inf]): an infinity is an ordinary value
-        try XCTAssertEqual(NDArray([.infinity, 1, 2]).median(), 2)
+        try XCTAssertEqual(NDArray([.infinity, 1, 2]).median().item(), 2)
     }
 
     // MARK: - Helpers

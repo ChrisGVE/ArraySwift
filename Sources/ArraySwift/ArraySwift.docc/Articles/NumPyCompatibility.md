@@ -46,11 +46,13 @@ ArraySwift is inspired by NumPy but is not a drop-in replacement. This document 
 
 ### Reductions
 - `sum`, `prod`, `mean`, `variance`, `std` (with `axis` and `keepdims`)
-- `sum`, `prod` and `mean` of a whole array give an array without dimensions, which goes into a formula as it is. `try a.sum().item()` reads the number
+- Reducing a whole array gives an array without dimensions, which goes into a formula as it is. `try a.sum().item()` reads the number
 - `sum`, `prod`, `cumsum` and `cumprod` of `int64` and `bool` arrays give `int64` and are exact. A result that does not fit wraps
-- `min`, `max`, `argmin`, `argmax` (with `axis` and `keepdims`)
-- `all`, `any`, `ptp`, `median`, `percentile`, `quantile`
+- `min`, `max` (with `axis` and `keepdims`), `all`, `any`, `ptp` (with `axis`)
+- `argmin`, `argmax`, `argsort`, `median`, `percentile`, `quantile` of the whole array
 - `cumsum`, `cumprod`, `diff` (with `axis` parameter)
+- `min`, `max` and `ptp` keep the dtype, except that the range of dates is a number of seconds. The percentiles of dates are dates
+- Complex numbers are ordered by their real parts, and by their imaginary parts if those are equal. `NaN` comes last in `argsort`, and is the result of `min`, `max`, `ptp`, `median` and percentiles if there is one
 - `allclose` for tolerance-based comparison, with broadcasting
 
 ### Linear Algebra
@@ -116,7 +118,7 @@ Where NumPy raises an exception, ArraySwift throws an ``NDArrayError``. Where Nu
 5. **No negative step slicing**: Only forward ranges are supported.
 6. **Floor division is a function**: `//` starts a comment in Swift, so NumPy's `a // b` is `try a.floorDivide(b)`. For `a // 2` with an `int64` array, pass `try NDArray(shape: [1], int64Data: [2])`: `NDArray([2])` holds a `Double`, and the result is then `.float64`. `/` gives decimals for `int64` arrays, as in NumPy.
 7. **Elements are written with a method**: NumPy's `a[0, 1] = 5` is `try a.set(5, at: 0, 1)`, because a Swift subscript that can be assigned to cannot throw. For the same reason `real`, `imag` and `data` are read-only: `a.real = b` is `a = try NDArray(shape: a.shape, data: b)`.
-8. **Dates are `Double` values**: They keep fractions of a second and are exact up to 2^53 seconds. Moving a date out of the range of an `int64` does not throw.
+8. **Dates are `Double` values**: They keep fractions of a second and are exact up to 2^53 seconds. A percentile between two dates is not cut to a whole number of a unit. Moving a date out of the range of an `int64` does not throw.
 9. **Powers of complex numbers with an infinite or `NaN` part** can be `NaN` where NumPy gives a number or an infinity.
 10. **`power(0.5)` is not a square root**: It gives infinity for negative infinity and 0 for -0.0, as NumPy does for an array of exponents. For the single number 0.5 NumPy takes the square root, which gives `NaN` and -0.0. Use `sqrt()` for that.
 

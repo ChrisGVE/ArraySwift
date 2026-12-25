@@ -372,127 +372,6 @@ extension NDArray {
         && hypot(x.re - y.re, x.im - y.im) <= atol + rtol * hypot(y.re, y.im)
     }.all()
   }
-
-  // MARK: - Axis Reduction Helpers
-
-  /// Compute the flat base index into the source array for a given linear result index.
-  ///
-  /// Translates a linear index into the result array back to a flat index in the
-  /// source array pointing to the first element of the slice along the reduced axis.
-  ///
-  /// - Parameters:
-  ///   - resultIdx: Linear index into the result array.
-  ///   - normalizedAxis: The axis being reduced (already validated and non-negative).
-  ///   - resultShape: Shape of the result array (reduced axis removed).
-  ///   - srcStrides: Row-major strides of the source array.
-  /// - Returns: Flat index into the source array at the start of the axis slice.
-  private func baseIndex(
-    resultIdx: Int,
-    normalizedAxis: Int,
-    resultShape: [Int],
-    srcStrides: [Int]
-  ) -> Int {
-    var baseIdx = 0
-    var remaining = resultIdx
-    var resultDim = 0
-    for d in 0..<ndim {
-      guard d != normalizedAxis else { continue }
-      var resultStride = 1
-      for rd in (resultDim + 1)..<resultShape.count {
-        resultStride *= resultShape[rd]
-      }
-      let coord = remaining / resultStride
-      remaining = remaining % resultStride
-      baseIdx += coord * srcStrides[d]
-      resultDim += 1
-    }
-    return baseIdx
-  }
-
-  /// Apply a reduction function along an axis for complex arrays.
-  ///
-  /// The closure receives `(base, axisStride, count)` and reads the elements of each
-  /// slice itself — no intermediate slice is allocated. It must not use `self.real` or
-  /// `self.imag`: read those once beforehand, because `real` converts the whole buffer
-  /// of an int64 or bool array on every access.
-  internal func reduceAlongAxisComplex(
-    axis: Int,
-    operation: String = #function,
-    reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> (Double, Double)
-  ) throws -> NDArray {
-    let normalizedAxis = try normalizeAxis(axis)
-
-    var resultShape = shape
-    resultShape.remove(at: normalizedAxis)
-    if resultShape.isEmpty { resultShape = [1] }
-
-    // Without its axis of length 0, an empty array can have a result of any size.
-    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: operation)
-    var resultReal = [Double](repeating: 0, count: resultSize)
-    var resultImag = [Double](repeating: 0, count: resultSize)
-
-    var srcStrides = [Int](repeating: 1, count: ndim)
-    for i in stride(from: ndim - 2, through: 0, by: -1) {
-      srcStrides[i] = srcStrides[i + 1] * shape[i + 1]
-    }
-
-    let axisSize = shape[normalizedAxis]
-    let axisStride = srcStrides[normalizedAxis]
-
-    for resultIdx in 0..<resultSize {
-      let base = baseIndex(
-        resultIdx: resultIdx,
-        normalizedAxis: normalizedAxis,
-        resultShape: resultShape,
-        srcStrides: srcStrides)
-      let (r, im) = reducer(base, axisStride, axisSize)
-      resultReal[resultIdx] = r
-      resultImag[resultIdx] = im
-    }
-
-    return NDArray(shape: resultShape, storage: .complex128(real: resultReal, imag: resultImag))
-  }
-
-  /// Apply a reduction function along an axis.
-  ///
-  /// The closure receives `(base, axisStride, count)` and reads the elements of each
-  /// slice itself — no intermediate slice is allocated. It must not use `self.real`:
-  /// read that once beforehand, because it converts the whole buffer of an int64 or
-  /// bool array on every access.
-  internal func reduceAlongAxis(
-    axis: Int,
-    operation: String = #function,
-    reducer: (_ base: Int, _ axisStride: Int, _ count: Int) -> Double
-  ) throws -> NDArray {
-    let normalizedAxis = try normalizeAxis(axis)
-
-    var resultShape = shape
-    resultShape.remove(at: normalizedAxis)
-    if resultShape.isEmpty { resultShape = [1] }
-
-    // Without its axis of length 0, an empty array can have a result of any size.
-    let resultSize = try NDArray.checkedElementCount(of: resultShape, operation: operation)
-    var resultData = [Double](repeating: 0, count: resultSize)
-
-    var srcStrides = [Int](repeating: 1, count: ndim)
-    for i in stride(from: ndim - 2, through: 0, by: -1) {
-      srcStrides[i] = srcStrides[i + 1] * shape[i + 1]
-    }
-
-    let axisSize = shape[normalizedAxis]
-    let axisStride = srcStrides[normalizedAxis]
-
-    for resultIdx in 0..<resultSize {
-      let base = baseIndex(
-        resultIdx: resultIdx,
-        normalizedAxis: normalizedAxis,
-        resultShape: resultShape,
-        srcStrides: srcStrides)
-      resultData[resultIdx] = reducer(base, axisStride, axisSize)
-    }
-
-    return NDArray(shape: resultShape, storage: .float64(resultData))
-  }
 }
 
 // MARK: - Free Functions (NumPy-style API)
@@ -542,12 +421,12 @@ public func std(_ array: NDArray, ddof: Int = 0) throws -> Double { try array.st
 /// Minimum of array elements.
 ///
 /// - Throws: The errors of ``NDArray/min()``.
-public func min(_ array: NDArray) throws -> Double { try array.min() }
+public func min(_ array: NDArray) throws -> NDArray { try array.min() }
 
 /// Maximum of array elements.
 ///
 /// - Throws: The errors of ``NDArray/max()``.
-public func max(_ array: NDArray) throws -> Double { try array.max() }
+public func max(_ array: NDArray) throws -> NDArray { try array.max() }
 
 /// Index of minimum.
 ///
@@ -605,17 +484,17 @@ public func any(_ array: NDArray) -> Bool { array.any() }
 /// Median value.
 ///
 /// - Throws: The errors of ``NDArray/median()``.
-public func median(_ array: NDArray) throws -> Double { try array.median() }
+public func median(_ array: NDArray) throws -> NDArray { try array.median() }
 
 /// Percentile value.
 ///
 /// - Throws: The errors of ``NDArray/percentile(_:)``.
-public func percentile(_ array: NDArray, _ q: Double) throws -> Double { try array.percentile(q) }
+public func percentile(_ array: NDArray, _ q: Double) throws -> NDArray { try array.percentile(q) }
 
 /// Quantile value.
 ///
 /// - Throws: The errors of ``NDArray/quantile(_:)``.
-public func quantile(_ array: NDArray, _ q: Double) throws -> Double { try array.quantile(q) }
+public func quantile(_ array: NDArray, _ q: Double) throws -> NDArray { try array.quantile(q) }
 
 /// Returns true if two arrays are element-wise equal within given tolerances.
 ///

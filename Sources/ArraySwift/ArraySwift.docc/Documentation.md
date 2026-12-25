@@ -134,7 +134,9 @@ let result = try matrix.dot(vector)
 - ``NDArray/mean()``
 - ``NDArray/mean(axis:)``
 - ``NDArray/mean(axis:keepdims:)``
+- ``NDArray/min()``
 - ``NDArray/min(axis:)``
+- ``NDArray/max()``
 - ``NDArray/max(axis:)``
 - ``NDArray/std(axis:ddof:)``
 - ``NDArray/variance(axis:ddof:)``
@@ -143,10 +145,13 @@ let result = try matrix.dot(vector)
 - ``NDArray/cumsum(axis:)``
 - ``NDArray/cumprod(axis:)``
 - ``NDArray/diff(n:axis:)``
+- ``NDArray/ptp()``
 - ``NDArray/ptp(axis:)``
 - ``NDArray/argmin()``
 - ``NDArray/argmax()``
 - ``NDArray/median()``
+- ``NDArray/percentile(_:)``
+- ``NDArray/quantile(_:)``
 - ``NDArray/allclose(_:_:rtol:atol:)``
 
 ### Linear Algebra

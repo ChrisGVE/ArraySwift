@@ -62,7 +62,7 @@ final class NDArrayReductionTests: XCTestCase {
         try XCTAssertEqual(a.ptp(axis: 1).real, [2.0, 4.0, 5.0, 1.0, 1.0, 3.0])
         try XCTAssertEqual(a.ptp(axis: -1).real, [5.0, 14.0, 11.0, 13.0])
         try XCTAssertEqual(a.ptp(axis: 0).shape, [2, 3])
-        try XCTAssertEqual(a.ptp(), 17.0)
+        try XCTAssertEqual(a.ptp().item(), 17.0)
     }
 
     func testAllAndAnyAlongAnAxis() throws {
@@ -131,11 +131,12 @@ final class NDArrayReductionTests: XCTestCase {
     func testQuantile() throws {
         let a = NDArray([4.0, 1, 3, 2, 10])
         // numpy.quantile([4, 1, 3, 2, 10], [0, 0.25, 0.3, 0.5, 1])
-        try assertClose([0, 0.25, 0.3, 0.5, 1].map { try a.quantile($0) }, [1, 2, 2.2, 3, 10], "quantile")
+        try assertClose(
+            [0, 0.25, 0.3, 0.5, 1].map { try a.quantile($0).item() }, [1, 2, 2.2, 3, 10], "quantile")
         // numpy.percentile([4, 1, 3, 2, 10], [0, 100])
-        try XCTAssertEqual(a.percentile(0), 1)
-        try XCTAssertEqual(a.percentile(100), 10)
-        try XCTAssertEqual(quantile(a, 0.5), a.median())
+        try XCTAssertEqual(a.percentile(0).item(), 1)
+        try XCTAssertEqual(a.percentile(100).item(), 10)
+        try XCTAssertEqual(quantile(a, 0.5).item(), a.median().item())
     }
 
     // MARK: - NaN
@@ -150,9 +151,9 @@ final class NDArrayReductionTests: XCTestCase {
         try assertClose(a.ptp(axis: 1).real, [.nan, 3], "ptp")
         for data in [[Double.nan, 1, 2], [1, .nan, 2], [1, 2, .nan]] {
             // numpy.min(data), numpy.max(data), numpy.ptp(data)
-            try XCTAssertTrue(NDArray(data).min().isNaN, "min of \(data)")
-            try XCTAssertTrue(NDArray(data).max().isNaN, "max of \(data)")
-            try XCTAssertTrue(NDArray(data).ptp().isNaN, "ptp of \(data)")
+            try XCTAssertTrue(NDArray(data).min().item().isNaN, "min of \(data)")
+            try XCTAssertTrue(NDArray(data).max().item().isNaN, "max of \(data)")
+            try XCTAssertTrue(NDArray(data).ptp().item().isNaN, "ptp of \(data)")
             // numpy.argmin(data), numpy.argmax(data): the position of the first NaN
             try XCTAssertEqual(NDArray(data).argmin(), data.firstIndex { $0.isNaN })
             try XCTAssertEqual(NDArray(data).argmax(), data.firstIndex { $0.isNaN })
@@ -163,11 +164,11 @@ final class NDArrayReductionTests: XCTestCase {
     func testExtremaWithOppositeInfinities() throws {
         let a = NDArray([2, .infinity, 1, -.infinity, 3])
         // a = numpy.array([2, inf, 1, -inf, 3]); a.min(), a.max(), a.argmin(), a.argmax(), median
-        try XCTAssertEqual(a.min(), -.infinity)
-        try XCTAssertEqual(a.max(), .infinity)
+        try XCTAssertEqual(a.min().item(), -.infinity)
+        try XCTAssertEqual(a.max().item(), .infinity)
         try XCTAssertEqual(a.argmin(), 3)
         try XCTAssertEqual(a.argmax(), 1)
-        try XCTAssertEqual(a.median(), 2)
+        try XCTAssertEqual(a.median().item(), 2)
     }
 
     // MARK: - int64 and bool input
@@ -185,9 +186,11 @@ final class NDArrayReductionTests: XCTestCase {
             ("sum", { try $0.sum().item() }), ("prod", { try $0.prod().item() }),
             ("mean", { try $0.mean().item() }),
             ("variance", { try $0.variance() }), ("std", { try $0.std(ddof: 1) }),
-            ("min", { try $0.min() }), ("max", { try $0.max() }), ("ptp", { try $0.ptp() }),
+            ("min", { try $0.min().item() }), ("max", { try $0.max().item() }),
+            ("ptp", { try $0.ptp().item() }),
             ("argmin", { try Double($0.argmin()) }), ("argmax", { try Double($0.argmax()) }),
-            ("median", { try $0.median() }), ("percentile", { try $0.percentile(33) }),
+            ("median", { try $0.median().item() }),
+            ("percentile", { try $0.percentile(33).item() }),
             ("all", { $0.all() ? 1 : 0 }), ("any", { $0.any() ? 1 : 0 }),
             ("complexProd", { try $0.complexProd().real }),
         ]
