@@ -810,7 +810,7 @@ private func complexPow(
 }
 
 /// Product of two complex numbers.
-private func complexProduct(
+internal func complexProduct(
   _ a: (re: Double, im: Double), _ b: (re: Double, im: Double)
 ) -> (re: Double, im: Double) {
   (a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re)

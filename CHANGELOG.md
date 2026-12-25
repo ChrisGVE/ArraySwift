@@ -135,6 +135,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ```
 
 - A `floorMod` of `Double` values that is zero has the sign of the divisor
+- `cumsum`, `cumprod` and `diff` of an int64 array give int64, are exact, and wrap where a
+  result does not fit. They gave `.float64`. Of a bool array, the running totals are int64,
+  and `diff` is true between elements that are not equal; it gave -1.0, 0.0 or 1.0:
+
+  ```swift
+  let counts = try NDArray(shape: [3], int64Data: [1, 2, 4])
+  // Before: [1.0, 3.0, 7.0], .float64
+  // After: [1, 3, 7], .int64
+  let totals = try counts.cumsum()
+  ```
+
+- `diff` of too few elements keeps the dtype, and `cumsum(axis:)` and `cumprod(axis:)` accept
+  axis 0 of a single number, which gives an array of one element
 - Two int64 arrays compare exactly. They went through `Double`, where 2^53 and 2^53 + 1 are
   equal
 

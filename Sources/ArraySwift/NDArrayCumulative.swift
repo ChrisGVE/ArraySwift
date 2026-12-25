@@ -14,128 +14,88 @@ extension NDArray {
 
   /// Cumulative sum of the flattened array. Equivalent to NumPy's `numpy.cumsum`.
   ///
-  /// Supports complex arrays. Use ``cumsum(axis:)`` to preserve the original shape.
+  /// Use ``cumsum(axis:)`` to keep the shape.
   ///
-  /// - Returns: A 1-D `NDArray` of running sums.
+  /// - Returns: A 1-D array of running sums: `.int64` for `.int64` and `.bool` arrays, where a
+  ///   sum that does not fit wraps, and of the dtype of this array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func cumsum() throws -> NDArray {
-    try refuse(.date, operation: "cumsum")
-    let real = self.real
-    if isComplex, let imagPart = imag {
-      var resultReal = [Double](repeating: 0, count: size)
-      var resultImag = [Double](repeating: 0, count: size)
-      var sumReal: Double = 0
-      var sumImag: Double = 0
-      for i in 0..<size {
-        sumReal += real[i]
-        sumImag += imagPart[i]
-        resultReal[i] = sumReal
-        resultImag[i] = sumImag
-      }
-      return NDArray(shape: [size], storage: .complex128(real: resultReal, imag: resultImag))
-    }
-
-    var result = [Double](repeating: 0, count: size)
-    var sum: Double = 0
-    for i in 0..<size {
-      sum += real[i]
-      result[i] = sum
-    }
-    return NDArray(shape: [size], storage: .float64(result))
+    try flatten().cumsum(axis: 0)
   }
 
   /// Cumulative product of the flattened array. Equivalent to NumPy's `numpy.cumprod`.
   ///
-  /// Supports complex arrays. Use ``cumprod(axis:)`` to preserve the original shape.
+  /// Use ``cumprod(axis:)`` to keep the shape.
   ///
-  /// - Returns: A 1-D `NDArray` of running products.
+  /// - Returns: A 1-D array of running products: `.int64` for `.int64` and `.bool` arrays,
+  ///   where a product that does not fit wraps, and of the dtype of this array otherwise.
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func cumprod() throws -> NDArray {
-    try refuse(.date, operation: "cumprod")
-    let real = self.real
-    if isComplex, let imagPart = imag {
-      var resultReal = [Double](repeating: 0, count: size)
-      var resultImag = [Double](repeating: 0, count: size)
-      var prodReal: Double = 1
-      var prodImag: Double = 0
-      for i in 0..<size {
-        // (a + bi)(c + di) = (ac - bd) + (ad + bc)i
-        let a = prodReal
-        let b = prodImag
-        let c = real[i]
-        let d = imagPart[i]
-        prodReal = a * c - b * d
-        prodImag = a * d + b * c
-        resultReal[i] = prodReal
-        resultImag[i] = prodImag
-      }
-      return NDArray(shape: [size], storage: .complex128(real: resultReal, imag: resultImag))
-    }
-
-    var result = [Double](repeating: 0, count: size)
-    var prod: Double = 1
-    for i in 0..<size {
-      prod *= real[i]
-      result[i] = prod
-    }
-    return NDArray(shape: [size], storage: .float64(result))
+    try flatten().cumprod(axis: 0)
   }
 
-  /// Cumulative sum along an axis, preserving the input shape.
+  /// Cumulative sum along an axis. Equivalent to NumPy's `numpy.cumsum(axis:)`.
   ///
   /// Each element along `axis` is replaced by the running sum up to that position.
-  /// For complex arrays both real and imaginary parts are accumulated independently.
   ///
-  /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
-  /// - Returns: Array with the same shape as `self`.
+  /// - Parameter axis: Axis along which to accumulate. Supports negative indexing.
+  /// - Returns: An array of the same shape, with the dtype of ``cumsum()``. A single number
+  ///   gives shape `[1]`, as in NumPy.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func cumsum(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "cumsum")
-    var resultReal = real
-    var resultImag = imag
-    forEachAccumulationStep(axis: try normalizeAxis(axis)) { i, previous in
-      resultReal[i] += resultReal[previous]
-      if resultImag != nil { resultImag![i] += resultImag![previous] }
+    guard ndim > 0 else { return try flatten().cumsum(axis: axis) }
+    let axis = try normalizeAxis(axis)
+    switch storage {
+    case .float64(let d), .date(let d):
+      return NDArray(shape: shape, storage: .float64(accumulate(d, axis: axis, +)))
+    case .int64, .bool:
+      return NDArray(shape: shape, storage: .int64(accumulate(wholeNumbers, axis: axis, &+)))
+    case .complex128(let re, let im):
+      return NDArray(
+        shape: shape,
+        storage: .complex128(
+          real: accumulate(re, axis: axis, +), imag: accumulate(im, axis: axis, +)))
     }
-
-    if isComplex, let ri = resultImag {
-      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: ri))
-    }
-    return NDArray(shape: shape, storage: .float64(resultReal))
   }
 
-  /// Cumulative product along an axis, preserving the input shape.
+  /// Cumulative product along an axis. Equivalent to NumPy's `numpy.cumprod(axis:)`.
   ///
   /// Each element along `axis` is replaced by the running product up to that position.
-  /// For complex arrays the full complex multiplication rule is applied at each step.
   ///
-  /// - Parameter axis: Axis along which to accumulate (supports negative indexing).
-  /// - Returns: Array with the same shape as `self`.
+  /// - Parameter axis: Axis along which to accumulate. Supports negative indexing.
+  /// - Returns: An array of the same shape, with the dtype of ``cumprod()``. A single number
+  ///   gives shape `[1]`, as in NumPy.
   /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
   ///   `NDArrayError.unsupportedDtype` if the array holds dates.
   public func cumprod(axis: Int) throws -> NDArray {
     try refuse(.date, operation: "cumprod")
-    var resultReal = real
-    var resultImag = imag
-    forEachAccumulationStep(axis: try normalizeAxis(axis)) { i, previous in
-      if resultImag != nil {
-        // (a + bi)(c + di) = (ac - bd) + (ad + bc)i
-        let a = resultReal[previous]
-        let b = resultImag![previous]
-        let c = resultReal[i]
-        let d = resultImag![i]
-        resultReal[i] = a * c - b * d
-        resultImag![i] = a * d + b * c
-      } else {
-        resultReal[i] *= resultReal[previous]
+    guard ndim > 0 else { return try flatten().cumprod(axis: axis) }
+    let axis = try normalizeAxis(axis)
+    switch storage {
+    case .float64(let d), .date(let d):
+      return NDArray(shape: shape, storage: .float64(accumulate(d, axis: axis, *)))
+    case .int64, .bool:
+      return NDArray(shape: shape, storage: .int64(accumulate(wholeNumbers, axis: axis, &*)))
+    case .complex128(var re, var im):
+      forEachAccumulationStep(axis: axis) { i, previous in
+        (re[i], im[i]) = complexProduct((re[previous], im[previous]), (re[i], im[i]))
       }
+      return NDArray(shape: shape, storage: .complex128(real: re, imag: im))
     }
+  }
 
-    if isComplex, let ri = resultImag {
-      return NDArray(shape: shape, storage: .complex128(real: resultReal, imag: ri))
+  /// Combine every element with the total of those before it along `axis`.
+  @inline(__always)
+  private func accumulate<Element>(
+    _ values: [Element], axis: Int, _ combine: (Element, Element) -> Element
+  ) -> [Element] {
+    var totals = values
+    forEachAccumulationStep(axis: axis) { i, previous in
+      totals[i] = combine(totals[previous], totals[i])
     }
-    return NDArray(shape: shape, storage: .float64(resultReal))
+    return totals
   }
 
   /// Visit every element that has a predecessor along `axis`, in memory order.
@@ -156,143 +116,95 @@ extension NDArray {
     }
   }
 
-  /// Differences along an axis.
+  // MARK: - Differences
+
+  /// Differences between neighbours along an axis. Equivalent to NumPy's `numpy.diff(axis:)`.
   ///
-  /// Computes `n`-th order differences along `axis`. The output shape is the same as
-  /// the input except the `axis` dimension is reduced by `n`.
+  /// ```swift
+  /// let a = try NDArray(shape: [4], int64Data: [1, 2, 4, 7])
+  /// try a.diff(axis: 0)        // [1, 2, 3], .int64
+  /// try a.diff(n: 2, axis: 0)  // [1, 1], the differences of the differences
+  /// ```
   ///
   /// - Parameters:
-  ///   - n: Order of differences (default 1).
-  ///   - axis: Axis along which to compute differences (supports negative indexing).
-  /// - Returns: Array whose `axis` dimension is `shape[axis] - n`, or 0 if that is negative.
-  ///   For `n = 0` this is the array itself.
-  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
-  ///   `NDArrayError.invalidArgument` if `n` is negative.
-  public func diff(n: Int = 1, axis: Int) throws -> NDArray {
-    try NDArray.requireOrder(n)
-    if n == 0 { return self }
-    let ax = try normalizeAxis(axis)
-    guard size > 0, shape[ax] > n else {
-      var zeroShape = shape
-      zeroShape[ax] = Swift.max(0, shape[ax] - n)
-      if isComplex {
-        return NDArray(shape: zeroShape, storage: .complex128(real: [], imag: []))
-      }
-      return NDArray(shape: zeroShape, storage: .float64([]))
-    }
-
-    var currentShape = shape
-    var currentReal = real
-    var currentImag = imag
-
-    for _ in 0..<n {
-      let curAxisLen = currentShape[ax]
-      var newShape = currentShape
-      newShape[ax] = curAxisLen - 1
-      let newSize = newShape.reduce(1, *)
-
-      var curStrides = [Int](repeating: 1, count: currentShape.count)
-      for d in stride(from: currentShape.count - 2, through: 0, by: -1) {
-        curStrides[d] = curStrides[d + 1] * currentShape[d + 1]
-      }
-      var newStrides = [Int](repeating: 1, count: newShape.count)
-      for d in stride(from: newShape.count - 2, through: 0, by: -1) {
-        newStrides[d] = newStrides[d + 1] * newShape[d + 1]
-      }
-
-      var newReal = [Double](repeating: 0, count: newSize)
-      var newImag: [Double]? = currentImag != nil ? [Double](repeating: 0, count: newSize) : nil
-
-      for outIdx in 0..<newSize {
-        // Decode multi-dim coordinates of the output index.
-        var coords = [Int](repeating: 0, count: newShape.count)
-        var rem = outIdx
-        for d in 0..<newShape.count {
-          coords[d] = rem / newStrides[d]
-          rem %= newStrides[d]
-        }
-        // Map to two consecutive source flat indices along ax.
-        var srcIdx0 = 0
-        var srcIdx1 = 0
-        for d in 0..<currentShape.count {
-          srcIdx0 += coords[d] * curStrides[d]
-          srcIdx1 += (d == ax ? coords[d] + 1 : coords[d]) * curStrides[d]
-        }
-        newReal[outIdx] = currentReal[srcIdx1] - currentReal[srcIdx0]
-        if newImag != nil, let ci = currentImag {
-          newImag![outIdx] = ci[srcIdx1] - ci[srcIdx0]
-        }
-      }
-
-      currentShape = newShape
-      currentReal = newReal
-      currentImag = newImag
-    }
-
-    if isComplex, let ri = currentImag {
-      return NDArray(shape: currentShape, storage: .complex128(real: currentReal, imag: ri))
-    }
-    return NDArray(shape: currentShape, storage: .float64(currentReal))
-  }
-
-  /// N-th order differences between consecutive elements of the flattened array.
-  ///
-  /// Equivalent to NumPy's `numpy.diff` without an axis argument. For `n = 1` this
-  /// computes `a[1:] - a[:-1]`; for `n = 2` the operation is applied twice, etc.
-  ///
-  /// - Parameter n: Order of differences (default `1`).
-  /// - Returns: A 1-D `NDArray` of length `max(0, size - n)`. For `n = 0` this is the
-  ///   flattened array.
+  ///   - n: How many times to take the differences (default 1).
+  ///   - axis: Axis along which to compute differences. Supports negative indexing.
+  /// - Returns: An array whose `axis` dimension is `shape[axis] - n`, or 0 if that is negative.
+  ///   For `n = 0` this is the array itself. It has the dtype of this array, except that
+  ///   dates differ by a number of seconds, which is `.float64`. An `.int64` difference that
+  ///   does not fit wraps, and one of `.bool` elements is true where they are not equal.
   /// - Throws: `NDArrayError.invalidArgument` if `n` is negative, or if the array has no
-  ///   dimensions.
-  public func diff(n: Int = 1) throws -> NDArray {
-    try NDArray.requireOrder(n)
-    if n == 0 { return flatten() }
+  ///   dimensions; `NDArrayError.invalidAxis` if there is no such axis.
+  public func diff(n: Int = 1, axis: Int) throws -> NDArray {
+    guard n >= 0 else {
+      throw NDArrayError.invalidArgument(
+        operation: "diff", reason: "the order must not be negative, but is \(n)")
+    }
+    if n == 0 { return self }
     guard ndim > 0 else {
       throw NDArrayError.invalidArgument(
         operation: "diff", reason: "a single number has no neighbours")
     }
-    guard size > n else {
-      if isComplex {
-        return NDArray(shape: [0], storage: .complex128(real: [], imag: []))
-      }
-      return NDArray(shape: [0], storage: .float64([]))
+    let axis = try normalizeAxis(axis)
+    var result = dtype == .date ? toFloat64() : self
+    // Without elements, only the shape is left to compute, however large `n` is.
+    guard size > 0, shape[axis] > n else {
+      var emptyShape = shape
+      emptyShape[axis] = Swift.max(0, shape[axis] - n)
+      return result.gatherElements(at: [], shape: emptyShape)
     }
-
-    if isComplex, let imagPart = imag {
-      var currentReal = real
-      var currentImag = imagPart
-      for _ in 0..<n {
-        var newReal = [Double](repeating: 0, count: currentReal.count - 1)
-        var newImag = [Double](repeating: 0, count: currentImag.count - 1)
-        for i in 0..<newReal.count {
-          newReal[i] = currentReal[i + 1] - currentReal[i]
-          newImag[i] = currentImag[i + 1] - currentImag[i]
-        }
-        currentReal = newReal
-        currentImag = newImag
-      }
-      return NDArray(
-        shape: [currentReal.count], storage: .complex128(real: currentReal, imag: currentImag))
-    }
-
-    var current = real
-    for _ in 0..<n {
-      var newData = [Double](repeating: 0, count: current.count - 1)
-      for i in 0..<newData.count {
-        newData[i] = current[i + 1] - current[i]
-      }
-      current = newData
-    }
-
-    return NDArray(shape: [current.count], storage: .float64(current))
+    for _ in 0..<n { result = result.neighbourDifferences(axis: axis) }
+    return result
   }
 
-  /// Check the order of a difference.
-  private static func requireOrder(_ n: Int) throws {
-    guard n >= 0 else {
-      throw NDArrayError.invalidArgument(
-        operation: "diff", reason: "the order must not be negative, but is \(n)")
+  /// Differences between neighbours of the flattened array. Equivalent to NumPy's
+  /// `numpy.diff` for a 1-D array.
+  ///
+  /// For `n = 1` this computes `a[1:] - a[:-1]`; for `n = 2` the operation is applied twice,
+  /// etc.
+  ///
+  /// - Parameter n: How many times to take the differences (default `1`).
+  /// - Returns: A 1-D array of length `max(0, size - n)`, with the dtype of
+  ///   ``diff(n:axis:)``. For `n = 0` this is the flattened array.
+  /// - Throws: `NDArrayError.invalidArgument` if `n` is negative, or if the array has no
+  ///   dimensions.
+  public func diff(n: Int = 1) throws -> NDArray {
+    try (ndim == 0 ? self : flatten()).diff(n: n, axis: 0)
+  }
+
+  /// Subtract from every element its predecessor along `axis`, which must have length 1 or
+  /// more.
+  private func neighbourDifferences(axis: Int) -> NDArray {
+    var shorter = shape
+    shorter[axis] -= 1
+    let step = strides[axis]
+    let block = step * shape[axis]
+
+    @inline(__always)
+    func differences<Element>(
+      _ values: [Element], _ subtract: (Element, Element) -> Element
+    ) -> [Element] {
+      var result: [Element] = []
+      result.reserveCapacity(size - size / shape[axis])
+      for start in stride(from: 0, to: size, by: block) {
+        for i in start..<(start + block - step) {
+          result.append(subtract(values[i + step], values[i]))
+        }
+      }
+      return result
+    }
+
+    switch storage {
+    case .float64(let d), .date(let d):
+      return NDArray(shape: shorter, storage: .float64(differences(d, -)))
+    case .int64(let d):
+      return NDArray(shape: shorter, storage: .int64(differences(d, &-)))
+    case .bool(let d):
+      return NDArray(shape: shorter, storage: .bool(differences(d, ^)))
+    case .complex128(let re, let im):
+      return NDArray(
+        shape: shorter,
+        storage: .complex128(real: differences(re, -), imag: differences(im, -)))
     }
   }
 }

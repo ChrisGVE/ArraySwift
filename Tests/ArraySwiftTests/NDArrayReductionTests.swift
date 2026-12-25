@@ -172,7 +172,8 @@ final class NDArrayReductionTests: XCTestCase {
 
     // MARK: - int64 and bool input
 
-    /// An int64 or bool array gives, bit for bit, what its values give as float64.
+    /// An int64 or bool array gives, bit for bit, what its values give as float64. Only a
+    /// zero can differ, which has no sign among whole numbers.
     func testReductionsOfIntegersMatchFloat64() throws {
         let shape = [3, 4, 5]
         let values = (0..<60).map { Int64(($0 * 37) % 23 - 11) }
@@ -199,7 +200,8 @@ final class NDArrayReductionTests: XCTestCase {
             ("diff", { try $0.diff(axis: $1) }), ("flat cumsum", { a, _ in try a.cumsum() }),
             ("flat cumprod", { a, _ in try a.cumprod() }), ("flat diff", { a, _ in try a.diff(n: 2) }),
         ]
-        let needDistances = ["ptp", "percentile"]  // which truth values do not have
+        // Truth values have no distances, and `diff` tells whether they are not equal.
+        let needDistances = ["ptp", "percentile", "diff", "flat diff"]
         for a in sources {
             let float = try NDArray(shape: shape, data: a.real)
             for (name, function) in scalars where a.dtype != .bool || !needDistances.contains(name) {
@@ -211,7 +213,7 @@ final class NDArrayReductionTests: XCTestCase {
                     let (got, want) = try (function(a, axis), function(float, axis))
                     XCTAssertEqual(got.shape, want.shape, "\(name) of \(a.dtype) on \(axis)")
                     XCTAssertEqual(
-                        got.real.map { $0.bitPattern }, want.real.map { $0.bitPattern },
+                        got.real.map { ($0 + 0).bitPattern }, want.real.map { ($0 + 0).bitPattern },
                         "\(name) of \(a.dtype) on \(axis)")
                 }
             }

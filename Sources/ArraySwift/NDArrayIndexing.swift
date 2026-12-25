@@ -392,22 +392,19 @@ extension NDArray {
 extension NDArray {
 
   /// Gather elements at the pre-validated (non-negative) flat indices.
-  internal func gatherElements(at indices: [Int]) -> NDArray {
-    let n = indices.count
+  ///
+  /// The result is 1-D unless a shape is given, which must hold as many elements.
+  internal func gatherElements(at indices: [Int], shape: [Int]? = nil) -> NDArray {
+    let gathered: ArrayStorage
     switch storage {
-    case .float64(let d):
-      return NDArray(shape: [n], storage: .float64(indices.map { d[$0] }))
-    case .int64(let d):
-      return NDArray(shape: [n], storage: .int64(indices.map { d[$0] }))
-    case .bool(let d):
-      return NDArray(shape: [n], storage: .bool(indices.map { d[$0] }))
-    case .complex128(let r, let im):
-      return NDArray(shape: [n], storage: .complex128(
-        real: indices.map { r[$0] },
-        imag: indices.map { im[$0] }))
-    case .date(let d):
-      return NDArray(shape: [n], storage: .date(indices.map { d[$0] }))
+    case .float64(let d): gathered = .float64(indices.map { d[$0] })
+    case .int64(let d): gathered = .int64(indices.map { d[$0] })
+    case .bool(let d): gathered = .bool(indices.map { d[$0] })
+    case .complex128(let re, let im):
+      gathered = .complex128(real: indices.map { re[$0] }, imag: indices.map { im[$0] })
+    case .date(let d): gathered = .date(indices.map { d[$0] })
     }
+    return NDArray(shape: shape ?? [indices.count], storage: gathered)
   }
 
   /// Assign a `Double` scalar to the given valid flat indices, keeping the dtype.
