@@ -92,8 +92,20 @@ extension NDArray {
     _ values: [Element], axis: Int, _ combine: (Element, Element) -> Element
   ) -> [Element] {
     var totals = values
-    forEachAccumulationStep(axis: axis) { i, previous in
-      totals[i] = combine(totals[previous], totals[i])
+    guard strides[axis] == 1 else {
+      forEachAccumulationStep(axis: axis) { i, previous in
+        totals[i] = combine(totals[previous], totals[i])
+      }
+      return totals
+    }
+    // Neighbours follow each other here. Keeping the total in a variable is twice as fast as
+    // reading it back from the array.
+    for start in stride(from: 0, to: size, by: Swift.max(shape[axis], 1)) {
+      var total = values[start]
+      for i in (start + 1)..<(start + shape[axis]) {
+        total = combine(total, values[i])
+        totals[i] = total
+      }
     }
     return totals
   }
@@ -184,14 +196,15 @@ extension NDArray {
     func differences<Element>(
       _ values: [Element], _ subtract: (Element, Element) -> Element
     ) -> [Element] {
-      var result: [Element] = []
-      result.reserveCapacity(size - size / shape[axis])
-      for start in stride(from: 0, to: size, by: block) {
-        for i in start..<(start + block - step) {
-          result.append(subtract(values[i + step], values[i]))
+      [Element](unsafeUninitializedCapacity: size - size / shape[axis]) { result, initialized in
+        for start in stride(from: 0, to: size, by: block) {
+          guard let run = result.baseAddress.map({ $0 + initialized }) else { return }
+          for i in 0..<(block - step) {
+            (run + i).initialize(to: subtract(values[start + i + step], values[start + i]))
+          }
+          initialized += block - step
         }
       }
-      return result
     }
 
     switch storage {
