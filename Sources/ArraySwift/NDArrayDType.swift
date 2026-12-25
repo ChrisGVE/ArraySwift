@@ -2,8 +2,8 @@
 //  NDArrayDType.swift
 //  ArraySwift
 //
-//  Multi-dtype support: int64/bool arithmetic, date operations,
-//  dtype-aware binary promotion, and dtype-specific reductions.
+//  Multi-dtype support: int64/bool arithmetic, date operations and
+//  dtype-aware binary promotion.
 //
 
 import Foundation
@@ -245,45 +245,3 @@ extension NDArray {
     return try add(other)
   }
 }
-
-// MARK: - Reductions producing int64
-
-extension NDArray {
-
-  /// Return the flat index of the maximum element as a scalar-shaped int64 NDArray.
-  ///
-  /// This is the array-returning complement of ``argmax()``.
-  /// Equivalent to `numpy.argmax` when applied without an axis.
-  ///
-  /// - Returns: A shape-[1] `.int64` NDArray containing the index.
-  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
-  public func argmaxArray() throws -> NDArray {
-    let idx = try argmax()
-    return NDArray(shape: [1], storage: .int64([Int64(idx)]))
-  }
-
-  /// Return the flat index of the minimum element as a scalar-shaped int64 NDArray.
-  ///
-  /// This is the array-returning complement of ``argmin()``.
-  /// Equivalent to `numpy.argmin` when applied without an axis.
-  ///
-  /// - Returns: A shape-[1] `.int64` NDArray containing the index.
-  /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
-  public func argminArray() throws -> NDArray {
-    let idx = try argmin()
-    return NDArray(shape: [1], storage: .int64([Int64(idx)]))
-  }
-
-  /// Return the indices that would sort this array (ascending) as an int64 NDArray.
-  ///
-  /// Equivalent to NumPy's `numpy.argsort` applied to a flattened array.
-  /// Uses a stable sort so equal elements retain their original order.
-  ///
-  /// - Returns: A 1-D `.int64` NDArray of indices.
-  public func argsort() -> NDArray {
-    let realVals = real
-    let indices = (0..<size).sorted { realVals[$0] < realVals[$1] }
-    return NDArray(shape: [size], storage: .int64(indices.map { Int64($0) }))
-  }
-}
-
