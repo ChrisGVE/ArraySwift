@@ -436,10 +436,24 @@ public func max(_ array: NDArray) throws -> NDArray { try array.max() }
 /// - Throws: The errors of ``NDArray/argmin()``.
 public func argmin(_ array: NDArray) throws -> Int { try array.argmin() }
 
+/// Indices of the minima along an axis.
+///
+/// - Throws: The errors of ``NDArray/argmin(axis:)``.
+public func argmin(_ array: NDArray, axis: Int) throws -> NDArray {
+  try array.argmin(axis: axis)
+}
+
 /// Index of maximum.
 ///
 /// - Throws: The errors of ``NDArray/argmax()``.
 public func argmax(_ array: NDArray) throws -> Int { try array.argmax() }
+
+/// Indices of the maxima along an axis.
+///
+/// - Throws: The errors of ``NDArray/argmax(axis:)``.
+public func argmax(_ array: NDArray, axis: Int) throws -> NDArray {
+  try array.argmax(axis: axis)
+}
 
 /// The positions that sort an array along its last axis.
 public func argsort(_ array: NDArray) -> NDArray { array.argsort() }

@@ -232,6 +232,7 @@ final class NDArrayIndexRefusalTests: XCTestCase {
             ("free cumprod", { try cumprod($0, axis: $1) }),
             ("free diff", { try diff($0, axis: $1) }),
             ("argsort", { try $0.argsort(axis: $1) }), ("argsort", { try argsort($0, axis: $1) }),
+            ("argmin", { try $0.argmin(axis: $1) }), ("argmax", { try $0.argmax(axis: $1) }),
             ("swapaxes", { try $0.swapaxes(0, $1) }), ("swapaxes", { try $0.swapaxes($1, 0) }),
             ("moveaxis", { try $0.moveaxis(source: $1, destination: 0) }),
             ("moveaxis", { try $0.moveaxis(source: 0, destination: $1) }),

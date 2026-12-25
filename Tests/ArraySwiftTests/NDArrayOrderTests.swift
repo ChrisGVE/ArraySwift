@@ -136,6 +136,56 @@ final class NDArrayOrderTests: XCTestCase {
         }
     }
 
+    func testPositionsAlongAnAxis() throws {
+        // a = np.array([[[5, 1], [3, 3], [0, 9]], [[4, 2], [7, 3], [1, 8]]])
+        let a = NDArray.ints([5, 1, 3, 3, 0, 9, 4, 2, 7, 3, 1, 8], [2, 3, 2])
+        // np.argmin(a, axis=axis), np.argmax(a, axis=axis)
+        let cases: [([Int64], [Int64], [Int])] = [
+            ([1, 0, 0, 0, 0, 1], [0, 1, 1, 0, 1, 0], [3, 2]), ([2, 0, 2, 0], [0, 2, 1, 2], [2, 2]),
+            ([1, 0, 0, 1, 1, 0], [0, 0, 1, 0, 0, 1], [2, 3]),
+        ]
+        for (axis, (smallest, largest, shape)) in cases.enumerated() {
+            for axis in [axis, axis - 3] {
+                assertSame(try a.argmin(axis: axis), .ints(smallest, shape), "axis \(axis)")
+                assertSame(try a.argmax(axis: axis), .ints(largest, shape), "axis \(axis)")
+                assertSame(try argmin(a, axis: axis), .ints(smallest, shape), "axis \(axis)")
+                assertSame(try argmax(a, axis: axis), .ints(largest, shape), "axis \(axis)")
+            }
+        }
+        // np.argmin(np.array([3, 1, 2, 10]), axis=0)
+        assertSame(try NDArray.reals([3, 1, 2, 10]).argmin(axis: 0), .ints([1], []))
+        // np.argmin(np.array(5.), axis=0), np.argmax(np.array(5.), axis=-1)
+        assertSame(try NDArray.reals([5], []).argmin(axis: 0), .ints([0], []))
+        assertSame(try NDArray.reals([5], []).argmax(axis: -1), .ints([0], []))
+        // np.argmin(np.zeros((0, 3)), axis=1), np.argmax(np.zeros((2, 0, 3)), axis=0)
+        assertSame(try NDArray.reals([], [0, 3]).argmin(axis: 1), .ints([]))
+        assertSame(try NDArray.reals([], [2, 0, 3]).argmax(axis: 0), .ints([], [0, 3]))
+    }
+
+    /// The first `NaN` of a slice counts, and the first of equal elements.
+    func testPositionsAlongAnAxisOfEveryDtype() throws {
+        // np.argmin(a, axis=axis), np.argmax(a, axis=axis) for the axes 0 and 1
+        let cases: [(NDArray, [[Int64]], [[Int64]])] = [
+            (.reals([nan, 1, 0, 2, nan, nan], [2, 3]), [[0, 1, 1], [0, 1]], [[0, 1, 1], [0, 1]]),
+            (
+                .ints([(1 << 53) + 1, 1 << 53, 1 << 53, .max], [2, 2]), [[1, 0], [1, 0]],
+                [[0, 1], [0, 1]]
+            ),
+            (.bools([1, 0, 1, 0, 0, 1], [2, 3]), [[1, 0, 0], [1, 0]], [[0, 0, 0], [0, 2]]),
+            (.dates([100, nan, 50, 1, 3, 2], [2, 3]), [[1, 0, 1], [1, 0]], [[0, 0, 0], [1, 1]]),
+            (
+                .complexes([1, 1, nan, 3, 0, nan], [2, -1, 1, 0, nan, nan], [3, 2]),
+                [[1, 2], [1, 0, 0]], [[1, 2], [0, 0, 0]]
+            ),
+        ]
+        for (a, smallest, largest) in cases {
+            for axis in 0..<2 {
+                assertSame(try a.argmin(axis: axis), .ints(smallest[axis]), "\(a.storage) \(axis)")
+                assertSame(try a.argmax(axis: axis), .ints(largest[axis]), "\(a.storage) \(axis)")
+            }
+        }
+    }
+
     func testSortingPositions() {
         // np.argsort(a, kind="stable")
         let cases: [(NDArray, [Int64])] = [

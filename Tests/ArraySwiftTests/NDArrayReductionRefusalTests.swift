@@ -73,6 +73,8 @@ final class NDArrayReductionRefusalTests: XCTestCase {
             ("min", { try $0.min(axis: $1) }), ("min", { try $0.min(axis: $1, keepdims: true) }),
             ("max", { try $0.max(axis: $1) }), ("max", { try $0.max(axis: $1, keepdims: true) }),
             ("ptp", { try $0.ptp(axis: $1) }), ("ptp", { try ptp($0, axis: $1) }),
+            ("argmin", { try $0.argmin(axis: $1) }), ("argmin", { try argmin($0, axis: $1) }),
+            ("argmax", { try $0.argmax(axis: $1) }), ("argmax", { try argmax($0, axis: $1) }),
         ]
         for dtype in [ArrayDType.float64, .int64, .complex128, .date] {
             for (name, function) in functions {

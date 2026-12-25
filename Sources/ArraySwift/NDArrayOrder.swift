@@ -21,28 +21,33 @@ private enum Extreme {
 
 extension AxisSlices {
 
-  /// The smallest or the largest element of each slice, or its first `NaN`. The slices must
-  /// not be empty.
+  /// Search each slice for its smallest or largest element, or its first `NaN`. The slices
+  /// must not be empty.
   ///
   /// - Parameters:
   ///   - element: The element at a flat index.
   ///   - isBefore: Whether the first of two elements is the smaller one. Neither is `NaN`.
+  ///   - result: Receives the first such element of a slice, and its position in the slice.
   @inline(__always)
-  fileprivate func extremes<Element>(
-    _ extreme: Extreme, _ element: (Int) -> Element, isNaN: (Element) -> Bool,
-    isBefore: (Element, Element) -> Bool
-  ) -> [Element] {
+  fileprivate func search<Element, Value>(
+    for extreme: Extreme, _ element: (Int) -> Element, isNaN: (Element) -> Bool,
+    isBefore: (Element, Element) -> Bool, _ result: (Element, _ position: Int) -> Value
+  ) -> [Value] {
     @inline(__always)
-    func search(_ isBetter: (Element, Element) -> Bool) -> [Element] {
+    func search(_ isBetter: (Element, Element) -> Bool) -> [Value] {
       map { first in
         var best = element(first)
-        if isNaN(best) { return best }
+        var position = 0
+        if isNaN(best) { return result(best, position) }
         for i in 1..<count {
           let candidate = element(index(i, from: first))
-          if isNaN(candidate) { return candidate }
-          if isBetter(candidate, best) { best = candidate }
+          if isNaN(candidate) { return result(candidate, i) }
+          if isBetter(candidate, best) {
+            best = candidate
+            position = i
+          }
         }
-        return best
+        return result(best, position)
       }
     }
     switch extreme {
@@ -155,13 +160,20 @@ extension NDArray {
     case .date(let d):
       result = .date(NDArray.extremes(extreme, of: slices, in: d))
     case .int64(let d):
-      result = .int64(slices.extremes(extreme, { d[$0] }, isNaN: { _ in false }) { $0 < $1 })
+      result = .int64(
+        slices.search(for: extreme, { d[$0] }, isNaN: { _ in false }, isBefore: <) { best, _ in
+          best
+        })
     case .bool(let d):
-      result = .bool(slices.extremes(extreme, { d[$0] }, isNaN: { _ in false }) { $0 < $1 })
+      result = .bool(
+        slices.search(for: extreme, { d[$0] }, isNaN: { _ in false }, isBefore: <) { best, _ in
+          best
+        })
     case .complex128(let re, let im):
-      let elements = slices.extremes(
-        extreme, { (re: re[$0], im: im[$0]) }, isNaN: { $0.re.isNaN || $0.im.isNaN }
-      ) { precedes($0, $1) }
+      let elements = slices.search(
+        for: extreme, { (re: re[$0], im: im[$0]) }, isNaN: { $0.re.isNaN || $0.im.isNaN },
+        isBefore: precedes
+      ) { best, _ in best }
       result = .complex128(real: elements.map { $0.re }, imag: elements.map { $0.im })
     }
     return NDArray(shape: slices.shape, storage: result)
@@ -172,7 +184,9 @@ extension NDArray {
     _ extreme: Extreme, of slices: AxisSlices, in values: [Double]
   ) -> [Double] {
     if slices.isSingleRun { return [vectorExtreme(extreme, of: values)] }
-    return slices.extremes(extreme, { values[$0] }, isNaN: { $0.isNaN }) { $0 < $1 }
+    return slices.search(for: extreme, { values[$0] }, isNaN: { $0.isNaN }, isBefore: <) {
+      best, _ in best
+    }
   }
 
   /// Check that there is something to choose the smallest or largest of.
@@ -191,7 +205,25 @@ extension NDArray {
   ///   first `NaN`.
   /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
   public func argmin() throws -> Int {
-    try position(of: .smallest, operation: "argmin")
+    try positions(of: .smallest, in: AxisSlices(whole: self), operation: "argmin")[0]
+  }
+
+  /// The positions of the smallest elements along `axis`. Equivalent to NumPy's
+  /// `numpy.argmin(axis:)`.
+  ///
+  /// ```swift
+  /// let a = try NDArray(shape: [2, 3], data: [3, 1, 2, 0, 5, 4])
+  /// try a.argmin(axis: 1)  // [1, 0], one column for each row
+  /// ```
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An `.int64` array without `axis`, with the zero-based position along `axis` of
+  ///   the first of the smallest elements, or of the first `NaN`.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
+  public func argmin(axis: Int) throws -> NDArray {
+    try positions(of: .smallest, along: axis, operation: "argmin")
   }
 
   /// Flat index of the largest element. Equivalent to NumPy's `numpy.argmax`.
@@ -200,7 +232,20 @@ extension NDArray {
   ///   first `NaN`.
   /// - Throws: `NDArrayError.insufficientSize` if the array is empty.
   public func argmax() throws -> Int {
-    try position(of: .largest, operation: "argmax")
+    try positions(of: .largest, in: AxisSlices(whole: self), operation: "argmax")[0]
+  }
+
+  /// The positions of the largest elements along `axis`. Equivalent to NumPy's
+  /// `numpy.argmax(axis:)`.
+  ///
+  /// - Parameter axis: Axis to reduce. Supports negative indexing.
+  /// - Returns: An `.int64` array without `axis`, with the zero-based position along `axis` of
+  ///   the first of the largest elements, or of the first `NaN`.
+  /// - Throws: `NDArrayError.invalidAxis` if there is no such axis;
+  ///   `NDArrayError.insufficientSize` if it has length 0;
+  ///   `NDArrayError.invalidArgument` if the result would be too large.
+  public func argmax(axis: Int) throws -> NDArray {
+    try positions(of: .largest, along: axis, operation: "argmax")
   }
 
   /// ``argmin()`` as an array: an `.int64` one without dimensions.
@@ -217,25 +262,35 @@ extension NDArray {
     NDArray(shape: [], storage: .int64([Int64(try argmax())]))
   }
 
-  /// The flat index of the first smallest or largest element, or of the first `NaN`.
-  private func position(of extreme: Extreme, operation: String) throws -> Int {
-    try requireElements(size, operation: operation)
-    if case .float64(let d) = storage { return NDArray.vectorPosition(of: extreme, in: d) }
-    let best = try self.extreme(extreme, of: AxisSlices(whole: self), operation: operation)
-    // If there is a NaN, `best` is one too, and is equal to nothing.
-    let position: Int?
-    switch (storage, best.storage) {
-    case (.date(let d), .date(let value)):
-      position = value[0].isNaN ? d.firstIndex { $0.isNaN } : d.firstIndex(of: value[0])
-    case (.int64(let d), .int64(let value)): position = d.firstIndex(of: value[0])
-    case (.bool(let d), .bool(let value)): position = d.firstIndex(of: value[0])
-    case (.complex128(let re, let im), .complex128(let bestRe, let bestIm)):
-      let value = (bestRe[0], bestIm[0])
-      position = (0..<size).first { (re[$0], im[$0]) == value || re[$0].isNaN || im[$0].isNaN }
-    default: position = nil
+  /// The positions of the smallest or largest elements along `axis`, as an `.int64` array.
+  private func positions(
+    of extreme: Extreme, along axis: Int, operation: String
+  ) throws -> NDArray {
+    let slices = try AxisSlices(of: self, along: axis, operation: "\(operation)(axis:)")
+    let positions = try positions(of: extreme, in: slices, operation: operation)
+    return NDArray(shape: slices.shape, storage: .int64(positions.map { Int64($0) }))
+  }
+
+  /// The position in each slice of the first smallest or largest element, or of the first
+  /// `NaN`.
+  private func positions(
+    of extreme: Extreme, in slices: AxisSlices, operation: String
+  ) throws -> [Int] {
+    try requireElements(slices.count, operation: operation)
+    switch storage {
+    case .float64(let d), .date(let d):
+      if slices.isSingleRun { return [NDArray.vectorPosition(of: extreme, in: d)] }
+      return slices.search(for: extreme, { d[$0] }, isNaN: { $0.isNaN }, isBefore: <) { $1 }
+    case .int64(let d):
+      return slices.search(for: extreme, { d[$0] }, isNaN: { _ in false }, isBefore: <) { $1 }
+    case .bool(let d):
+      return slices.search(for: extreme, { d[$0] }, isNaN: { _ in false }, isBefore: <) { $1 }
+    case .complex128(let re, let im):
+      return slices.search(
+        for: extreme, { (re: re[$0], im: im[$0]) }, isNaN: { $0.re.isNaN || $0.im.isNaN },
+        isBefore: precedes
+      ) { $1 }
     }
-    guard let position else { preconditionFailure("the smallest or largest element is missing") }
-    return position
   }
 
   // MARK: - vDSP Kernels

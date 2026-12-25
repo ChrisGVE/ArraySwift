@@ -119,6 +119,7 @@ final class NDArrayNoTrapTests: XCTestCase {
         ("sum", { try $0.sum(axis: $1) }), ("variance axis", { try $0.variance(axis: $1) }),
         ("sum keepdims", { try $0.sum(axis: $1, keepdims: true) }),
         ("argsort", { try $0.argsort(axis: $1) }),
+        ("argmin", { try $0.argmin(axis: $1) }), ("argmax", { try $0.argmax(axis: $1) }),
         ("diff axis", { try $0.diff(axis: $1) }), ("flip", { try $0.flip(axis: $1) }),
         ("transpose", { try $0.transpose(axes: [0, $1]) }),
         ("concatenate", { try NDArray.concatenate([$0, $0], axis: $1) }),

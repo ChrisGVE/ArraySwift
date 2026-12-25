@@ -148,7 +148,9 @@ let result = try matrix.dot(vector)
 - ``NDArray/ptp()``
 - ``NDArray/ptp(axis:)``
 - ``NDArray/argmin()``
+- ``NDArray/argmin(axis:)``
 - ``NDArray/argmax()``
+- ``NDArray/argmax(axis:)``
 - ``NDArray/argsort()``
 - ``NDArray/argsort(axis:)``
 - ``NDArray/median()``
