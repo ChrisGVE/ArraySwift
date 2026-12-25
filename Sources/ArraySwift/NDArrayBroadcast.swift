@@ -433,11 +433,34 @@ internal func broadcastComplexArithmetic(
       case .subtract: vDSP_zvsubD(&pa, run.stepA, &pb, run.stepB, &out, 1, n)
       case .multiply: vDSP_zvmulD(&pa, run.stepA, &pb, run.stepB, &out, 1, n, 1)
       case .divide:
-        // vDSP_zvdivD takes the divisor first.
-        vDSP_zvdivD(&pb, run.stepB, &pa, run.stepA, &out, 1, n)
+        // vDSP_zvdivD divides by the squared modulus, which overflows for large numbers.
+        for i in 0..<run.count {
+          (out.realp[i], out.imagp[i]) = complexQuotient(
+            pa.element(at: i * run.stepA), pb.element(at: i * run.stepB))
+        }
       }
     }
   }
+}
+
+/// The quotient of two complex numbers, computed as NumPy does.
+///
+/// Smith's algorithm divides by the larger part of the divisor first, so nothing overflows
+/// that fits in the result (R. L. Smith, "Algorithm 116: Complex division", Communications
+/// of the ACM 5(8), 1962). Dividing by zero divides both parts by it.
+@inline(__always)
+private func complexQuotient(
+  _ a: (re: Double, im: Double), _ b: (re: Double, im: Double)
+) -> (Double, Double) {
+  if abs(b.re) >= abs(b.im) {
+    if b.re == 0 { return (a.re / abs(b.re), a.im / abs(b.re)) }
+    let ratio = b.im / b.re
+    let scale = 1 / (b.re + b.im * ratio)
+    return ((a.re + a.im * ratio) * scale, (a.im - a.re * ratio) * scale)
+  }
+  let ratio = b.re / b.im
+  let scale = 1 / (b.im + b.re * ratio)
+  return ((a.re * ratio + a.im) * scale, (a.im * ratio - a.re) * scale)
 }
 
 /// Combine two `.complex128` arrays into a complex result with `operation`, with broadcasting.

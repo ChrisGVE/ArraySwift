@@ -138,4 +138,33 @@ final class NDArrayArithmeticDTypeTests: XCTestCase {
         assertRefused(try a -= d, .dtypeMismatch(operation: "-=", lhs: .date, rhs: .float64))
         assertSame(a, .dates([106, 43, 79]))
     }
+
+    // MARK: - Complex division
+
+    func testComplexDivisionByZeroAndInfinity() throws {
+        let values = NDArray.complexes([1, -3, inf, 0, -0.0], [2, 0.5, 1, 0, 0])
+        // np.array([1+2j, -3+0.5j, inf+1j, 0, complex(-0., 0.)]) / 0.0
+        assertSame(
+            try values / 0.0,
+            .complexes([inf, -inf, inf, nan, nan], [inf, inf, inf, nan, nan]))
+        // 1.0 / np.array([1+2j, inf+1j, 1+infj, 0, nan+1j])
+        assertSame(
+            try 1.0 / .complexes([1, inf, 1, 0, nan], [2, 1, inf, 0, 1]),
+            .complexes([0.2, 0, 0, inf, nan], [-0.4, 0, -0.0, nan, nan]))
+        // np.array([1+2j, inf+1j]) / inf
+        assertSame(try NDArray.complexes([1, inf], [2, 1]) / inf, .complexes([0, nan], [0, nan]))
+    }
+
+    /// The squared modulus of these divisors is too large or too small for a `Double`.
+    func testComplexDivisionByLargeAndSmallNumbers() throws {
+        let w = NDArray.complexes([1e200, 1e-200], [-1e200, 1e-200])
+        assertSame(try 1.0 / w, .complexes([5e-201, 5e199], [5e-201, -5e199]))  // 1.0 / w
+        assertSame(try w / w, .complexes([1, 1], [0, 0]))  // w / w
+        // w / 3.0
+        assertSame(
+            try w / 3.0,
+            .complexes(
+                [3.333333333333333e+199, 3.333333333333333e-201],
+                [-3.333333333333333e+199, 3.333333333333333e-201]))
+    }
 }

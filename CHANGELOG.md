@@ -140,6 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which rounds down (-7 by 2 gives -4) where `/` dropped the fraction
 - Dividing an array by one number rounds correctly: 8.3 / 3 was off in the last digit,
   because the number's reciprocal was used
+- Dividing complex numbers by very large or very small ones gives the quotient. It went
+  through the square of the divisor, which is too large above about 1e154 and too small below
+  about 1e-154. Dividing by 0 gives infinities or `NaN` as in NumPy
 - `split` returns one piece more than there are indices, following Python slices: pieces
   can be empty, and negative or too large indices work
 - `eye` and `identity` return the requested dtype for int64 and bool
