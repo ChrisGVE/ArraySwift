@@ -70,7 +70,7 @@ extension NDArray {
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalAnd(_ other: NDArray) throws -> NDArray {
-    try logical(other) { $0 && $1 }
+    try logical(other, &)
   }
 
   /// Whether at least one element is true. Equivalent to NumPy's `numpy.logical_or`.
@@ -79,7 +79,7 @@ extension NDArray {
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalOr(_ other: NDArray) throws -> NDArray {
-    try logical(other) { $0 || $1 }
+    try logical(other, |)
   }
 
   /// Whether exactly one element is true. Equivalent to NumPy's `numpy.logical_xor`.
@@ -88,23 +88,35 @@ extension NDArray {
   /// - Throws: `NDArrayError.broadcastFailure` if the shapes are incompatible;
   ///   `NDArrayError.invalidArgument` if the result would be too large.
   public func logicalXor(_ other: NDArray) throws -> NDArray {
-    try logical(other) { $0 != $1 }
+    try logical(other, ^)
   }
 
-  /// Combine the truth values of two arrays, with broadcasting.
+  /// Combine the truth values of two arrays, which are 1 or 0, with broadcasting.
   @inline(__always)
-  private func logical(_ other: NDArray, _ operation: (Bool, Bool) -> Bool) throws -> NDArray {
+  private func logical(
+    _ other: NDArray, _ operation: (UInt8, UInt8) -> UInt8
+  ) throws -> NDArray {
     let plan = try BroadcastPlan(shape, other.shape)
-    return combineIntoTruth(truthValues, other.truthValues, plan, operation)
+    let result: [UInt8]
+    switch ArrayDType.higher(dtype, other.dtype) {
+    case .complex128, .bool:
+      result = combine(truthValues, other.truthValues, plan, operation)
+    case .float64, .int64, .date:
+      result = combine(real, other.real, plan) {
+        operation($0 != 0 ? 1 : 0, $1 != 0 ? 1 : 0)
+      }
+    }
+    return NDArray(shape: plan.shape, storage: .bool(result))
   }
 
-  /// Whether each element is non-zero, in storage order. See ``isNonZero(at:)``.
-  internal var truthValues: [Bool] {
+  /// 1 for each element that is not zero and 0 for the others, in storage order. See
+  /// ``isNonZero(at:)``.
+  internal var truthValues: [UInt8] {
     switch storage {
-    case .float64(let d), .date(let d): return d.map { $0 != 0 }
-    case .int64(let d): return d.map { $0 != 0 }
-    case .bool(let d): return d.map { $0 != 0 }
-    case .complex128(let re, let im): return zip(re, im).map { $0 != 0 || $1 != 0 }
+    case .float64(let d), .date(let d): return d.map { $0 != 0 ? 1 : 0 }
+    case .int64(let d): return d.map { $0 != 0 ? 1 : 0 }
+    case .bool(let d): return d
+    case .complex128(let re, let im): return zip(re, im).map { $0 != 0 || $1 != 0 ? 1 : 0 }
     }
   }
 
@@ -114,7 +126,7 @@ extension NDArray {
   /// - Throws: `NDArrayError.unsupportedDtype` if the array holds dates.
   public func logicalNot() throws -> NDArray {
     try refuse(.date, operation: "logicalNot")
-    return NDArray(shape: shape, storage: .bool(truthValues.map { $0 ? 0 : 1 }))
+    return NDArray(shape: shape, storage: .bool(truthValues.map { 1 - $0 }))
   }
 
   // MARK: - Bool special-value checks

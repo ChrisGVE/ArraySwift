@@ -618,7 +618,7 @@ internal func broadcastSelect(_ condition: NDArray, _ x: NDArray, _ y: NDArray) 
 /// Fill one run of a conditional selection.
 @inline(__always)
 private func selectRun(
-  _ choosesX: UnsafePointer<Bool>, _ x: UnsafePointer<Double>, _ y: UnsafePointer<Double>,
+  _ choosesX: UnsafePointer<UInt8>, _ x: UnsafePointer<Double>, _ y: UnsafePointer<Double>,
   _ out: UnsafeMutablePointer<Double>, _ run: BroadcastPlan.Run
 ) {
   @inline(__always)
@@ -627,7 +627,7 @@ private func selectRun(
       // Read both values first: a branch on arbitrary conditions predicts badly. The
       // products stay within the buffers, so they need no overflow check.
       let (fromX, fromY) = (x[i &* stepB], y[i &* stepC])
-      out[i] = choosesX[i &* stepA] ? fromX : fromY
+      out[i] = choosesX[i &* stepA] != 0 ? fromX : fromY
     }
   }
   // With constant steps the compiler can vectorise the loop.

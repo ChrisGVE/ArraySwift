@@ -848,10 +848,13 @@ extension NDArray {
 
   /// Whether an element has the given truth value. The search ends at the first one.
   private func contains(truth: Bool) -> Bool {
+    func search<T: Numeric>(_ values: [T]) -> Bool {
+      truth ? values.contains { $0 != 0 } : values.contains(0)
+    }
     switch storage {
-    case .float64(let d), .date(let d): return d.contains { ($0 != 0) == truth }
-    case .int64(let d): return d.contains { ($0 != 0) == truth }
-    case .bool(let d): return d.contains { ($0 != 0) == truth }
+    case .float64(let d), .date(let d): return search(d)
+    case .int64(let d): return search(d)
+    case .bool(let d): return search(d)
     case .complex128(let re, let im):
       return zip(re, im).contains { ($0 != 0 || $1 != 0) == truth }
     }
