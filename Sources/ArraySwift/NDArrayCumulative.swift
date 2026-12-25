@@ -91,23 +91,26 @@ extension NDArray {
   private func accumulate<Element>(
     _ values: [Element], axis: Int, _ combine: (Element, Element) -> Element
   ) -> [Element] {
-    var totals = values
     guard strides[axis] == 1 else {
+      var totals = values
       forEachAccumulationStep(axis: axis) { i, previous in
         totals[i] = combine(totals[previous], totals[i])
       }
       return totals
     }
     // Neighbours follow each other here. Keeping the total in a variable is twice as fast as
-    // reading it back from the array.
-    for start in stride(from: 0, to: size, by: Swift.max(shape[axis], 1)) {
-      var total = values[start]
-      for i in (start + 1)..<(start + shape[axis]) {
-        total = combine(total, values[i])
-        totals[i] = total
+    // reading it back from the array, and a new buffer saves a copy of the values.
+    return [Element](unsafeUninitializedCapacity: size) { totals, initialized in
+      for start in stride(from: 0, to: size, by: Swift.max(shape[axis], 1)) {
+        var total = values[start]
+        totals.initializeElement(at: start, to: total)
+        for i in (start + 1)..<(start + shape[axis]) {
+          total = combine(total, values[i])
+          totals.initializeElement(at: i, to: total)
+        }
       }
+      initialized = size
     }
-    return totals
   }
 
   /// Visit every element that has a predecessor along `axis`, in memory order.

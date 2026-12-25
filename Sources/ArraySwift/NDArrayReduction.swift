@@ -319,7 +319,9 @@ extension NDArray {
     func search(_ isTrue: (Int) -> Bool) -> NDArray {
       let found: UInt8 = truth ? 1 : 0
       let result = slices.map { first in
-        for i in 0..<slices.count where isTrue(first + i * slices.step) == truth { return found }
+        for i in 0..<slices.count where isTrue(slices.index(i, from: first)) == truth {
+          return found
+        }
         return 1 - found
       }
       return NDArray(shape: slices.shape, storage: .bool(result))

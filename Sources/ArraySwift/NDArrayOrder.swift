@@ -38,7 +38,7 @@ extension AxisSlices {
         var best = element(first)
         if isNaN(best) { return best }
         for i in 1..<count {
-          let candidate = element(first + i * step)
+          let candidate = element(index(i, from: first))
           if isNaN(candidate) { return candidate }
           if isBetter(candidate, best) { best = candidate }
         }
